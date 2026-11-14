@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Interface de controle de versão",
+    "description": "Mostra a linha do tempo de branches, detalhes de commits, alterações pendentes e ações do repositório no painel de controle de versão."
+  }
+}

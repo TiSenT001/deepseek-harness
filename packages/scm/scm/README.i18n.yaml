@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/scm/scm/README.md
+/:
+  en: 8e2e76b377747160
+  zh: cd813d073e8c4f61
+/deepseek-ai-dsh-scm:
+  en: e59bb07c2dec9046
+  zh: 312111d190b748f0
+/deepseek-ai-dsh-scm/summary:
+  en: 36d9562b60a1bd45
+  zh: 658bb3d9e084ece4
+/deepseek-ai-dsh-scm/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-scm/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/deepseek-ai-dsh-scm/use-this-package/install-into-a-profile:
+  en: a890ea62721a52e6
+  zh: bbf9eb46c1d1f31b
+/deepseek-ai-dsh-scm/use-this-package/what-you-get:
+  en: 4f70372276491eeb
+  zh: a9a78f05a8f93a02
+/deepseek-ai-dsh-scm/understand-the-implementation:
+  en: f996ed40041dbe01
+  zh: 9d6aeeffc1a55170
+/deepseek-ai-dsh-scm/understand-the-implementation/source-map:
+  en: fdb6a41163db51d7
+  zh: 884ca010e104b18c
+/deepseek-ai-dsh-scm/further-exploration:
+  en: 1490b2b6e2ca9701
+  zh: 57137c8ae2d54f67
+/deepseek-ai-dsh-scm/model-experience:
+  en: c618f972469896b7
+  zh: 455c56a4c8721911
+/deepseek-ai-dsh-scm/model-experience/kv-cache-effect:
+  en: 4b613663ea26bdb4
+  zh: f0852c8028c7c00a
+/deepseek-ai-dsh-scm/known-limitations-and-deferred-work:
+  en: 7df31da03c5c1703
+  zh: 0337ed4c67159212
+/deepseek-ai-dsh-scm/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

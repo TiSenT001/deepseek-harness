@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Interfaz de control de versiones",
+    "description": "Muestra la cronología de ramas, los detalles de commits, los cambios pendientes y las acciones del repositorio en el panel de control de versiones."
+  }
+}

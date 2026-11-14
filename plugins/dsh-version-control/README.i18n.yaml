@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write plugins/dsh-version-control/README.md
+/:
+  en: 3572cb529dbd63d4
+  zh: 5df4d19ec9984c59
+/dsh-version-control:
+  en: db144e286649b99b
+  zh: b8dca4fb2dea0086
+/dsh-version-control/summary:
+  en: d4f16335dc033c78
+  zh: 8d531decc8de0401
+/dsh-version-control/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/dsh-version-control/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/dsh-version-control/use-this-package/install-into-a-profile:
+  en: c9c1776abc12120e
+  zh: e0e6b678b75e4e1f
+/dsh-version-control/use-this-package/what-you-get:
+  en: 1fe317c8b2a546ea
+  zh: 5e0f9fd6be3c6454
+/dsh-version-control/use-this-package/rebuild-from-source:
+  en: 32f5a591773b04fe
+  zh: a5e0045205fe88f4
+/dsh-version-control/understand-the-implementation:
+  en: 4ddabb67ea8aab51
+  zh: 6ad157ab0c442444
+/dsh-version-control/understand-the-implementation/source-map:
+  en: 03b7c15da5c88e05
+  zh: 1e8e97b575d6aec9
+/dsh-version-control/further-exploration:
+  en: 53c6967e861d3725
+  zh: 00a92c3cb3856934
+/dsh-version-control/model-experience:
+  en: c618f972469896b7
+  zh: 455c56a4c8721911
+/dsh-version-control/model-experience/kv-cache-effect:
+  en: 4b613663ea26bdb4
+  zh: f0852c8028c7c00a
+/dsh-version-control/known-limitations-and-deferred-work:
+  en: 4621635a0780798c
+  zh: 107384d3449709b9
+/dsh-version-control/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

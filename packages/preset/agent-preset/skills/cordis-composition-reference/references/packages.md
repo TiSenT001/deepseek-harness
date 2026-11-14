@@ -371,6 +371,13 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-schedule` | yes | Host-wide durable reminders with shared management and delivery to existing or new Sessions |
 | `@deepseek-ai/dsh-tool-schedule` | no | Model-facing scheduled task tools (schedule_create, schedule_list, schedule_view, schedule_edit) over the Host ctx.schedule service |
 
+## scm
+
+| Package | Config | Description |
+|---|---|---|
+| `@deepseek-ai/dsh-client-ui-scm` | no | Version-control Conversation View: branch timeline, pending changes, diffs, labels, and shelves |
+| `@deepseek-ai/dsh-scm` | yes | Plastic-like version control Host service: branch explorer data, history, and repository writes over the panel Remote |
+
 ## sdk
 
 | Package | Config | Description |

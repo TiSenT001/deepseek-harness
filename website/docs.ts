@@ -368,6 +368,7 @@ const subsystemGroups = [
     ['typert.md', 'Typert', 'Typert'],
     ['storage.md', '存储', 'Storage'],
     ['workspace.md', '工作区', 'Workspaces'],
+    ['scm.md', '版本管理', 'Version control'],
     ['settings.md', '用户设置', 'User settings'],
     ['credentials.md', '用户凭据', 'User credentials'],
   ]],

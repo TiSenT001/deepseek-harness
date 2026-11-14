@@ -409,6 +409,7 @@
     { "path": "./packages/workspace/workspace" },
     { "path": "./packages/session/session-title" },
     { "path": "./packages/session/working-directory" },
+    { "path": "./packages/scm/scm/tsconfig.host.json" },
     { "path": "./packages/experimental/worktree" },
     { "path": "./packages/experimental/tool-worktree" },
     { "path": "./packages/experimental/forge" },

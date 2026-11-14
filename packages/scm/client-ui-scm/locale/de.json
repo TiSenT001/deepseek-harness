@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Versionsverwaltungsoberfläche",
+    "description": "Zeigt Branch-Zeitleisten, Commit-Details, ausstehende Änderungen und Repository-Aktionen im Versionsverwaltungsbereich."
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: scm
+      name: '@deepseek-ai/dsh-scm'

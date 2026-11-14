@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Interface de gestion de version",
+    "description": "Affiche la chronologie des branches, les détails des commits, les modifications en attente et les actions du dépôt dans le panneau de gestion de version."
+  }
+}

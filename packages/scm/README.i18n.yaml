@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/scm/README.md
+/:
+  en: 96360527ca043a5b
+  zh: b4f2751696dabf4a
+/scm-version-control-workflow:
+  en: 6457297569f2291a
+  zh: b44acfa6f09a8d4d
+/scm-version-control-workflow/summary:
+  en: 477673fcaa4fab41
+  zh: 49122325cbb1825a
+/scm-version-control-workflow/table-of-contents:
+  en: 1eb35b015a6c423f
+  zh: a8a3dceee2c9e943
+/scm-version-control-workflow/packages:
+  en: 4dc5db2f2210b61f
+  zh: 9b524051f596e6ef
+/scm-version-control-workflow/related-documentation:
+  en: 82239e7c9346dae2
+  zh: db6e3ba7e0d0ddcc
+/scm-version-control-workflow/dev-note:
+  en: 5de1d6304e00c58f
+  zh: 8d8225361cfa29e5
