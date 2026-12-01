@@ -6,8 +6,7 @@ window.__ModuleLoader__.load({
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		let react = require("react");
 		let react_jsx_runtime = require("react/jsx-runtime");
-		//#region src/api.ts
-		/** brain_manager 的 HTTP 地址。 */
+		//#region src/api/core.ts
 		/** 管理器默认地址；宿主未下发配置时使用。 */
 		let apiBase = "http://127.0.0.1:19998";
 		/**
@@ -86,9 +85,30 @@ window.__ModuleLoader__.load({
 		async function postManager(path, body) {
 			await postJson(path, body);
 		}
+		/** 诊断包下载地址（zip：状态 + 单元 + 趋势 + 各单元日志尾部）。 */
+		const diagnosticsBundleUrl = () => `${apiBase}/diagnostics/bundle`;
+		/** 已落盘诊断包的下载地址（自愈记录里点路径即下载）。 */
+		const diagnosticsFileUrl = (name) => `${apiBase}/diagnostics/file?name=${encodeURIComponent(name)}`;
+		//#endregion
+		//#region src/api/backups.ts
 		/** 备份对话框的回调做成模块级常量：引用稳定，对话框只在挂载时拉一次列表。 */
 		const loadBackups = () => jget("/actions/backups");
 		const pruneBackups = (keep) => postJson("/actions/prune-backups", { keep });
+		/** 从备份快照恢复（停服 → 安全备份 → 覆盖 → 恢复运行）。 */
+		const restoreBackup = (name) => postJson("/actions/restore", { name });
+		/** 缓存对话框的回调同样模块级（引用稳定）。 */
+		const loadCaches = () => jget("/actions/caches");
+		const pruneCaches = (ids) => postJson("/actions/caches/prune", { ids });
+		/** 只保留最近若干份自动诊断包。 */
+		const pruneAutoRecoverBundles = () => postJson("/auto-recover/prune-bundles", {});
+		/** 移除指向已删除诊断包的旧自动恢复事件。 */
+		const pruneAutoRecoverEvents = () => postJson("/auto-recover/prune-events", {});
+		/** 自愈记录：最近 20 次自动恢复尝试。 */
+		const loadAutoRecover = () => jget("/auto-recover");
+		/** 指标趋势：一次取满一年，对话框里再按 7/30/90/365 天切窗口。 */
+		const loadHistory = () => jget("/status/history?days=365");
+		//#endregion
+		//#region src/api/health.ts
 		/** 系统体检：只读跑 tools/system_checkup.py（约 2 秒）。 */
 		const loadSystemCheckup = () => jget("/system/checkup");
 		/** 只读查看单张表的列结构与行数（名字经后端 sqlite_master 校验）。 */
@@ -97,10 +117,6 @@ window.__ModuleLoader__.load({
 		const loadTableUsage = (name) => jget(`/system/table/usage?name=${encodeURIComponent(name)}`);
 		/** 清空体检历史摘要文件（不动当前报告）。 */
 		const clearCheckupHistory = () => postJson("/checkup/history/clear", {});
-		/** 只保留最近若干份自动诊断包。 */
-		const pruneAutoRecoverBundles = () => postJson("/auto-recover/prune-bundles", {});
-		/** 移除指向已删除诊断包的旧自动恢复事件。 */
-		const pruneAutoRecoverEvents = () => postJson("/auto-recover/prune-events", {});
 		/** 只读统计 .brain 的目录/数据库占用。 */
 		const loadStorageSummary = () => jget("/storage/summary");
 		/** 保存磁盘告警阈值（warn_gb / critical_percent）。 */
@@ -124,10 +140,6 @@ window.__ModuleLoader__.load({
 			metric,
 			value
 		});
-		/** 自愈记录：最近 20 次自动恢复尝试。 */
-		const loadAutoRecover = () => jget("/auto-recover");
-		/** 从备份快照恢复（停服 → 安全备份 → 覆盖 → 恢复运行）。 */
-		const restoreBackup = (name) => postJson("/actions/restore", { name });
 		/** 失败边明细：KPI 点开时读一次实时清单。 */
 		const loadFailedEdges = () => jget("/quality/failed-edges?limit=80");
 		/** 索引与嵌入状态：只读覆盖与新鲜度。 */
@@ -143,16 +155,6 @@ window.__ModuleLoader__.load({
 		const startEmbed = (mode) => postJson("/embed/start", { mode });
 		/** 请求取消当前任务（当前笔记处理完即停）。 */
 		const cancelEmbed = () => postJson("/embed/cancel", {});
-		/** 诊断包下载地址（zip：状态 + 单元 + 趋势 + 各单元日志尾部）。 */
-		/** 诊断包下载地址（按当前管理器地址实时拼）。 */
-		const diagnosticsBundleUrl = () => `${apiBase}/diagnostics/bundle`;
-		/** 已落盘诊断包的下载地址（自愈记录里点路径即下载）。 */
-		const diagnosticsFileUrl = (name) => `${apiBase}/diagnostics/file?name=${encodeURIComponent(name)}`;
-		/** 指标趋势：一次取满一年，对话框里再按 7/30/90/365 天切窗口。 */
-		const loadHistory = () => jget("/status/history?days=365");
-		/** 缓存对话框的回调同样模块级（引用稳定）。 */
-		const loadCaches = () => jget("/actions/caches");
-		const pruneCaches = (ids) => postJson("/actions/caches/prune", { ids });
 		//#endregion
 		//#region src/icon.tsx
 		function BrainConsoleIcon({ size = 16, title = "TiSenT Brain" }) {
@@ -195,6 +197,23 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/hooks/actions/useActionBusy.ts
+		/** 面板动作的共享 busy/error 状态。 */
+		/**
+		* 创建动作共享状态。
+		* @returns busy/error 与 setter
+		*/
+		function useActionBusy() {
+			const [busy, setBusy] = (0, react.useState)(null);
+			const [actionError, setActionError] = (0, react.useState)(null);
+			return {
+				busy,
+				actionError,
+				setBusy,
+				setActionError
+			};
+		}
+		//#endregion
 		//#region src/ui/errors.ts
 		/**
 		* 把未知异常收敛成一句话。
@@ -207,28 +226,41 @@ window.__ModuleLoader__.load({
 			return error instanceof Error ? error.message : String(error);
 		}
 		//#endregion
-		//#region src/hooks/useConsoleActions.ts
+		//#region src/hooks/actions/useMaintenanceActions.ts
+		/** 维护动作：立即备份一次。 */
 		/**
-		* 面板的写操作：单元启停、分组批量、随管理器启动、接管、备份。
-		*
-		* 所有动作都走同一套节奏：置 busy → 请求管理器 → 重新拉 /units（以管理器为准）
-		* → 清 busy。失败收敛成一行提示放在 actionError 里。
-		*
-		* 「停止有在跑依赖者的单元先确认」是页面层的交互决策，不放在这里：
-		* 这里只负责真正下发。
+		* 组装维护动作。
+		* @param params - 刷新入口与共享 busy 状态
+		* @returns 维护动作
 		*/
+		function useMaintenanceActions({ load, setBusy, setActionError }) {
+			return { backup: (0, react.useCallback)(async () => {
+				setBusy("backup");
+				setActionError(null);
+				try {
+					await postManager("/actions/backup");
+					await load();
+				} catch (error) {
+					setActionError(`备份失败：${reasonOf(error)}`);
+				} finally {
+					setBusy(null);
+				}
+			}, [
+				load,
+				setBusy,
+				setActionError
+			]) };
+		}
+		//#endregion
+		//#region src/hooks/actions/useUnitActions.ts
+		/** 单元启停、分组批量、随管理器启动与接管。 */
 		/**
-		* 组装面板写操作。
-		* @param params - 单元列表、刷新入口与日志读取
-		* @returns busy/error 状态与各动作
+		* 组装单元级动作。
+		* @param params - 单元列表、刷新入口、日志与共享 busy 状态
+		* @returns 单元动作
 		*/
-		function useConsoleActions({ units, load, log, readLog }) {
-			const [busy, setBusy] = (0, react.useState)(null);
-			const [actionError, setActionError] = (0, react.useState)(null);
+		function useUnitActions({ units, load, log, readLog, setBusy, setActionError }) {
 			return {
-				busy,
-				actionError,
-				setActionError,
 				act: (0, react.useCallback)(async (name, action) => {
 					setBusy(`${name}:${action}`);
 					setActionError(null);
@@ -244,7 +276,9 @@ window.__ModuleLoader__.load({
 				}, [
 					load,
 					log,
-					readLog
+					readLog,
+					setBusy,
+					setActionError
 				]),
 				startGroup: (0, react.useCallback)(async (group) => {
 					const targets = units.filter((unit) => unit.group === group && !unit.running);
@@ -271,7 +305,12 @@ window.__ModuleLoader__.load({
 						setBusy(null);
 					}
 					if (failures.length > 0) setActionError(`${group}有 ${failures.length} 个没启动：${failures.join("；")}`);
-				}, [load, units]),
+				}, [
+					load,
+					units,
+					setBusy,
+					setActionError
+				]),
 				stopGroupNow: (0, react.useCallback)(async (group, names) => {
 					setBusy(`stop-group:${group}`);
 					setActionError(null);
@@ -295,7 +334,11 @@ window.__ModuleLoader__.load({
 						setBusy(null);
 					}
 					if (failures.length > 0) setActionError(`${group}有 ${failures.length} 个没停下来：${failures.join("；")}`);
-				}, [load]),
+				}, [
+					load,
+					setBusy,
+					setActionError
+				]),
 				restartGroupNow: (0, react.useCallback)(async (group, names) => {
 					setBusy(`restart-group:${group}`);
 					setActionError(null);
@@ -323,7 +366,9 @@ window.__ModuleLoader__.load({
 				}, [
 					load,
 					log,
-					readLog
+					readLog,
+					setBusy,
+					setActionError
 				]),
 				setUnitEnabled: (0, react.useCallback)(async (name, enabled) => {
 					setBusy(`${name}:enabled`);
@@ -336,7 +381,11 @@ window.__ModuleLoader__.load({
 					} finally {
 						setBusy(null);
 					}
-				}, [load]),
+				}, [
+					load,
+					setBusy,
+					setActionError
+				]),
 				adoptUnit: (0, react.useCallback)(async (name) => {
 					setBusy(`${name}:adopt`);
 					setActionError(null);
@@ -348,19 +397,50 @@ window.__ModuleLoader__.load({
 					} finally {
 						setBusy(null);
 					}
-				}, [load]),
-				backup: (0, react.useCallback)(async () => {
-					setBusy("backup");
-					setActionError(null);
-					try {
-						await postManager("/actions/backup");
-						await load();
-					} catch (error) {
-						setActionError(`备份失败：${reasonOf(error)}`);
-					} finally {
-						setBusy(null);
-					}
-				}, [load])
+				}, [
+					load,
+					setBusy,
+					setActionError
+				])
+			};
+		}
+		//#endregion
+		//#region src/hooks/useConsoleActions.ts
+		/**
+		* 面板的写操作：单元启停、分组批量、随管理器启动、接管、备份。
+		*
+		* 所有动作都走同一套节奏：置 busy → 请求管理器 → 重新拉 /units（以管理器为准）
+		* → 清 busy。失败收敛成一行提示放在 actionError 里。
+		*
+		* 「停止有在跑依赖者的单元先确认」是页面层的交互决策，不放在这里：
+		* 这里只负责真正下发。
+		*/
+		/**
+		* 组装面板写操作。
+		* @param params - 单元列表、刷新入口与日志读取
+		* @returns busy/error 状态与各动作
+		*/
+		function useConsoleActions({ units, load, log, readLog }) {
+			const state = useActionBusy();
+			const unit = useUnitActions({
+				units,
+				load,
+				log,
+				readLog,
+				setBusy: state.setBusy,
+				setActionError: state.setActionError
+			});
+			const maintenance = useMaintenanceActions({
+				load,
+				setBusy: state.setBusy,
+				setActionError: state.setActionError
+			});
+			return {
+				busy: state.busy,
+				actionError: state.actionError,
+				setActionError: state.setActionError,
+				...unit,
+				...maintenance
 			};
 		}
 		//#endregion
