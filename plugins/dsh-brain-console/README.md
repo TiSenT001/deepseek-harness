@@ -83,20 +83,41 @@ python311.dll 与标准库）；副本是构建产物，不进 git（`tools/laun
 src/
   client.tsx      客户端入口：把面板注册进 DSH
   icon.tsx        面板图标（Lucide waypoints）
-  index.ts        宿主半部：/brain-console/api/manager/start（管理器没跑时由宿主拉起）
-  page.tsx        组合层：弹窗开关、派生值、快捷键、整棵 JSX
-  api.ts          管理器 HTTP 客户端 + 稳定的列表加载函数
+  index.ts        宿主入口：注册 /brain-console/api 前缀（路由实现在 server/）
+  page.tsx        组合层：视图切换、快捷键与整棵 JSX
+  api.ts          管理器 HTTP 客户端 barrel（实现在 api/）
+  server/
+    http.ts       路由宿主类型、JSON 响应、8KB 请求体解析
+    manager.ts    管理器探活、去重启动、spawn 命名启动器
+    graphProxy.ts 图谱同源代理（10s 超时）
+    routes.ts     /brain-console/api 路由分发
+  api/
+    core.ts       地址、宿主配置、JSON 请求、动作标签
+    backups.ts    备份/恢复、缓存、自愈记录、历史
+    health.ts     体检、存储阈值、cron/趋势阈值、失败边、索引与嵌入
   hooks/
-    useConsoleFeed.ts    轮询 /units + /status + /autostart（5s）
-    useHistory.ts        趋势采样（挂载/手动刷新各取一次）
-    useLogDock.ts        日志面板：打开/静默刷新/暂停/行数/清空
-    useConsoleActions.ts 写操作：启停、分组批量、随管理器启动、接管、备份
+    useConsoleFeed.ts      轮询 /units + /status + /autostart（5s）
+    useHistory.ts          趋势采样（挂载/手动刷新各取一次）
+    useLogDock.ts          日志面板：打开/静默刷新/暂停/行数/清空
+    useConsoleActions.ts   写操作 barrel（实现在 hooks/actions/）
+    usePanelPrefs.ts       本地偏好订阅 + 分组折叠
+    useCronAlerts.ts       cron 过期/失效计数
+    useUnitGroups.ts       分组派生（纯函数在 unitGroups.ts）
+    usePanelDialogState.ts 面板弹窗开关
+    useManagerControls.ts  开机启动/宿主拉起/关闭启动器
+    actions/
+      useActionBusy.ts       共享 busy/error
+      useUnitActions.ts      启停、分组批量、接管、随管理器启动
+      useMaintenanceActions.ts 立即备份
   ui/
     UnitSection.tsx   分组标题 + 卡片网格
     ServiceCard.tsx   单元卡片
     LogDock.tsx       底部日志控制台
-    TrendDialog.tsx   趋势图（滚轮缩放/拖拽平移）
-    ...              其余对话框与共享原语（primitives 桥接、styles 注入）
+    GraphView.tsx     神经全景（相机/画布在 graph/）
+    TrendDialog.tsx   趋势图（状态/图表在 trend/）
+    types/            按领域拆分的类型（manager/backup/checkup/maintenance）
+    styles/           按域拆分的 CSS 片段（base/panel/trend/graph/settings/cards/dialogs/log/responsive）
+    ...              其余对话框与共享原语
 ```
 
 ## 图标
