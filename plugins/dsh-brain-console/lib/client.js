@@ -6297,7 +6297,7 @@ window.__ModuleLoader__.load({
 		const NODE_H = 30;
 		const COL_W = 190;
 		const ROW_H = 44;
-		const PAD$1 = 20;
+		const PAD = 20;
 		const ZOOM_MIN = .6;
 		const ZOOM_MAX = 3;
 		const ZOOM_STEP = .25;
@@ -6317,16 +6317,16 @@ window.__ModuleLoader__.load({
 			const groups = Array.from(new Set(units.map((unit) => unit.group)));
 			const layouts = /* @__PURE__ */ new Map();
 			for (const [column, group] of groups.entries()) units.filter((unit) => unit.group === group).forEach((unit, row) => layouts.set(unit.name, {
-				x: PAD$1 + column * COL_W,
-				y: PAD$1 + row * ROW_H
+				x: PAD + column * COL_W,
+				y: PAD + row * ROW_H
 			}));
 			const edges = units.flatMap((unit) => (unit.depends ?? []).filter((dependency) => layouts.has(dependency)).map((dependency) => ({
 				from: dependency,
 				to: unit.name
 			})));
 			const rows = Math.max(1, ...groups.map((group) => units.filter((unit) => unit.group === group).length));
-			const width = PAD$1 * 2 + Math.max(1, groups.length) * COL_W;
-			const height = PAD$1 * 2 + rows * ROW_H;
+			const width = PAD * 2 + Math.max(1, groups.length) * COL_W;
+			const height = PAD * 2 + rows * ROW_H;
 			const nodeEdgeIndexes = hoverNode === null ? [] : edges.map((edge, index) => edge.from === hoverNode || edge.to === hoverNode ? index : -1).filter((index) => index >= 0);
 			const isEdgeActive = (index) => activeEdge === index || nodeEdgeIndexes.includes(index);
 			const activeNodeNames = /* @__PURE__ */ new Set();
@@ -6431,7 +6431,7 @@ window.__ModuleLoader__.load({
 								}),
 								groups.map((group, column) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("text", {
 									className: "bc-dep-group",
-									x: PAD$1 + column * COL_W,
+									x: PAD + column * COL_W,
 									y: 12,
 									children: group
 								}, group)),
@@ -6516,36 +6516,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/TrendDialog.tsx
-		/**
-		* 指标趋势对话框：点指标卡打开，默认 30 天，可切 7 / 30 / 90 / 365 天。
-		*
-		* 数据来自 `/status/history`（管理器每 6 小时采一次 metrics_snapshots）。
-		* 图上支持滚轮缩放（以光标为中心）、拖拽平移、双击重置；悬停读出该采样点日期与数值。
-		* 点数不足时明确提示「数据不足」，不画一条假线。失败边指标额外给一个「查看明细」入口。
-		*/
-		const CHART_W = 600;
-		const CHART_H = 170;
-		const PAD = 14;
-		/** 可选时间窗口（天）。 */
-		const RANGES = [
-			{
-				days: 7,
-				label: "7 天"
-			},
-			{
-				days: 30,
-				label: "30 天"
-			},
-			{
-				days: 90,
-				label: "90 天"
-			},
-			{
-				days: 365,
-				label: "365 天"
-			}
-		];
+		//#region src/ui/trend/chartMath.ts
 		/** 把缩放窗口夹到合法范围；窗口至少 2 个点。 */
 		function clampView(start, end, total) {
 			const size = Math.max(2, Math.min(total, end - start + 1));
@@ -6555,19 +6526,124 @@ window.__ModuleLoader__.load({
 				end: safeStart + size - 1
 			};
 		}
+		//#endregion
+		//#region src/ui/trend/TrendChart.tsx
+		/** 趋势图：SVG 折线/面积/阈值线、悬停标记与坐标轴。 */
 		/**
-		* 渲染指标趋势对话框。
-		* @param props - 指标、采样点与回调
-		* @returns 对话框元素（挂载即打开）
+		* 渲染趋势图主体。
+		* @param props - 图表状态、指标与阈值
+		* @returns 图表元素
 		*/
-		function TrendDialog({ metric, points, onOpenFailed, onClose }) {
-			const [days, setDays] = (0, react.useState)(30);
+		function TrendChart({ chart, metric, threshold, thresholdY, tagY, overThreshold }) {
+			const { visible, count, hover, xAt, yAt, line, area, chartRef } = chart;
+			const first = visible[0];
+			const latest = count > 0 ? visible[count - 1] ?? null : null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					ref: chartRef,
+					className: "bc-trend-chart",
+					onMouseMove: chart.handleMove,
+					onMouseLeave: () => chart.setHover(null),
+					onPointerDown: chart.handlePointerDown,
+					onPointerMove: chart.handlePointerMove,
+					onPointerUp: chart.handlePointerUp,
+					onPointerCancel: chart.handlePointerUp,
+					onDoubleClick: chart.resetZoom,
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+							viewBox: `0 0 600 170`,
+							width: "100%",
+							height: "170",
+							preserveAspectRatio: "none",
+							role: "img",
+							"aria-label": `${metric.label}趋势图`,
+							children: [
+								count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+									d: area,
+									className: "bc-trend-area"
+								}),
+								threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
+									x1: 0,
+									x2: 600,
+									y1: thresholdY,
+									y2: thresholdY,
+									className: "bc-trend-threshold",
+									vectorEffect: "non-scaling-stroke"
+								}),
+								count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+									d: line,
+									className: "bc-trend-line",
+									vectorEffect: "non-scaling-stroke"
+								}),
+								hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
+									x1: xAt(hover),
+									x2: xAt(hover),
+									y1: 0,
+									y2: 170,
+									className: "bc-trend-guide",
+									vectorEffect: "non-scaling-stroke"
+								})
+							]
+						}),
+						hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-trend-marker",
+							style: {
+								left: `${xAt(hover) / 600 * 100}%`,
+								top: `${yAt(visible[hover].value) / 170 * 100}%`
+							}
+						}),
+						count === 1 && visible[0] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-trend-marker",
+							style: {
+								left: "50%",
+								top: `${yAt(visible[0].value) / 170 * 100}%`
+							}
+						}),
+						threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: `bc-trend-threshold-tag${overThreshold ? " bc-trend-threshold-tag-over" : ""}`,
+							style: { top: `${(tagY ?? thresholdY) / 170 * 100}%` },
+							children: [
+								overThreshold ? "已超告警线" : "告警线",
+								" ",
+								metric.format(threshold)
+							]
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-trend-axis",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: first !== void 0 ? shortDate(first.ts) : "—" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: count > 0 ? `最高 ${metric.format(chart.max)} · 最低 ${metric.format(chart.min)}` : "" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: latest !== null ? shortDate(latest.ts) : "—" })
+					]
+				}),
+				count < 2 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-trend-empty",
+					children: [
+						"数据不足：当前窗口只有 ",
+						count,
+						" 个采样点。管理器每小时采一次，攒两次就会有折线。"
+					]
+				}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-trend-hint",
+					children: "滚轮缩放 · 拖拽平移 · 双击重置"
+				})
+			] });
+		}
+		//#endregion
+		//#region src/ui/trend/useTrendChart.ts
+		/** 趋势图交互状态：序列、可见窗口、缩放/拖拽/悬停。 */
+		/**
+		* 管理趋势图状态。
+		* @param metric - 指标定义
+		* @param points - 全部采样点（升序）
+		* @param days - 时间窗口天数
+		* @returns 图表状态与事件
+		*/
+		function useTrendChart(metric, points, days) {
 			const [hover, setHover] = (0, react.useState)(null);
 			const [zoom, setZoom] = (0, react.useState)(null);
-			const [limits, setLimits] = (0, react.useState)(null);
-			const [limitOpen, setLimitOpen] = (0, react.useState)(false);
-			const [draft, setDraft] = (0, react.useState)("");
-			const [limitError, setLimitError] = (0, react.useState)(null);
 			const chartRef = (0, react.useRef)(null);
 			const dragRef = (0, react.useRef)(null);
 			const series = (0, react.useMemo)(() => {
@@ -6592,14 +6668,14 @@ window.__ModuleLoader__.load({
 			const min = count > 0 ? Math.min(...values) : 0;
 			const max = count > 0 ? Math.max(...values) : 0;
 			const span = max - min || 1;
-			const xAt = (index) => count <= 1 ? CHART_W / 2 : index / (count - 1) * CHART_W;
-			const yAt = (value) => CHART_H - PAD - (value - min) / span * (CHART_H - PAD * 2);
+			const xAt = (index) => count <= 1 ? 600 / 2 : index / (count - 1) * 600;
+			const yAt = (value) => 156 - (value - min) / span * 142;
 			const plotPoints = visible.map((point, index) => ({
 				x: xAt(index),
 				y: yAt(point.value)
 			}));
 			const line = smoothPath(plotPoints);
-			const area = smoothAreaPath(plotPoints, CHART_H);
+			const area = smoothAreaPath(plotPoints, 170);
 			const zoomed = zoom !== null && view.end - view.start + 1 < total;
 			(0, react.useEffect)(() => {
 				const element = chartRef.current;
@@ -6628,37 +6704,9 @@ window.__ModuleLoader__.load({
 				view.end
 			]);
 			(0, react.useEffect)(() => {
-				(async () => {
-					try {
-						setLimits((await loadTrendThresholds()).thresholds);
-					} catch {
-						setLimits(null);
-					}
-				})();
-			}, []);
-			(0, react.useEffect)(() => {
 				setZoom(null);
 				setHover(null);
 			}, [days, metric.key]);
-			const saveLimit = async (clear) => {
-				const value = clear ? null : Number(draft);
-				if (!clear && (draft.trim() === "" || !Number.isFinite(value) || value <= 0)) {
-					setLimitError("请输入正数");
-					return;
-				}
-				try {
-					const result = await saveTrendThreshold(metric.key, value);
-					if (!result.ok) {
-						setLimitError(result.error ?? "保存失败");
-						return;
-					}
-					if (result.thresholds !== void 0) setLimits(result.thresholds);
-					setLimitOpen(false);
-					setLimitError(null);
-				} catch (e) {
-					setLimitError(reasonOf(e));
-				}
-			};
 			const handleMove = (event) => {
 				if (count === 0) return;
 				const rect = event.currentTarget.getBoundingClientRect();
@@ -6691,8 +6739,98 @@ window.__ModuleLoader__.load({
 				setZoom(null);
 				setHover(null);
 			};
+			return {
+				total,
+				view,
+				visible,
+				count,
+				min,
+				max,
+				xAt,
+				yAt,
+				line,
+				area,
+				zoomed,
+				hover,
+				setHover,
+				chartRef,
+				handleMove,
+				handlePointerDown,
+				handlePointerMove,
+				handlePointerUp,
+				resetZoom
+			};
+		}
+		//#endregion
+		//#region src/ui/TrendDialog.tsx
+		/**
+		* 指标趋势对话框：点指标卡打开，默认 30 天，可切 7 / 30 / 90 / 365 天。
+		*
+		* 数据来自 `/status/history`（管理器每 6 小时采一次 metrics_snapshots）。
+		* 图上支持滚轮缩放（以光标为中心）、拖拽平移、双击重置；悬停读出该采样点日期与数值。
+		* 点数不足时明确提示「数据不足」，不画一条假线。失败边指标额外给一个「查看明细」入口。
+		*/
+		/** 可选时间窗口（天）。 */
+		const RANGES = [
+			{
+				days: 7,
+				label: "7 天"
+			},
+			{
+				days: 30,
+				label: "30 天"
+			},
+			{
+				days: 90,
+				label: "90 天"
+			},
+			{
+				days: 365,
+				label: "365 天"
+			}
+		];
+		/**
+		* 渲染指标趋势对话框。
+		* @param props - 指标、采样点与回调
+		* @returns 对话框元素（挂载即打开）
+		*/
+		function TrendDialog({ metric, points, onOpenFailed, onClose }) {
+			const [days, setDays] = (0, react.useState)(30);
+			const [limits, setLimits] = (0, react.useState)(null);
+			const [limitOpen, setLimitOpen] = (0, react.useState)(false);
+			const [draft, setDraft] = (0, react.useState)("");
+			const [limitError, setLimitError] = (0, react.useState)(null);
+			const chart = useTrendChart(metric, points, days);
+			const { visible, count, hover, zoomed } = chart;
+			(0, react.useEffect)(() => {
+				(async () => {
+					try {
+						setLimits((await loadTrendThresholds()).thresholds);
+					} catch {
+						setLimits(null);
+					}
+				})();
+			}, []);
+			const saveLimit = async (clear) => {
+				const value = clear ? null : Number(draft);
+				if (!clear && (draft.trim() === "" || !Number.isFinite(value) || value <= 0)) {
+					setLimitError("请输入正数");
+					return;
+				}
+				try {
+					const result = await saveTrendThreshold(metric.key, value);
+					if (!result.ok) {
+						setLimitError(result.error ?? "保存失败");
+						return;
+					}
+					if (result.thresholds !== void 0) setLimits(result.thresholds);
+					setLimitOpen(false);
+					setLimitError(null);
+				} catch (e) {
+					setLimitError(reasonOf(e));
+				}
+			};
 			const latest = count > 0 ? visible[count - 1] ?? null : null;
-			const first = visible[0];
 			const change = (() => {
 				if (latest === null || count < 2) return null;
 				const target = Date.now() - 864e5;
@@ -6715,15 +6853,15 @@ window.__ModuleLoader__.load({
 				};
 			})();
 			const threshold = (limits !== null && metric.key in limits ? limits[metric.key] : metric.threshold) ?? void 0;
-			const thresholdY = threshold === void 0 ? null : Math.min(CHART_H - PAD, Math.max(PAD, yAt(threshold)));
-			const tagY = thresholdY === null ? null : Math.min(CHART_H - 11, Math.max(11, thresholdY));
+			const thresholdY = threshold === void 0 ? null : Math.min(156, Math.max(14, chart.yAt(threshold)));
+			const tagY = thresholdY === null ? null : Math.min(159, Math.max(11, thresholdY));
 			const overThreshold = threshold !== void 0 && latest !== null && latest.value > threshold;
 			const readout = hover !== null && visible[hover] !== void 0 ? `${shortDate(visible[hover].ts)} · ${metric.format(visible[hover].value)}` : latest !== null ? `最新 ${metric.format(latest.value)}` : "暂无采样";
 			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 				zoomed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					variant: "ghost",
-					onClick: resetZoom,
+					onClick: chart.resetZoom,
 					children: "重置缩放"
 				}),
 				onOpenFailed !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
@@ -6744,7 +6882,7 @@ window.__ModuleLoader__.load({
 				onClose,
 				title: `${metric.label}趋势`,
 				closeLabel: "关闭",
-				description: `${days} 天窗口 · ${count} / ${total} 个采样点 · 单位${metric.unit}`,
+				description: `${days} 天窗口 · ${count} / ${chart.total} 个采样点 · 单位${metric.unit}`,
 				footer,
 				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					className: "bc-trend",
@@ -6824,95 +6962,13 @@ window.__ModuleLoader__.load({
 								})
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							ref: chartRef,
-							className: "bc-trend-chart",
-							onMouseMove: handleMove,
-							onMouseLeave: () => setHover(null),
-							onPointerDown: handlePointerDown,
-							onPointerMove: handlePointerMove,
-							onPointerUp: handlePointerUp,
-							onPointerCancel: handlePointerUp,
-							onDoubleClick: resetZoom,
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-									viewBox: `0 0 ${CHART_W} ${CHART_H}`,
-									width: "100%",
-									height: "170",
-									preserveAspectRatio: "none",
-									role: "img",
-									"aria-label": `${metric.label}趋势图`,
-									children: [
-										count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-											d: area,
-											className: "bc-trend-area"
-										}),
-										threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
-											x1: 0,
-											x2: CHART_W,
-											y1: thresholdY,
-											y2: thresholdY,
-											className: "bc-trend-threshold",
-											vectorEffect: "non-scaling-stroke"
-										}),
-										count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-											d: line,
-											className: "bc-trend-line",
-											vectorEffect: "non-scaling-stroke"
-										}),
-										hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
-											x1: xAt(hover),
-											x2: xAt(hover),
-											y1: 0,
-											y2: CHART_H,
-											className: "bc-trend-guide",
-											vectorEffect: "non-scaling-stroke"
-										})
-									]
-								}),
-								hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-trend-marker",
-									style: {
-										left: `${xAt(hover) / CHART_W * 100}%`,
-										top: `${yAt(visible[hover].value) / CHART_H * 100}%`
-									}
-								}),
-								count === 1 && visible[0] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-trend-marker",
-									style: {
-										left: "50%",
-										top: `${yAt(visible[0].value) / CHART_H * 100}%`
-									}
-								}),
-								threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: `bc-trend-threshold-tag${overThreshold ? " bc-trend-threshold-tag-over" : ""}`,
-									style: { top: `${(tagY ?? thresholdY) / CHART_H * 100}%` },
-									children: [
-										overThreshold ? "已超告警线" : "告警线",
-										" ",
-										metric.format(threshold)
-									]
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-trend-axis",
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: first !== void 0 ? shortDate(first.ts) : "—" }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: count > 0 ? `最高 ${metric.format(max)} · 最低 ${metric.format(min)}` : "" }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: latest !== null ? shortDate(latest.ts) : "—" })
-							]
-						}),
-						count < 2 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-trend-empty",
-							children: [
-								"数据不足：当前窗口只有 ",
-								count,
-								" 个采样点。管理器每小时采一次，攒两次就会有折线。"
-							]
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-							className: "bc-trend-hint",
-							children: "滚轮缩放 · 拖拽平移 · 双击重置"
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(TrendChart, {
+							chart,
+							metric,
+							threshold,
+							thresholdY,
+							tagY,
+							overThreshold
 						})
 					]
 				})
