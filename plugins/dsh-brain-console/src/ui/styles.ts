@@ -903,6 +903,31 @@ const STYLES = `
   white-space: nowrap;
 }
 
+.bc-settings-collapse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bc-settings-collapse h3 {
+  margin: 0;
+}
+.bc-settings-caret {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 0.15s ease;
+}
+.bc-settings-caret[data-collapsed='true'] {
+  transform: rotate(-90deg);
+}
 .bc-settings {
   display: flex;
   flex-direction: column;

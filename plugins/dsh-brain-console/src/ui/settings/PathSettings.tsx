@@ -64,6 +64,8 @@ export function PathSettings({ onNotice, onError }: PathSettingsProps): JSX.Elem
     <SettingsSection
       title="路径"
       description="Brain 根目录与管理器地址。其余路径（launcher / 脚本 / 日志）由根目录自动派生，不用逐个填。"
+      collapsible
+      defaultCollapsed
     >
       {configError !== null && (
         <div className="bc-index-note">
