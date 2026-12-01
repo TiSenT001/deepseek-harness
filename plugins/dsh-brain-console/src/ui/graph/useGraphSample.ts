@@ -56,6 +56,8 @@ export interface GraphSampleState {
   reloadToken: number
   expand: (id: string) => Promise<void>
   setError: (message: string | null) => void
+  /** 重新采样（失败后重试） */
+  reload: () => void
 }
 
 /**
@@ -69,6 +71,7 @@ export function useGraphSample(density: number, minWeight: number): GraphSampleS
   const [error, setError] = useState<string | null>(null)
   const [expanding, setExpanding] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -90,7 +93,7 @@ export function useGraphSample(density: number, minWeight: number): GraphSampleS
     return () => {
       cancelled = true
     }
-  }, [density, minWeight])
+  }, [density, minWeight, attempt])
 
   const expand = useCallback(async (id: string): Promise<void> => {
     setExpanding((current) => current ?? id)
@@ -104,5 +107,5 @@ export function useGraphSample(density: number, minWeight: number): GraphSampleS
     }
   }, [])
 
-  return { sample, loading, error, expanding, reloadToken, expand, setError }
+  return { sample, loading, error, expanding, reloadToken, expand, setError, reload: () => setAttempt((value) => value + 1) }
 }
