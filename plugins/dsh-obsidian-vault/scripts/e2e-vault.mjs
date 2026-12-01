@@ -29,9 +29,27 @@ const pageErrors = []
 page.on('pageerror', (error) => pageErrors.push(String(error)))
 const chunkRequests = []
 const toolsRequests = []
+const configWrites = []
 page.on('request', (request) => {
   if (request.url().includes('/client.pur.js')) chunkRequests.push(request.url())
   if (request.url().includes('/client.tools.js')) toolsRequests.push(request.url())
+})
+// The panel's reset and slider edits persist to the real vault graph.json.
+// E2E must exercise the controls without rewriting the user's vault.
+await page.route('**/obsidian/api/config/write*', async (route) => {
+  if (route.request().method() === 'POST') {
+    configWrites.push(route.request().postData() ?? '')
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ file: 'graph', value: {} }) })
+    return
+  }
+  await route.continue()
+})
+await page.route('**/obsidian/api/view-memory*', async (route) => {
+  if (route.request().method() === 'POST') {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
+    return
+  }
+  await route.continue()
 })
 
 const shot = async (name) => page.screenshot({ path: join(outDir, `${name}.png`) })
@@ -169,7 +187,8 @@ try {
   const liveSettings = await graphSettings()
   assert.equal(liveSettings?.display?.linkOpacity, 0.6, 'opacity edit did not reach persisted settings')
   await page.locator('button[aria-label="恢复默认"]').click({ force: true })
-  await page.waitForTimeout(200)
+  await page.waitForTimeout(700)
+  assert.ok(configWrites.length > 0, 'reset did not attempt a graph.json write')
   assert.equal(await opacity.inputValue(), '0.2', 'reset did not restore opacity default')
   await page.locator('button[aria-label="收起面板"]').click({ force: true })
   await page.waitForTimeout(200)
@@ -204,6 +223,7 @@ try {
     zoom: { from: anchored.before, to: zoomed.zoom, driftRatio: drift / scale },
     chunkRequests,
     toolsRequests,
+    configWrites: configWrites.length,
     screenshots: outDir,
   }, null, 2))
 } catch (error) {
