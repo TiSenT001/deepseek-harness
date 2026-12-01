@@ -1,6 +1,6 @@
 {
   "name": "dsh-brain-console",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "private": true,
   "description": "TiSenT Brain console: list/start/stop the TiSenT brain services and plugins from the DSH sidebar.",
   "type": "module",
@@ -18,7 +18,8 @@
     "build": "tsdown --config tsdown.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "node tests/smoke.mjs",
-    "verify": "npm run typecheck && npm run smoke"
+    "verify": "npm run typecheck && npm run smoke",
+    "test:unit": "node --import tsx/esm --test tests/unit/checkup-format.test.mts tests/unit/graph-theme.test.mts tests/unit/graph-camera.test.mts"
   },
   "dsh": {
     "bundle": {
