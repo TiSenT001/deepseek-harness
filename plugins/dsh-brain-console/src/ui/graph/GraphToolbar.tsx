@@ -114,18 +114,26 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
             {item.label}
           </button>
         ))}
-        {networks.length > 0 && <span className="bc-graph-filter-label">网络</span>}
-        {networks.map((network) => (
-          <button
-            key={network}
-            type="button"
-            className="bc-graph-chip"
-            data-active={selectedNetworks.has(network) || undefined}
-            onClick={() => onToggleNetwork(network)}
-          >
-            {network}
-          </button>
-        ))}
+        {networks.length > 0 && (
+          <details className="bc-graph-network-filter">
+            <summary className="bc-graph-chip">
+              网络 {selectedNetworks.size > 0 ? selectedNetworks.size : '全部'}
+            </summary>
+            <div className="bc-graph-network-list">
+              {networks.map((network) => (
+                <button
+                  key={network}
+                  type="button"
+                  className="bc-graph-chip"
+                  data-active={selectedNetworks.has(network) || undefined}
+                  onClick={() => onToggleNetwork(network)}
+                >
+                  {network}
+                </button>
+              ))}
+            </div>
+          </details>
+        )}
       </div>
     </div>
   )

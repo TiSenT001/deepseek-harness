@@ -574,6 +574,32 @@ const STYLES = `
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-tertiary);
 }
+.bc-graph-network-filter {
+  position: relative;
+}
+.bc-graph-network-filter > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.bc-graph-network-filter > summary::-webkit-details-marker {
+  display: none;
+}
+.bc-graph-network-list {
+  position: absolute;
+  z-index: 5;
+  top: 24px;
+  left: 0;
+  min-width: 200px;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+}
 .bc-graph-filters {
   display: flex;
   flex-wrap: wrap;

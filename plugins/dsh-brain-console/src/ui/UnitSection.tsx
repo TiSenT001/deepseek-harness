@@ -1,8 +1,7 @@
 /**
  * 一个分组：标题行（运行计数 + 全部启动/重启/停止）+ 该组的单元卡片。
  */
-import { IconButton } from './IconButton.tsx'
-import { Button, IconPlay, IconRefresh, IconStop } from './primitives.ts'
+import { GroupMenu } from './GroupMenu.tsx'
 import { ServiceCard } from './ServiceCard.tsx'
 import type { Unit, UnitAction } from './types.ts'
 import { busyActionOf } from '../api.ts'
@@ -70,34 +69,15 @@ export function UnitSection({
         </button>
         <span className="bc-section-name">{group}</span>
         <span className="bc-section-count">{running} / {members.length} 运行</span>
-        {stopped > 0 && (
-          <IconButton
-            label="全部启动"
-            icon={IconPlay}
-            disabled={busy !== null}
-            busy={busy === `group:${group}`}
-            onClick={() => onStartAll(group)}
-          />
-        )}
-        {running > 0 && (
-          <IconButton
-            label="全部重启"
-            icon={IconRefresh}
-            disabled={busy !== null}
-            busy={busy === `restart-group:${group}`}
-            onClick={() => onRestartAll(group)}
-          />
-        )}
-        {running > 0 && (
-          <IconButton
-            label="全部停止"
-            icon={IconStop}
-            danger
-            disabled={busy !== null}
-            busy={busy === `stop-group:${group}`}
-            onClick={() => onStopAll(group)}
-          />
-        )}
+        <GroupMenu
+          group={group}
+          running={running}
+          stopped={stopped}
+          busy={busy}
+          onStartAll={() => onStartAll(group)}
+          onRestartAll={() => onRestartAll(group)}
+          onStopAll={() => onStopAll(group)}
+        />
         {abnormal > 0 && (
           <span className="bc-section-warn">
             <span className="bc-status-dot" aria-hidden="true" />

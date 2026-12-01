@@ -2204,17 +2204,22 @@ window.__ModuleLoader__.load({
 							onClick: () => onToggleType(item.key),
 							children: item.label
 						}, item.key)),
-						networks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-graph-filter-label",
-							children: "网络"
-						}),
-						networks.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "bc-graph-chip",
-							"data-active": selectedNetworks.has(network) || void 0,
-							onClick: () => onToggleNetwork(network),
-							children: network
-						}, network))
+						networks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
+							className: "bc-graph-network-filter",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", {
+								className: "bc-graph-chip",
+								children: ["网络 ", selectedNetworks.size > 0 ? selectedNetworks.size : "全部"]
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-graph-network-list",
+								children: networks.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "bc-graph-chip",
+									"data-active": selectedNetworks.has(network) || void 0,
+									onClick: () => onToggleNetwork(network),
+									children: network
+								}, network))
+							})]
+						})
 					]
 				})]
 			});
@@ -3713,6 +3718,63 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/GroupMenu.tsx
+		/** 分组「⋯」菜单：把全部启动/重启/停止收进一个溢出菜单。 */
+		/**
+		* 渲染分组操作菜单。
+		* @param props - 分组计数与动作
+		* @returns 菜单入口（无可执行动作时不渲染）
+		*/
+		function GroupMenu(props) {
+			const { group, running, stopped, busy, onStartAll, onRestartAll, onStopAll } = props;
+			const [open, setOpen] = (0, react.useState)(false);
+			const items = [];
+			if (stopped > 0) items.push({
+				id: "start",
+				label: `全部启动（${stopped} 个）`,
+				disabled: busy !== null
+			});
+			if (running > 0) {
+				items.push({
+					id: "restart",
+					label: `全部重启（${running} 个）`,
+					disabled: busy !== null
+				});
+				items.push({
+					id: "stop",
+					label: `全部停止（${running} 个）`,
+					disabled: busy !== null
+				});
+			}
+			if (items.length === 0) return null;
+			const select = (id) => {
+				setOpen(false);
+				if (id === "start") onStartAll();
+				else if (id === "restart") onRestartAll();
+				else if (id === "stop") onStopAll();
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Menu, {
+				open,
+				anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					className: "bc-icon-btn",
+					icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconEllipsis, { size: 16 }),
+					"aria-label": `${group}分组操作`,
+					"aria-haspopup": "menu",
+					"aria-expanded": open,
+					disabled: busy !== null,
+					onClick: () => setOpen((value) => !value)
+				}),
+				items,
+				onSelect: select,
+				onClose: () => setOpen(false),
+				align: "end",
+				side: "bottom",
+				portal: true
+			});
+		}
+		//#endregion
 		//#region src/ui/UnitMenu.tsx
 		/**
 		* 单元「更多」菜单：收纳不常点的单元级设置。
@@ -3925,27 +3987,14 @@ window.__ModuleLoader__.load({
 								" 运行"
 							]
 						}),
-						stopped > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: "全部启动",
-							icon: IconPlay,
-							disabled: busy !== null,
-							busy: busy === `group:${group}`,
-							onClick: () => onStartAll(group)
-						}),
-						running > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: "全部重启",
-							icon: IconRefresh,
-							disabled: busy !== null,
-							busy: busy === `restart-group:${group}`,
-							onClick: () => onRestartAll(group)
-						}),
-						running > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: "全部停止",
-							icon: IconStop,
-							danger: true,
-							disabled: busy !== null,
-							busy: busy === `stop-group:${group}`,
-							onClick: () => onStopAll(group)
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GroupMenu, {
+							group,
+							running,
+							stopped,
+							busy,
+							onStartAll: () => onStartAll(group),
+							onRestartAll: () => onRestartAll(group),
+							onStopAll: () => onStopAll(group)
 						}),
 						abnormal > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 							className: "bc-section-warn",
@@ -4167,7 +4216,7 @@ window.__ModuleLoader__.load({
 		* @returns 顶部栏元素
 		*/
 		function PanelHeader(props) {
-			const { unitsCount, runningCount, autostart, abnormalCount, cronAlerts, diskFree, diskPercent, diskThresholds, updatedAt, refreshing, busy, onFocusAbnormal, onOpenIndex, onOpenStorage, onOpenGraph, onOpenSettings, onRefresh, onBackup, onPrune, onCaches, onAutoRecover, onCheckup, onDependencies, onDiagnostics, onToggleAutostart, onShutdown } = props;
+			const { unitsCount, runningCount, autostart, abnormalCount, cronAlerts, diskFree, diskPercent, diskThresholds, refreshing, busy, onFocusAbnormal, onOpenIndex, onOpenStorage, onOpenGraph, onOpenSettings, onRefresh, onBackup, onPrune, onCaches, onAutoRecover, onCheckup, onDependencies, onDiagnostics, onToggleAutostart, onShutdown } = props;
 			const autostartOn = autostart?.supported === true && autostart.enabled;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
 				className: "bc-header",
@@ -4211,33 +4260,15 @@ window.__ModuleLoader__.load({
 							" 个异常"
 						]
 					}),
-					(cronAlerts?.stale ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					((cronAlerts?.stale ?? 0) > 0 || (cronAlerts?.zombies ?? 0) > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "bc-header-alert",
-						title: "查看过期的定时任务",
+						title: "查看定时任务状态",
 						onClick: onOpenIndex,
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-status-dot",
-								"aria-hidden": "true"
-							}),
-							cronAlerts?.stale,
-							" 个定时任务过期"
-						]
-					}),
-					(cronAlerts?.stale ?? 0) === 0 && (cronAlerts?.zombies ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "bc-header-alert",
-						title: "查看并清理失效心跳",
-						onClick: onOpenIndex,
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-status-dot",
-								"aria-hidden": "true"
-							}),
-							cronAlerts?.zombies,
-							" 条失效心跳"
-						]
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-status-dot",
+							"aria-hidden": "true"
+						}), (cronAlerts?.stale ?? 0) > 0 && (cronAlerts?.zombies ?? 0) > 0 ? `定时任务：${cronAlerts?.stale} 过期 · ${cronAlerts?.zombies} 失效` : (cronAlerts?.stale ?? 0) > 0 ? `${cronAlerts?.stale} 个定时任务过期` : `${cronAlerts?.zombies} 条失效心跳`]
 					}),
 					diskFree !== null && diskThresholds !== null && diskFree / 1024 ** 3 < diskThresholds.warn_gb && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 						type: "button",
@@ -4259,10 +4290,6 @@ window.__ModuleLoader__.load({
 					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-header-actions",
 						children: [
-							updatedAt !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-								className: "bc-updated",
-								children: ["最后刷新 ", updatedAt]
-							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
 								label: "图谱",
 								icon: GraphIcon,
@@ -7730,6 +7757,32 @@ window.__ModuleLoader__.load({
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-tertiary);
 }
+.bc-graph-network-filter {
+  position: relative;
+}
+.bc-graph-network-filter > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.bc-graph-network-filter > summary::-webkit-details-marker {
+  display: none;
+}
+.bc-graph-network-list {
+  position: absolute;
+  z-index: 5;
+  top: 24px;
+  left: 0;
+  min-width: 200px;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+}
 .bc-graph-filters {
   display: flex;
   flex-wrap: wrap;
@@ -9762,7 +9815,6 @@ window.__ModuleLoader__.load({
 							diskFree: disk.diskFree,
 							diskPercent: disk.diskPercent,
 							diskThresholds: disk.diskThresholds,
-							updatedAt: feed.updatedAt,
 							refreshing: feed.refreshing,
 							busy,
 							onFocusAbnormal: focusAbnormal,
