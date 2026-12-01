@@ -2085,6 +2085,54 @@ const STYLES = `
     font-size: 11px;
   }
 }
+@media (max-width: 600px) {
+  .bc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .bc-kpi.bc-kpi-secondary {
+    flex: 1 1 100%;
+  }
+  .bc-grid {
+    grid-template-columns: 1fr;
+  }
+  .bc-header {
+    gap: 4px 8px;
+  }
+  .bc-title {
+    font-size: 15px;
+  }
+  .bc-header-alert {
+    padding-inline: 6px;
+  }
+  .bc-graph-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .bc-graph-search {
+    flex: 1 1 100%;
+  }
+  .bc-graph-search-input {
+    width: 100%;
+  }
+  .bc-graph-toolbar-row {
+    gap: 6px;
+  }
+  .bc-settings-wide {
+    width: 100%;
+  }
+  .bc-settings-input-wide {
+    width: 100%;
+    min-width: 0;
+  }
+  .bc-tabs {
+    overflow-x: auto;
+  }
+  .bc-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
 @media (max-width: 720px) {
   .bc-scroll {
     padding: 14px 14px 20px;

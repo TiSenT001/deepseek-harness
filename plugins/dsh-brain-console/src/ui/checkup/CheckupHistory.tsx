@@ -36,6 +36,7 @@ function HistoryRow({ item }: { item: CheckupSummary }): JSX.Element {
  */
 export function CheckupHistory({ history, report, clearing, onClear, onError }: CheckupHistoryProps): JSX.Element | null {
   const [armedClear, setArmedClear] = useState(false)
+  const [exported, setExported] = useState<string | null>(null)
   const daily = aggregateDaily(history)
   const trendRows = buildTrendRows(daily, report)
 
@@ -66,12 +67,28 @@ export function CheckupHistory({ history, report, clearing, onClear, onError }: 
     })
   }
 
+  const flashExported = (kind: string): void => {
+    setExported(kind)
+    window.setTimeout(() => setExported(null), 1500)
+  }
+
   return (
     <details className="bc-checkup-history">
       <summary>历史体检（{history.length} 条 / {daily.length} 天）</summary>
       <div className="bc-checkup-history-actions">
-        <IconButton label="导出 CSV" icon={DownloadIcon} disabled={history.length === 0} onClick={exportCsv} />
-        <IconButton label="导出 JSON" icon={DownloadIcon} disabled={history.length === 0} onClick={exportJson} />
+        <IconButton
+          label="导出 CSV"
+          icon={DownloadIcon}
+          disabled={history.length === 0}
+          onClick={() => { exportCsv(); flashExported('CSV') }}
+        />
+        <IconButton
+          label="导出 JSON"
+          icon={DownloadIcon}
+          disabled={history.length === 0}
+          onClick={() => { exportJson(); flashExported('JSON') }}
+        />
+        {exported !== null && <span className="bc-index-note">已导出 {exported}</span>}
         {armedClear ? (
           <>
             <Button size="sm" variant="ghost" disabled={clearing} onClick={() => void clear()}>
