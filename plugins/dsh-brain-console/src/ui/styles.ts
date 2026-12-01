@@ -2049,6 +2049,42 @@ const STYLES = `
 }
 
 /* ---- 窄窗口 ---- */
+@media (max-width: 900px) {
+  .bc-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .bc-header-actions {
+    margin-left: auto;
+  }
+  .bc-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .bc-kpi {
+    padding: 8px 10px;
+  }
+  .bc-graph-toolbar-row {
+    gap: 8px;
+  }
+  .bc-graph-search-input {
+    width: 170px;
+  }
+  .bc-graph-side {
+    display: none;
+  }
+  .bc-graph-head-actions > button[aria-label='收起详情'],
+  .bc-graph-head-actions > button[aria-label='展开详情'] {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .bc-graph-hint {
+    display: none;
+  }
+  .bc-header-alert {
+    font-size: 11px;
+  }
+}
 @media (max-width: 720px) {
   .bc-scroll {
     padding: 14px 14px 20px;
