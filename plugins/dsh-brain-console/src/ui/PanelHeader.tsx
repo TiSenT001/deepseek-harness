@@ -15,7 +15,6 @@ export interface PanelHeaderProps {
   diskFree: number | null
   diskPercent: number | null
   diskThresholds: { warn_gb: number; critical_percent: number } | null
-  updatedAt: string | null
   refreshing: boolean
   busy: string | null
   onFocusAbnormal: () => void
@@ -43,7 +42,7 @@ export interface PanelHeaderProps {
 export function PanelHeader(props: PanelHeaderProps): JSX.Element {
   const {
     unitsCount, runningCount, autostart, abnormalCount, cronAlerts,
-    diskFree, diskPercent, diskThresholds, updatedAt, refreshing, busy,
+    diskFree, diskPercent, diskThresholds, refreshing, busy,
     onFocusAbnormal, onOpenIndex, onOpenStorage, onOpenGraph, onOpenSettings, onRefresh,
     onBackup, onPrune, onCaches, onAutoRecover, onCheckup, onDependencies, onDiagnostics,
     onToggleAutostart, onShutdown,
@@ -81,26 +80,19 @@ export function PanelHeader(props: PanelHeaderProps): JSX.Element {
           {abnormalCount} 个异常
         </button>
       )}
-      {(cronAlerts?.stale ?? 0) > 0 && (
+      {((cronAlerts?.stale ?? 0) > 0 || (cronAlerts?.zombies ?? 0) > 0) && (
         <button
           type="button"
           className="bc-header-alert"
-          title="查看过期的定时任务"
+          title="查看定时任务状态"
           onClick={onOpenIndex}
         >
           <span className="bc-status-dot" aria-hidden="true" />
-          {cronAlerts?.stale} 个定时任务过期
-        </button>
-      )}
-      {(cronAlerts?.stale ?? 0) === 0 && (cronAlerts?.zombies ?? 0) > 0 && (
-        <button
-          type="button"
-          className="bc-header-alert"
-          title="查看并清理失效心跳"
-          onClick={onOpenIndex}
-        >
-          <span className="bc-status-dot" aria-hidden="true" />
-          {cronAlerts?.zombies} 条失效心跳
+          {(cronAlerts?.stale ?? 0) > 0 && (cronAlerts?.zombies ?? 0) > 0
+            ? `定时任务：${cronAlerts?.stale} 过期 · ${cronAlerts?.zombies} 失效`
+            : (cronAlerts?.stale ?? 0) > 0
+              ? `${cronAlerts?.stale} 个定时任务过期`
+              : `${cronAlerts?.zombies} 条失效心跳`}
         </button>
       )}
       {diskFree !== null && diskThresholds !== null && diskFree / 1024 ** 3 < diskThresholds.warn_gb && (
@@ -116,7 +108,6 @@ export function PanelHeader(props: PanelHeaderProps): JSX.Element {
         </button>
       )}
       <div className="bc-header-actions">
-        {updatedAt !== null && <span className="bc-updated">最后刷新 {updatedAt}</span>}
         <IconButton label="图谱" icon={GraphIcon} onClick={onOpenGraph} />
         <IconButton label="设置" icon={SettingsIcon} onClick={onOpenSettings} />
         <IconButton label="刷新" icon={IconRefresh} busy={refreshing} onClick={onRefresh} />

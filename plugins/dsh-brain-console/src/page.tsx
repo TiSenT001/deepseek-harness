@@ -245,7 +245,6 @@ export function ConsolePage(): JSX.Element {
             diskFree={disk.diskFree}
             diskPercent={disk.diskPercent}
             diskThresholds={disk.diskThresholds}
-            updatedAt={feed.updatedAt}
             refreshing={feed.refreshing}
             busy={busy}
             onFocusAbnormal={focusAbnormal}
