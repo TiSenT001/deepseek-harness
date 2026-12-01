@@ -1,3 +1,8 @@
+## 第一百六十三轮：PurStudioPane 设置与保存 hook 化（2026-11-13）
+
+- **拆分**：`pane-settings.ts` 负责客户端设置加载、controller canvasOptions 同步和 render preferences；`pane-save.ts` 负责 debounce 保存、409 冲突确认和失败 notice。
+- **收口**：`PurStudioPane.tsx` 582 → 约 520 行，删除本地 settings effect、save timer 与重复冲突处理。
+- **验证**：`tsc` 0、780/780、boundaries 通过；浏览器 E2E 打开 Pur chunk 正常，无页面错误。
 ## 第一百六十二轮：E2E 不再改写用户 graph.json（2026-11-13）
 
 - **根因**：E2E 在真实 host 上点「恢复默认」，`graph.json` 的持久化写盘没有拦截，把用户的节点大小、连线粗细、力参数重置为默认；代码本身与 E2E 前没有图谱差异。
