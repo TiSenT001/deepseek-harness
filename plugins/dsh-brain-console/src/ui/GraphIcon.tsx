@@ -1,11 +1,25 @@
-/** 图谱入口图标：三个节点两两连线。 */
-export function GraphIcon(): JSX.Element {
+/**
+ * 图谱入口图标：三个节点两两连线；规格与 SettingsIcon 一致（24 viewBox、stroke 1.7）。
+ * @param props - 逻辑尺寸，默认 16
+ * @returns 图标元素
+ */
+export function GraphIcon({ size = 16 }: { size?: number }): JSX.Element {
   return (
-    <svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3.2 3.5 12.6 8M3.2 12.5 12.6 8M3.2 3.5v9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="3.2" cy="3.5" r="1.7" fill="currentColor" />
-      <circle cx="12.8" cy="8" r="1.7" fill="currentColor" />
-      <circle cx="3.2" cy="12.5" r="1.7" fill="currentColor" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="6" cy="6" r="2.4" />
+      <circle cx="18" cy="12" r="2.4" />
+      <circle cx="6" cy="18" r="2.4" />
+      <path d="M8.1 7.2 15.9 10.8M8.1 16.8 15.9 13.2M6 8.4v7.2" />
     </svg>
   )
 }

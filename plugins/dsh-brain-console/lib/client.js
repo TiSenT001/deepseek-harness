@@ -1972,6 +1972,111 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/IconButton.tsx
+		/**
+		* 渲染一个图标按钮。
+		* @param props - 动作名、图标与回调
+		* @returns 按钮元素（包在悬停提示里）
+		*/
+		function IconButton({ label, icon: Glyph, variant = "ghost", danger = false, disabled = false, busy = false, active = false, onClick }) {
+			const text = busy ? `${label}中…` : label;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+				label: text,
+				side: "bottom",
+				delayMs: 400,
+				portal: true,
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant,
+					className: `bc-icon-btn${danger ? " bc-danger" : ""}`,
+					"aria-label": text,
+					"aria-busy": busy || void 0,
+					"aria-pressed": active || void 0,
+					disabled: disabled || busy,
+					onClick,
+					icon: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, {
+						state: "ongoing",
+						size: 12
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Glyph, { size: 16 })
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/graph/icons.tsx
+		/** 图谱工具栏用的小图标（24 viewBox、stroke 1.7，与设置齿轮同规格）。 */
+		/** 搜索放大镜。 */
+		function SearchIcon({ size = 14 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "11",
+					cy: "11",
+					r: "6.2"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m16 16 4.2 4.2" })]
+			});
+		}
+		/** 放大。 */
+		function ZoomInIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "10.5",
+					cy: "10.5",
+					r: "6"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m15.2 15.2 4.6 4.6M10.5 8v5M8 10.5h5" })]
+			});
+		}
+		/** 缩小。 */
+		function ZoomOutIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "10.5",
+					cy: "10.5",
+					r: "6"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m15.2 15.2 4.6 4.6M8 10.5h5" })]
+			});
+		}
+		/** 重置视图。 */
+		function ResetIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 12a8 8 0 1 0 2.5-5.8" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 4v4.5h4.5" })]
+			});
+		}
+		//#endregion
 		//#region src/ui/graph/GraphToolbar.tsx
 		/** 图谱工具栏：搜索、采样密度、权重、缩放与类型/网络过滤。 */
 		const DENSITIES = [
@@ -1995,6 +2100,10 @@ window.__ModuleLoader__.load({
 						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: "bc-graph-search",
 							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-graph-search-icon",
+									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SearchIcon, { size: 14 })
+								}),
 								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
 									className: "bc-graph-search-input",
 									placeholder: "搜索节点（概念 / 笔记 / 代码）",
@@ -2024,59 +2133,61 @@ window.__ModuleLoader__.load({
 								})
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: ["密度", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
-							className: "bc-graph-select",
-							value: density,
-							"aria-label": "采样密度",
-							onChange: (event) => onDensity(Number(event.target.value)),
-							children: DENSITIES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-								value,
-								children: [value, " 边"]
-							}, value))
-						})] }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [
-							"最小权重",
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-								type: "range",
-								min: "0.05",
-								max: "1",
-								step: "0.05",
-								value: minWeight,
-								"aria-label": "最小权重",
-								onChange: (event) => onMinWeight(Number(event.target.value))
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-value",
-								children: minWeight.toFixed(2)
-							})
-						] }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bc-graph-value",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							className: "bc-graph-control",
+							children: ["密度", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+								className: "bc-graph-select",
+								value: density,
+								"aria-label": "采样密度",
+								onChange: (event) => onDensity(Number(event.target.value)),
+								children: DENSITIES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+									value,
+									children: [value, " 边"]
+								}, value))
+							})]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							className: "bc-graph-control",
 							children: [
-								"缩放 ",
-								zoomLabel.toFixed(2),
-								"×"
+								"权重",
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									type: "range",
+									min: "0.05",
+									max: "1",
+									step: "0.05",
+									value: minWeight,
+									"aria-label": "最小权重",
+									onChange: (event) => onMinWeight(Number(event.target.value))
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-graph-value",
+									children: minWeight.toFixed(2)
+								})
 							]
 						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-							size: "sm",
-							variant: "ghost",
-							"aria-label": "放大",
-							onClick: onZoomIn,
-							children: "放大"
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-							size: "sm",
-							variant: "ghost",
-							"aria-label": "缩小",
-							onClick: onZoomOut,
-							children: "缩小"
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-							size: "sm",
-							variant: "ghost",
-							onClick: onResetView,
-							children: "重置视图"
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-graph-zoom",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-graph-value",
+									children: [zoomLabel.toFixed(2), "×"]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+									label: "缩小",
+									icon: ZoomOutIcon,
+									onClick: onZoomOut
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+									label: "放大",
+									icon: ZoomInIcon,
+									onClick: onZoomIn
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+									label: "重置视图",
+									icon: ResetIcon,
+									onClick: onResetView
+								})
+							]
 						})
 					]
 				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -3602,36 +3713,6 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/IconButton.tsx
-		/**
-		* 渲染一个图标按钮。
-		* @param props - 动作名、图标与回调
-		* @returns 按钮元素（包在悬停提示里）
-		*/
-		function IconButton({ label, icon: Glyph, variant = "ghost", danger = false, disabled = false, busy = false, active = false, onClick }) {
-			const text = busy ? `${label}中…` : label;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
-				label: text,
-				side: "bottom",
-				delayMs: 400,
-				portal: true,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant,
-					className: `bc-icon-btn${danger ? " bc-danger" : ""}`,
-					"aria-label": text,
-					"aria-busy": busy || void 0,
-					"aria-pressed": active || void 0,
-					disabled: disabled || busy,
-					onClick,
-					icon: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, {
-						state: "ongoing",
-						size: 12
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Glyph, { size: 16 })
-				})
-			});
-		}
-		//#endregion
 		//#region src/ui/UnitMenu.tsx
 		/**
 		* 单元「更多」菜单：收纳不常点的单元级设置。
@@ -3899,39 +3980,39 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region src/ui/GraphIcon.tsx
-		/** 图谱入口图标：三个节点两两连线。 */
-		function GraphIcon() {
+		/**
+		* 图谱入口图标：三个节点两两连线；规格与 SettingsIcon 一致（24 viewBox、stroke 1.7）。
+		* @param props - 逻辑尺寸，默认 16
+		* @returns 图标元素
+		*/
+		function GraphIcon({ size = 16 }) {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: "1em",
-				height: "1em",
-				viewBox: "0 0 16 16",
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
 				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
 				"aria-hidden": "true",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-						d: "M3.2 3.5 12.6 8M3.2 12.5 12.6 8M3.2 3.5v9",
-						stroke: "currentColor",
-						strokeWidth: "1.2",
-						strokeLinecap: "round"
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "6",
+						cy: "6",
+						r: "2.4"
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "3.2",
-						cy: "3.5",
-						r: "1.7",
-						fill: "currentColor"
+						cx: "18",
+						cy: "12",
+						r: "2.4"
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "12.8",
-						cy: "8",
-						r: "1.7",
-						fill: "currentColor"
+						cx: "6",
+						cy: "18",
+						r: "2.4"
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "3.2",
-						cy: "12.5",
-						r: "1.7",
-						fill: "currentColor"
-					})
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M8.1 7.2 15.9 10.8M8.1 16.8 15.9 13.2M6 8.4v7.2" })
 				]
 			});
 		}
@@ -7607,7 +7688,22 @@ window.__ModuleLoader__.load({
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+.bc-graph-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-control input[type='range'] {
+  width: 108px;
+}
+.bc-graph-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
 }
 .bc-graph-hint {
   position: absolute;
@@ -7695,11 +7791,12 @@ window.__ModuleLoader__.load({
   border-radius: 4px;
 }
 .bc-graph-side {
-  width: 172px;
-  flex: 0 0 172px;
+  width: 196px;
+  flex: 0 0 196px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding-top: 2px;
 }
 .bc-graph-side h3 {
   margin: 0;
@@ -7710,9 +7807,13 @@ window.__ModuleLoader__.load({
 .bc-graph-node-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   max-height: 320px;
   overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.02));
 }
 .bc-graph-node-btn {
   display: flex;
@@ -7740,6 +7841,8 @@ window.__ModuleLoader__.load({
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -7778,9 +7881,18 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 6px;
-  padding: 3px 8px;
+  padding: 3px 8px 3px 26px;
   font-size: 11px;
   width: 220px;
+}
+.bc-graph-search-icon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
 }
 .bc-graph-search-results {
   position: absolute;
@@ -7821,11 +7933,12 @@ window.__ModuleLoader__.load({
 }
 .bc-graph-selected {
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  padding: 6px 8px;
+  border-radius: 8px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.02));
 }
 .bc-graph-selected-title {
   font-size: 11px;
