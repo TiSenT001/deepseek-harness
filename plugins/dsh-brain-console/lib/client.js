@@ -1447,6 +1447,36 @@ window.__ModuleLoader__.load({
 			return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 		}
 		//#endregion
+		//#region src/ui/IconButton.tsx
+		/**
+		* 渲染一个图标按钮。
+		* @param props - 动作名、图标与回调
+		* @returns 按钮元素（包在悬停提示里）
+		*/
+		function IconButton({ label, icon: Glyph, variant = "ghost", danger = false, disabled = false, busy = false, active = false, onClick }) {
+			const text = busy ? `${label}中…` : label;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+				label: text,
+				side: "bottom",
+				delayMs: 400,
+				portal: true,
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant,
+					className: `bc-icon-btn${danger ? " bc-danger" : ""}`,
+					"aria-label": text,
+					"aria-busy": busy || void 0,
+					"aria-pressed": active || void 0,
+					disabled: disabled || busy,
+					onClick,
+					icon: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, {
+						state: "ongoing",
+						size: 12
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Glyph, { size: 16 })
+				})
+			});
+		}
+		//#endregion
 		//#region src/ui/graph/api.ts
 		/** 同源图谱代理请求。 */
 		async function graphGet(path, params) {
@@ -1857,6 +1887,117 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
+		//#region src/ui/graph/icons.tsx
+		/** 图谱工具栏用的小图标（24 viewBox、stroke 1.7，与设置齿轮同规格）。 */
+		/** 搜索放大镜。 */
+		function SearchIcon({ size = 14 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "11",
+					cy: "11",
+					r: "6.2"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m16 16 4.2 4.2" })]
+			});
+		}
+		/** 放大。 */
+		function ZoomInIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "10.5",
+					cy: "10.5",
+					r: "6"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m15.2 15.2 4.6 4.6M10.5 8v5M8 10.5h5" })]
+			});
+		}
+		/** 缩小。 */
+		function ZoomOutIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "10.5",
+					cy: "10.5",
+					r: "6"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m15.2 15.2 4.6 4.6M8 10.5h5" })]
+			});
+		}
+		/** 重置视图。 */
+		function ResetIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 12a8 8 0 1 0 2.5-5.8" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 4v4.5h4.5" })]
+			});
+		}
+		/** 筛选漏斗。 */
+		function FilterIcon({ size = 14 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 5h16l-6.2 7.3v5.2L10 20v-7.7z" })
+			});
+		}
+		/** 侧栏开关（左侧面板）。 */
+		function PanelIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("rect", {
+					x: "3.5",
+					y: "4.5",
+					width: "17",
+					height: "15",
+					rx: "2.5"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M9.5 4.5v15" })]
+			});
+		}
+		//#endregion
 		//#region src/ui/graph/theme.ts
 		/** 图谱共享的节点类型标签与颜色分桶。 */
 		/** 类型筛选/图例顺序。 */
@@ -1972,111 +2113,6 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/IconButton.tsx
-		/**
-		* 渲染一个图标按钮。
-		* @param props - 动作名、图标与回调
-		* @returns 按钮元素（包在悬停提示里）
-		*/
-		function IconButton({ label, icon: Glyph, variant = "ghost", danger = false, disabled = false, busy = false, active = false, onClick }) {
-			const text = busy ? `${label}中…` : label;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
-				label: text,
-				side: "bottom",
-				delayMs: 400,
-				portal: true,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant,
-					className: `bc-icon-btn${danger ? " bc-danger" : ""}`,
-					"aria-label": text,
-					"aria-busy": busy || void 0,
-					"aria-pressed": active || void 0,
-					disabled: disabled || busy,
-					onClick,
-					icon: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, {
-						state: "ongoing",
-						size: 12
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Glyph, { size: 16 })
-				})
-			});
-		}
-		//#endregion
-		//#region src/ui/graph/icons.tsx
-		/** 图谱工具栏用的小图标（24 viewBox、stroke 1.7，与设置齿轮同规格）。 */
-		/** 搜索放大镜。 */
-		function SearchIcon({ size = 14 }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: size,
-				height: size,
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.7",
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-					cx: "11",
-					cy: "11",
-					r: "6.2"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m16 16 4.2 4.2" })]
-			});
-		}
-		/** 放大。 */
-		function ZoomInIcon({ size = 16 }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: size,
-				height: size,
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.7",
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-					cx: "10.5",
-					cy: "10.5",
-					r: "6"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m15.2 15.2 4.6 4.6M10.5 8v5M8 10.5h5" })]
-			});
-		}
-		/** 缩小。 */
-		function ZoomOutIcon({ size = 16 }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: size,
-				height: size,
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.7",
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-					cx: "10.5",
-					cy: "10.5",
-					r: "6"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m15.2 15.2 4.6 4.6M8 10.5h5" })]
-			});
-		}
-		/** 重置视图。 */
-		function ResetIcon({ size = 16 }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: size,
-				height: size,
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.7",
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 12a8 8 0 1 0 2.5-5.8" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M4 4v4.5h4.5" })]
-			});
-		}
-		//#endregion
 		//#region src/ui/graph/GraphToolbar.tsx
 		/** 图谱工具栏：搜索、采样密度、权重、缩放与类型/网络过滤。 */
 		const DENSITIES = [
@@ -2092,9 +2128,9 @@ window.__ModuleLoader__.load({
 		*/
 		function GraphToolbar(props) {
 			const { density, onDensity, minWeight, onMinWeight, zoomLabel, onZoomIn, onZoomOut, onResetView, searchQuery, onSearchQuery, searchResults, searching, onPickSearch, networks, selectedNetworks, onToggleNetwork, selectedTypes, onToggleType } = props;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 				className: "bc-graph-toolbar",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					className: "bc-graph-toolbar-row",
 					children: [
 						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -2165,6 +2201,49 @@ window.__ModuleLoader__.load({
 								})
 							]
 						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
+							className: "bc-graph-filter-menu",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", {
+								className: "bc-graph-chip",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(FilterIcon, { size: 13 }),
+									"筛选",
+									selectedTypes.size + selectedNetworks.size > 0 ? ` (${selectedTypes.size + selectedNetworks.size})` : ""
+								]
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-filter-panel",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-graph-filter-label",
+										children: "类型"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+										className: "bc-graph-filter-chips",
+										children: TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "bc-graph-chip",
+											"data-active": selectedTypes.has(item.key) || void 0,
+											onClick: () => onToggleType(item.key),
+											children: item.label
+										}, item.key))
+									}),
+									networks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-graph-filter-label",
+										children: "网络"
+									}),
+									networks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+										className: "bc-graph-filter-chips",
+										children: networks.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "bc-graph-chip",
+											"data-active": selectedNetworks.has(network) || void 0,
+											onClick: () => onToggleNetwork(network),
+											children: network
+										}, network))
+									})
+								]
+							})]
+						}),
 						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: "bc-graph-zoom",
 							children: [
@@ -2190,38 +2269,7 @@ window.__ModuleLoader__.load({
 							]
 						})
 					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: "bc-graph-toolbar-row bc-graph-filters",
-					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-graph-filter-label",
-							children: "类型"
-						}),
-						TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "bc-graph-chip",
-							"data-active": selectedTypes.has(item.key) || void 0,
-							onClick: () => onToggleType(item.key),
-							children: item.label
-						}, item.key)),
-						networks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
-							className: "bc-graph-network-filter",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", {
-								className: "bc-graph-chip",
-								children: ["网络 ", selectedNetworks.size > 0 ? selectedNetworks.size : "全部"]
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-graph-network-list",
-								children: networks.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "bc-graph-chip",
-									"data-active": selectedNetworks.has(network) || void 0,
-									onClick: () => onToggleNetwork(network),
-									children: network
-								}, network))
-							})]
-						})
-					]
-				})]
+				})
 			});
 		}
 		//#endregion
@@ -2341,6 +2389,7 @@ window.__ModuleLoader__.load({
 			const [searching, setSearching] = (0, react.useState)(false);
 			const [zoomLabel, setZoomLabel] = (0, react.useState)(1);
 			const [palette] = (0, react.useState)(readGraphPalette);
+			const [sideOpen, setSideOpen] = (0, react.useState)(true);
 			const wrapRef = (0, react.useRef)(null);
 			const canvasRef = (0, react.useRef)(null);
 			const cameraRef = (0, react.useRef)({
@@ -2560,11 +2609,19 @@ window.__ModuleLoader__.load({
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: "神经全景" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 							className: "bc-graph-stats",
 							children: stats
-						})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-							size: "sm",
-							variant: "ghost",
-							onClick: onBack,
-							children: "返回面板"
+						})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-graph-head-actions",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								label: sideOpen ? "收起详情" : "展开详情",
+								icon: PanelIcon,
+								active: sideOpen,
+								onClick: () => setSideOpen((value) => !value)
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								onClick: onBack,
+								children: "返回面板"
+							})]
 						})]
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphToolbar, {
@@ -2680,7 +2737,7 @@ window.__ModuleLoader__.load({
 									children: "滚轮缩放 · 拖拽平移 · 点击节点展开"
 								})
 							]
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {
+						}), sideOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {
 							selectedNode,
 							onExpandSelected: () => {
 								if (selectedNode !== null) expand(selectedNode.id);
@@ -7721,6 +7778,11 @@ window.__ModuleLoader__.load({
   justify-content: space-between;
   gap: 12px;
 }
+.bc-graph-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .bc-graph-head h2 {
   margin: 0;
   font-size: 16px;
@@ -7784,6 +7846,39 @@ window.__ModuleLoader__.load({
 .bc-graph-value {
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-filter-menu {
+  position: relative;
+}
+.bc-graph-filter-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+}
+.bc-graph-filter-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.bc-graph-filter-panel {
+  position: absolute;
+  z-index: 6;
+  top: 24px;
+  left: 0;
+  min-width: 220px;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+}
+.bc-graph-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .bc-graph-network-filter {
   position: relative;

@@ -531,6 +531,11 @@ const STYLES = `
   justify-content: space-between;
   gap: 12px;
 }
+.bc-graph-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .bc-graph-head h2 {
   margin: 0;
   font-size: 16px;
@@ -594,6 +599,39 @@ const STYLES = `
 .bc-graph-value {
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-filter-menu {
+  position: relative;
+}
+.bc-graph-filter-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+}
+.bc-graph-filter-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.bc-graph-filter-panel {
+  position: absolute;
+  z-index: 6;
+  top: 24px;
+  left: 0;
+  min-width: 220px;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+}
+.bc-graph-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .bc-graph-network-filter {
   position: relative;
