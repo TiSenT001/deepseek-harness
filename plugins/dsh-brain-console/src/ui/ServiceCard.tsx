@@ -4,7 +4,7 @@
  * 纯展示组件，不自己发请求；启停与日志由页面统一下发，状态以管理器回报为准。
  */
 import { IconButton } from './IconButton.tsx'
-import { IconList, IconPlay, IconRefresh, IconStop, StateDot, type SharedStateDotState } from './primitives.ts'
+import { IconList, IconPlay, IconStop, StateDot, type SharedStateDotState } from './primitives.ts'
 import { formatUptime } from './format.ts'
 import { UnitMenu } from './UnitMenu.tsx'
 import type { Unit, UnitAction } from './types.ts'
@@ -81,13 +81,6 @@ export function ServiceCard({
           {unit.running ? (
             <>
               <IconButton
-                label="重启"
-                icon={IconRefresh}
-                disabled={disabled}
-                busy={busyAction === 'restart'}
-                onClick={() => onAction(unit.name, 'restart')}
-              />
-              <IconButton
                 label="停止"
                 icon={IconStop}
                 danger
@@ -109,6 +102,7 @@ export function ServiceCard({
             unit={unit}
             disabled={disabled}
             onDetail={onDetail}
+            onRestart={(name) => onAction(name, 'restart')}
             onToggleEnabled={onToggleEnabled}
             onAdopt={onAdopt}
           />

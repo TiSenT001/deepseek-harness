@@ -3627,7 +3627,8 @@ window.__ModuleLoader__.load({
 			}
 			return values;
 		}
-		function Stat({ label, value, hint, tone, spark, onClick }) {
+		function Stat({ label, value, hint, tone, spark, compact = false, onClick }) {
+			const className = compact ? "bc-kpi bc-kpi-secondary" : "bc-kpi";
 			const content = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 					className: "bc-kpi-label",
@@ -3641,16 +3642,16 @@ window.__ModuleLoader__.load({
 					className: "bc-kpi-hint",
 					children: hint
 				}),
-				spark !== void 0 && spark.length > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Sparkline, { values: spark })
+				!compact && spark !== void 0 && spark.length > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Sparkline, { values: spark })
 			] });
 			if (onClick === void 0) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-				className: "bc-kpi",
+				className,
 				"data-tone": tone,
 				children: content
 			});
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "bc-kpi bc-kpi-action",
+				className: compact ? `${className} bc-kpi-action` : `${className} bc-kpi-action`,
 				"data-tone": tone,
 				onClick,
 				children: content
@@ -3701,18 +3702,21 @@ window.__ModuleLoader__.load({
 						spark: seriesValues(points, "sessions"),
 						onClick: () => onOpenTrend("sessions")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Stat, {
-						label: "失败边",
-						value: formatCount(overview.failure_edges),
-						hint: "待消解 · 查看",
-						tone: hasFailures ? "warn" : void 0,
-						spark: seriesValues(points, "failure_edges"),
-						onClick: () => onOpenTrend("failure_edges")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Stat, {
-						label: "上次备份",
-						value: formatRelative(backupAt, now),
-						hint: backupHint === "" ? "暂无备份" : backupHint
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-kpis-secondary",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Stat, {
+							label: "失败边",
+							value: formatCount(overview.failure_edges),
+							hint: "待消解 · 查看",
+							tone: hasFailures ? "warn" : void 0,
+							compact: true,
+							onClick: () => onOpenTrend("failure_edges")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Stat, {
+							label: "上次备份",
+							value: formatRelative(backupAt, now),
+							hint: backupHint === "" ? "暂无备份" : backupHint,
+							compact: true
+						})]
 					})
 				]
 			});
@@ -3788,16 +3792,23 @@ window.__ModuleLoader__.load({
 		* @param props - 单元快照与单元级动作
 		* @returns 菜单入口（含锚定菜单）
 		*/
-		function UnitMenu({ unit, disabled, onDetail, onToggleEnabled, onAdopt }) {
+		function UnitMenu({ unit, disabled, onDetail, onRestart, onToggleEnabled, onAdopt }) {
 			const [open, setOpen] = (0, react.useState)(false);
-			const items = [{
+			const items = [];
+			if (unit.running) items.push({
+				id: "restart",
+				label: "重启（短暂中断）",
+				disabled
+			});
+			items.push({
 				id: "detail",
 				label: "查看详情"
-			}, {
+			});
+			items.push({
 				id: "enabled",
 				label: "随管理器启动",
 				disabled
-			}];
+			});
 			if (unit.running && unit.child_of_manager === false) items.push({
 				id: "adopt",
 				label: "接管为子进程（会重启）",
@@ -3805,7 +3816,8 @@ window.__ModuleLoader__.load({
 			});
 			const select = (id) => {
 				setOpen(false);
-				if (id === "detail") onDetail(unit.name);
+				if (id === "restart") onRestart(unit.name);
+				else if (id === "detail") onDetail(unit.name);
 				else if (id === "enabled") onToggleEnabled(unit.name, !unit.enabled);
 				else if (id === "adopt") onAdopt(unit.name);
 			};
@@ -3890,20 +3902,14 @@ window.__ModuleLoader__.load({
 										active: logOpen,
 										onClick: () => onLog(unit.name)
 									}),
-									unit.running ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-										label: "重启",
-										icon: IconRefresh,
-										disabled,
-										busy: busyAction === "restart",
-										onClick: () => onAction(unit.name, "restart")
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+									unit.running ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
 										label: "停止",
 										icon: IconStop,
 										danger: true,
 										disabled,
 										busy: busyAction === "stop",
 										onClick: () => onAction(unit.name, "stop")
-									})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+									}) }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
 										label: "启动",
 										icon: IconPlay,
 										disabled,
@@ -3914,6 +3920,7 @@ window.__ModuleLoader__.load({
 										unit,
 										disabled,
 										onDetail,
+										onRestart: (name) => onAction(name, "restart"),
 										onToggleEnabled,
 										onAdopt
 									})
@@ -7322,6 +7329,27 @@ window.__ModuleLoader__.load({
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
+}
+.bc-kpis-secondary {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bc-kpi.bc-kpi-secondary {
+  flex: 1 1 220px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 6px 10px;
+}
+.bc-kpi.bc-kpi-secondary .bc-kpi-value {
+  font-size: 13px;
+  font-weight: 600;
+}
+.bc-kpi.bc-kpi-secondary .bc-kpi-hint {
+  margin-left: auto;
 }
 .bc-kpi {
   display: flex;

@@ -35,24 +35,32 @@ interface StatProps {
   tone?: 'warn'
   /** 迷你趋势线数据；不足两点时不渲染 */
   spark?: number[]
+  /** 次要指标：渲染成一行紧凑条目 */
+  compact?: boolean
   /** 给出时整块变成按钮（打开趋势对话框） */
   onClick?: () => void
 }
 
-function Stat({ label, value, hint, tone, spark, onClick }: StatProps): JSX.Element {
+function Stat({ label, value, hint, tone, spark, compact = false, onClick }: StatProps): JSX.Element {
+  const className = compact ? 'bc-kpi bc-kpi-secondary' : 'bc-kpi'
   const content = (
     <>
       <span className="bc-kpi-label">{label}</span>
       <span className="bc-kpi-value">{value}</span>
       <span className="bc-kpi-hint">{hint}</span>
-      {spark !== undefined && spark.length > 1 && <Sparkline values={spark} />}
+      {!compact && spark !== undefined && spark.length > 1 && <Sparkline values={spark} />}
     </>
   )
   if (onClick === undefined) {
-    return <div className="bc-kpi" data-tone={tone}>{content}</div>
+    return <div className={className} data-tone={tone}>{content}</div>
   }
   return (
-    <button type="button" className="bc-kpi bc-kpi-action" data-tone={tone} onClick={onClick}>
+    <button
+      type="button"
+      className={compact ? `${className} bc-kpi-action` : `${className} bc-kpi-action`}
+      data-tone={tone}
+      onClick={onClick}
+    >
       {content}
     </button>
   )
@@ -110,19 +118,22 @@ export function OverviewTiles({ overview, now, history, onOpenTrend }: {
         spark={seriesValues(points, 'sessions')}
         onClick={() => onOpenTrend('sessions')}
       />
-      <Stat
-        label="失败边"
-        value={formatCount(overview.failure_edges)}
-        hint="待消解 · 查看"
-        tone={hasFailures ? 'warn' : undefined}
-        spark={seriesValues(points, 'failure_edges')}
-        onClick={() => onOpenTrend('failure_edges')}
-      />
-      <Stat
-        label="上次备份"
-        value={formatRelative(backupAt, now)}
-        hint={backupHint === '' ? '暂无备份' : backupHint}
-      />
+      <div className="bc-kpis-secondary">
+        <Stat
+          label="失败边"
+          value={formatCount(overview.failure_edges)}
+          hint="待消解 · 查看"
+          tone={hasFailures ? 'warn' : undefined}
+          compact
+          onClick={() => onOpenTrend('failure_edges')}
+        />
+        <Stat
+          label="上次备份"
+          value={formatRelative(backupAt, now)}
+          hint={backupHint === '' ? '暂无备份' : backupHint}
+          compact
+        />
+      </div>
     </div>
   )
 }
