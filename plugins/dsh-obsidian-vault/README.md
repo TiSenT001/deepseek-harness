@@ -212,7 +212,15 @@ UI 手动检查（Playwright，指向任意运行中的实例）：
 CHROMIUM_PATH=<chrome.exe> node scripts/ui-check.mjs 'http://127.0.0.1:3080/?token=...' --click
 ```
 
-截图输出到 `.artifacts/ui/`。
+浏览器 E2E（首屏 400 节点、缩放锚点、Pūr 懒加载、设置面板）：
+
+```sh
+DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e
+```
+
+没有 `DSH_E2E_URL` 时 E2E 打印 skip 并退出 0。截图输出到 `.artifacts/e2e/`。
+
+UI 手动检查截图输出到 `.artifacts/ui/`。
 
 ## 大画布压测
 

@@ -1,3 +1,9 @@
+## 第一百五十七轮：浏览器 E2E 套件收口（2026-11-13）
+
+- **新增** `scripts/e2e-vault.mjs` 与 `npm run test:e2e`：真实 DSH host + Chromium，覆盖首屏 400 节点、滚轮缩放锚点、8 个无上限数字框、线不透明度实时写入/恢复默认、面板收起、Pūr chunk 只请求一次。
+- **失败保护**：无 `DSH_E2E_URL` 时打印 skip 并退出 0；失败时保存 `.artifacts/e2e/failure.png`。
+- **实测**：400 节点、2696 可见边、6s 内 69 帧增量；zoom 0.05→0.055，锚点漂移 0.17%；`client.pur.js` 请求一次。
+- **a11y**：数字框补 `aria-label`，E2E 通过 role 选择。
 ## 第一百五十六轮：Pūr 懒加载边界收口（2026-11-13）
 
 - **发现**：拆分后 `FileView` 直接 import `pur/lazy.tsx`，违反 `docs/BOUNDARIES.md` 的“工作区只能走 integration.ts”规则，`check-boundaries` 失败。
