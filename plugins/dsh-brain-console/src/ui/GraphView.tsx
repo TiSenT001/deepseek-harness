@@ -29,7 +29,7 @@ export interface GraphViewProps {
 export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [density, setDensity] = useState(1500)
   const [minWeight, setMinWeight] = useState(0.2)
-  const { sample, loading, error, expanding, reloadToken, expand, setError } = useGraphSample(density, minWeight)
+  const { sample, loading, error, expanding, reloadToken, expand, setError, reload } = useGraphSample(density, minWeight)
 
   const [networks, setNetworks] = useState<Set<string>>(new Set())
   const [types, setTypes] = useState<Set<string>>(new Set())
@@ -53,6 +53,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const selectedRef = useRef<string | null>(null)
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const previousRef = useRef(new Map<string, { x: number; y: number }>())
+  const userCameraRef = useRef(false)
 
   // 重新采样时清空过滤与选中
   useEffect(() => {
@@ -110,6 +111,10 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     const resize = (): void => {
       const rect = wrap.getBoundingClientRect()
       alignCanvas(canvas, rect.width, rect.height, viewRef)
+      if (!userCameraRef.current && layoutRef.current !== null) {
+        cameraRef.current = fitCamera(layoutRef.current.nodes, viewRef.current)
+        setZoomLabel(cameraRef.current.zoom)
+      }
       draw()
     }
     resize()
@@ -133,14 +138,17 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     const first = layoutRef.current === null
     const layout = new ForceLayout(visible.nodes, visible.edges, previousRef.current)
     layoutRef.current = layout
-    if (first) updateCamera(fitCamera(layout.nodes, viewRef.current))
-    let fitted = !first
+    if (first || !userCameraRef.current) updateCamera(fitCamera(layout.nodes, viewRef.current))
+    const tickPerFrame = visible.nodes.length > 500 ? 1 : 2
+    let ticks = 0
     let frame = 0
     const step = (): void => {
-      layout.tick()
-      layout.tick()
-      if (!fitted && !layout.isCooling()) {
-        fitted = true
+      for (let i = 0; i < tickPerFrame; i += 1) {
+        layout.tick()
+        ticks += 1
+      }
+      // 冷却期间跟随布局自动取景；用户一旦手动缩放/平移就停止自动 fit
+      if (!userCameraRef.current && (ticks % 15 === 0 || !layout.isCooling())) {
         updateCamera(fitCamera(layout.nodes, viewRef.current))
       }
       previousRef.current = layout.positions()
@@ -193,6 +201,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       event.preventDefault()
       const rect = canvas.getBoundingClientRect()
       const factor = Math.pow(1.0015, -event.deltaY)
+      userCameraRef.current = true
       updateCamera(zoomAt(cameraRef.current, event.clientX - rect.left, event.clientY - rect.top, factor, viewRef.current))
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
@@ -200,6 +209,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   }, [updateCamera])
 
   const centerOn = useCallback((node: { x: number; y: number }): void => {
+    userCameraRef.current = true
     updateCamera({ x: node.x, y: node.y, zoom: Math.max(0.6, cameraRef.current.zoom) })
   }, [updateCamera])
 
@@ -240,10 +250,12 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const resetView = (): void => {
     const layout = layoutRef.current
     if (layout === null) return
+    userCameraRef.current = false
     updateCamera(fitCamera(layout.nodes, viewRef.current))
   }
 
   const zoomBy = (factor: number): void => {
+    userCameraRef.current = true
     updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, factor, viewRef.current))
   }
 
@@ -308,7 +320,12 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
         onToggleType={(type) => setTypes((current) => toggleSet(current, type))}
       />
 
-      {error !== null && <div className="bc-backup-error">{error}</div>}
+      {error !== null && (
+        <div className="bc-backup-error">
+          {error}
+          <Button size="sm" variant="ghost" onClick={reload}>重试</Button>
+        </div>
+      )}
 
       {loading ? (
         <div className="bc-graph-empty">正在采样…</div>
@@ -337,6 +354,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
                   if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true
                   drag.x = event.clientX
                   drag.y = event.clientY
+                  userCameraRef.current = true
                   updateCamera(panBy(cameraRef.current, dx, dy))
                   return
                 }

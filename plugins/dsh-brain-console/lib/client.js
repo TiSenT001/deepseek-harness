@@ -2381,6 +2381,7 @@ window.__ModuleLoader__.load({
 			const [error, setError] = (0, react.useState)(null);
 			const [expanding, setExpanding] = (0, react.useState)(null);
 			const [reloadToken, setReloadToken] = (0, react.useState)(0);
+			const [attempt, setAttempt] = (0, react.useState)(0);
 			(0, react.useEffect)(() => {
 				let cancelled = false;
 				setLoading(true);
@@ -2401,7 +2402,11 @@ window.__ModuleLoader__.load({
 				return () => {
 					cancelled = true;
 				};
-			}, [density, minWeight]);
+			}, [
+				density,
+				minWeight,
+				attempt
+			]);
 			return {
 				sample,
 				loading,
@@ -2419,7 +2424,8 @@ window.__ModuleLoader__.load({
 						setExpanding(null);
 					}
 				}, []),
-				setError
+				setError,
+				reload: () => setAttempt((value) => value + 1)
 			};
 		}
 		//#endregion
@@ -2433,7 +2439,7 @@ window.__ModuleLoader__.load({
 		function GraphView({ onBack }) {
 			const [density, setDensity] = (0, react.useState)(1500);
 			const [minWeight, setMinWeight] = (0, react.useState)(.2);
-			const { sample, loading, error, expanding, reloadToken, expand, setError } = useGraphSample(density, minWeight);
+			const { sample, loading, error, expanding, reloadToken, expand, setError, reload } = useGraphSample(density, minWeight);
 			const [networks, setNetworks] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [types, setTypes] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [hoveredId, setHoveredId] = (0, react.useState)(null);
@@ -2462,6 +2468,7 @@ window.__ModuleLoader__.load({
 			const selectedRef = (0, react.useRef)(null);
 			const dragRef = (0, react.useRef)(null);
 			const previousRef = (0, react.useRef)(/* @__PURE__ */ new Map());
+			const userCameraRef = (0, react.useRef)(false);
 			(0, react.useEffect)(() => {
 				if (reloadToken === 0) return;
 				setNetworks((current) => current.size === 0 ? current : /* @__PURE__ */ new Set());
@@ -2520,6 +2527,10 @@ window.__ModuleLoader__.load({
 				const resize = () => {
 					const rect = wrap.getBoundingClientRect();
 					alignCanvas(canvas, rect.width, rect.height, viewRef);
+					if (!userCameraRef.current && layoutRef.current !== null) {
+						cameraRef.current = fitCamera(layoutRef.current.nodes, viewRef.current);
+						setZoomLabel(cameraRef.current.zoom);
+					}
 					draw();
 				};
 				resize();
@@ -2541,16 +2552,16 @@ window.__ModuleLoader__.load({
 				const first = layoutRef.current === null;
 				const layout = new ForceLayout(visible.nodes, visible.edges, previousRef.current);
 				layoutRef.current = layout;
-				if (first) updateCamera(fitCamera(layout.nodes, viewRef.current));
-				let fitted = !first;
+				if (first || !userCameraRef.current) updateCamera(fitCamera(layout.nodes, viewRef.current));
+				const tickPerFrame = visible.nodes.length > 500 ? 1 : 2;
+				let ticks = 0;
 				let frame = 0;
 				const step = () => {
-					layout.tick();
-					layout.tick();
-					if (!fitted && !layout.isCooling()) {
-						fitted = true;
-						updateCamera(fitCamera(layout.nodes, viewRef.current));
+					for (let i = 0; i < tickPerFrame; i += 1) {
+						layout.tick();
+						ticks += 1;
 					}
+					if (!userCameraRef.current && (ticks % 15 === 0 || !layout.isCooling())) updateCamera(fitCamera(layout.nodes, viewRef.current));
 					previousRef.current = layout.positions();
 					draw();
 					if (layout.isCooling()) frame = requestAnimationFrame(step);
@@ -2598,12 +2609,14 @@ window.__ModuleLoader__.load({
 					event.preventDefault();
 					const rect = canvas.getBoundingClientRect();
 					const factor = Math.pow(1.0015, -event.deltaY);
+					userCameraRef.current = true;
 					updateCamera(zoomAt(cameraRef.current, event.clientX - rect.left, event.clientY - rect.top, factor, viewRef.current));
 				};
 				canvas.addEventListener("wheel", onWheel, { passive: false });
 				return () => canvas.removeEventListener("wheel", onWheel);
 			}, [updateCamera]);
 			const centerOn = (0, react.useCallback)((node) => {
+				userCameraRef.current = true;
 				updateCamera({
 					x: node.x,
 					y: node.y,
@@ -2641,9 +2654,11 @@ window.__ModuleLoader__.load({
 			const resetView = () => {
 				const layout = layoutRef.current;
 				if (layout === null) return;
+				userCameraRef.current = false;
 				updateCamera(fitCamera(layout.nodes, viewRef.current));
 			};
 			const zoomBy = (factor) => {
+				userCameraRef.current = true;
 				updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, factor, viewRef.current));
 			};
 			const toggleSet = (set, value) => {
@@ -2704,9 +2719,14 @@ window.__ModuleLoader__.load({
 						selectedTypes: types,
 						onToggleType: (type) => setTypes((current) => toggleSet(current, type))
 					}),
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-backup-error",
-						children: error
+						children: [error, /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							onClick: reload,
+							children: "重试"
+						})]
 					}),
 					loading ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: "bc-graph-empty",
@@ -2744,6 +2764,7 @@ window.__ModuleLoader__.load({
 											if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
 											drag.x = event.clientX;
 											drag.y = event.clientY;
+											userCameraRef.current = true;
 											updateCamera(panBy(cameraRef.current, dx, dy));
 											return;
 										}
@@ -8052,14 +8073,18 @@ window.__ModuleLoader__.load({
   position: relative;
   flex: 1;
   min-width: 0;
-  min-height: 420px;
+  height: clamp(420px, 58vh, 720px);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.02));
 }
 .bc-graph-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
   cursor: grab;
   touch-action: none;
 }
