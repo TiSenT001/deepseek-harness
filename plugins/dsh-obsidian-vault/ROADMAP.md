@@ -1,3 +1,9 @@
+## 第一百五十九轮：Host 路由按域拆分（2026-11-13）
+
+- **拆分**：`src/routes.ts` 从 696 行降到 427 行；Pur/画布设置/导入/弹出页移到 `src/pur-routes.ts`（283 行），system/open 与 note-open 移到 `src/system-routes.ts`（68 行）。
+- **分派**：`dispatch` 先按 `pur/` 与 `system/` 前缀进入域模块，未匹配仍走原 switch。
+- **行为不变**：URL、请求体、状态码、错误文案原样搬迁。
+- **验证**：`tsc` 0、780/780、boundaries 通过；真实 E2E 覆盖 graph、settings、Pur chunk 全绿。
 ## 第一百五十八轮：PrintDialog / PluginPanel 按需 chunk（2026-11-13）
 
 - **拆分**：`PrintDialog` 与 `PluginPanel` 从主 `client.js` 移入 `lib/client.tools.js`，两者共用一个 chunk；打开设置或打印时再加载。

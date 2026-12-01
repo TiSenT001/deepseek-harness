@@ -186,7 +186,8 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 Host（Node）                          Client（浏览器）
 src/index.ts     插件入口/Config       src/client/index.tsx  注册左侧栏图标 + 主栏页面
 src/routes.ts    /obsidian/api/*      src/client/api.ts     唯一的 fetch 层
-src/vault/index.ts   索引与查询        src/client/ui/        页面、树、阅读、面板、图
+src/pur-routes.ts  画布/画布设置/导入           src/client/ui/        页面、树、阅读、面板、图
+src/system-routes.ts 系统打开/note-open          src/vault/index.ts   索引与查询
 src/vault/syntax.ts  语法扫描  ←共享→  src/client/markdown/rewrite.ts  [[..]] 改写
 src/vault/resolver.ts 链接解析规则     src/client/primitives.ts 复用宿主 MarkdownText
 src/vault/frontmatter.ts YAML 子集
