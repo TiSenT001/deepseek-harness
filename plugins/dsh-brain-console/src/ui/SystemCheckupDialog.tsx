@@ -5,7 +5,8 @@
  * 不提供任何清理动作（DROP 表这类操作留给命令行）。每次体检会留一行摘要，
  * 本对话框展示「较上次」对比与最近几次历史；膨胀表可下钻看列结构与行数。
  */
-import { Button } from './primitives.ts'
+import { useState } from 'react'
+import { Button, IconEllipsis, Menu } from './primitives.ts'
 import { Dialog } from './Dialog.tsx'
 import { useCopy } from './useCopy.ts'
 import { CheckupSummary } from './checkup/CheckupSummary.tsx'
@@ -27,6 +28,7 @@ export interface SystemCheckupDialogProps {
 export function SystemCheckupDialog({ onClose }: SystemCheckupDialogProps): JSX.Element {
   const { result, running, error, clearing, setError, run, clearHistory } = useSystemCheckup()
   const { copied, copy } = useCopy()
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const report = result?.ok ? result.report : undefined
   const history = result?.history ?? []
@@ -51,9 +53,31 @@ export function SystemCheckupDialog({ onClose }: SystemCheckupDialogProps): JSX.
           <Button size="sm" variant="ghost" disabled={running} onClick={() => void copySummary()}>
             {copied ? '已复制' : '复制摘要'}
           </Button>
-          <Button size="sm" variant="ghost" disabled={running} onClick={() => void run()}>
-            {running ? '体检中…' : '重新体检'}
-          </Button>
+          <Menu
+            open={menuOpen}
+            anchor={(
+              <Button
+                size="sm"
+                variant="ghost"
+                className="bc-icon-btn"
+                icon={<IconEllipsis size={16} />}
+                aria-label="更多体检操作"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                disabled={running}
+                onClick={() => setMenuOpen((value) => !value)}
+              />
+            )}
+            items={[{ id: 'rerun', label: '重新体检' }]}
+            onSelect={(id) => {
+              setMenuOpen(false)
+              if (id === 'rerun') void run()
+            }}
+            onClose={() => setMenuOpen(false)}
+            align="end"
+            side="bottom"
+            portal
+          />
           <Button size="sm" variant="ghost" onClick={onClose}>关闭</Button>
         </>
       )}

@@ -394,7 +394,7 @@ window.__ModuleLoader__.load({
 			lastLogUnit: "",
 			logDockOpen: false
 		};
-		const STORAGE_KEY = "brain.console.prefs.v1";
+		const STORAGE_KEY$1 = "brain.console.prefs.v1";
 		const listeners = /* @__PURE__ */ new Set();
 		const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 		/**
@@ -403,7 +403,7 @@ window.__ModuleLoader__.load({
 		*/
 		function loadPrefs() {
 			try {
-				const raw = window.localStorage.getItem(STORAGE_KEY);
+				const raw = window.localStorage.getItem(STORAGE_KEY$1);
 				if (raw !== null) {
 					const parsed = JSON.parse(raw);
 					const prefs = { ...DEFAULT_PREFS };
@@ -433,7 +433,7 @@ window.__ModuleLoader__.load({
 				...patch
 			};
 			try {
-				window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+				window.localStorage.setItem(STORAGE_KEY$1, JSON.stringify(next));
 			} catch {}
 			for (const listener of listeners) listener(next);
 			return next;
@@ -829,18 +829,66 @@ window.__ModuleLoader__.load({
 		//#endregion
 		//#region src/ui/settings/SettingsSection.tsx
 		/**
+		* 设置页的一个分组容器：标题 + 说明 + 内容；可选折叠并记住状态。
+		*/
+		const STORAGE_KEY = "brain.settings.collapsed.v1";
+		/** 读取折叠状态表（标题 → 是否折叠）。 */
+		function readStored() {
+			try {
+				const raw = window.localStorage.getItem(STORAGE_KEY);
+				const parsed = raw === null ? null : JSON.parse(raw);
+				return typeof parsed === "object" && parsed !== null ? parsed : {};
+			} catch {
+				return {};
+			}
+		}
+		/** 写入折叠状态。 */
+		function writeStored(value) {
+			try {
+				window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+			} catch {}
+		}
+		/**
 		* 渲染设置分组。
-		* @param props - 标题、说明与内容
+		* @param props - 标题、说明、内容与折叠配置
 		* @returns 分组元素
 		*/
-		function SettingsSection({ title, description, children }) {
+		function SettingsSection({ title, description, children, collapsible = false, defaultCollapsed = false }) {
+			const [collapsed, setCollapsed] = (0, react.useState)(() => {
+				if (!collapsible) return false;
+				return readStored()[title] ?? defaultCollapsed;
+			});
+			const toggle = () => {
+				const next = !collapsed;
+				setCollapsed(next);
+				writeStored({
+					...readStored(),
+					[title]: next
+				});
+			};
+			const body = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [description !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: description }), children] });
+			if (!collapsible) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				className: "bc-settings-group",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: title }), body]
+			});
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				className: "bc-settings-group",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: title }),
-					description !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: description }),
-					children
-				]
+				"data-collapsible": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "bc-settings-collapse",
+					"aria-expanded": !collapsed,
+					onClick: toggle,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bc-settings-caret",
+						"data-collapsed": collapsed || void 0,
+						children: "▾"
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: title })]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-settings-body",
+					hidden: collapsed,
+					children: body
+				})]
 			});
 		}
 		//#endregion
@@ -897,6 +945,8 @@ window.__ModuleLoader__.load({
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(SettingsSection, {
 				title: "路径",
 				description: "Brain 根目录与管理器地址。其余路径（launcher / 脚本 / 日志）由根目录自动派生，不用逐个填。",
+				collapsible: true,
+				defaultCollapsed: true,
 				children: [
 					configError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-index-note",
@@ -5848,6 +5898,7 @@ window.__ModuleLoader__.load({
 		function SystemCheckupDialog({ onClose }) {
 			const { result, running, error, clearing, setError, run, clearHistory } = useSystemCheckup();
 			const { copied, copy } = useCopy();
+			const [menuOpen, setMenuOpen] = (0, react.useState)(false);
 			const report = result?.ok ? result.report : void 0;
 			const history = result?.history ?? [];
 			const problemCount = report === void 0 ? 0 : report.orphan_tables.length + report.empty_unknown.length + report.bloated_tables.length;
@@ -5868,12 +5919,31 @@ window.__ModuleLoader__.load({
 						onClick: () => void copySummary(),
 						children: copied ? "已复制" : "复制摘要"
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: running,
-						onClick: () => void run(),
-						children: running ? "体检中…" : "重新体检"
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Menu, {
+						open: menuOpen,
+						anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							className: "bc-icon-btn",
+							icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconEllipsis, { size: 16 }),
+							"aria-label": "更多体检操作",
+							"aria-haspopup": "menu",
+							"aria-expanded": menuOpen,
+							disabled: running,
+							onClick: () => setMenuOpen((value) => !value)
+						}),
+						items: [{
+							id: "rerun",
+							label: "重新体检"
+						}],
+						onSelect: (id) => {
+							setMenuOpen(false);
+							if (id === "rerun") run();
+						},
+						onClose: () => setMenuOpen(false),
+						align: "end",
+						side: "bottom",
+						portal: true
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
 						size: "sm",
@@ -8150,6 +8220,31 @@ window.__ModuleLoader__.load({
   white-space: nowrap;
 }
 
+.bc-settings-collapse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bc-settings-collapse h3 {
+  margin: 0;
+}
+.bc-settings-caret {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 0.15s ease;
+}
+.bc-settings-caret[data-collapsed='true'] {
+  transform: rotate(-90deg);
+}
 .bc-settings {
   display: flex;
   flex-direction: column;
