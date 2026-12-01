@@ -7507,17 +7507,9 @@ window.__ModuleLoader__.load({
 			})] });
 		}
 		//#endregion
-		//#region src/ui/styles.ts
-		/**
-		* 控制台样式表。
-		*
-		* 客户端插件只装载一个 JS 包，没有独立 CSS 资源，所以样式以文本注入 <head>；
-		* 按 id 去重，HMR 重载不会叠加多份。颜色、圆角一律取 DSH 主题令牌，
-		* 明暗主题自动成立；只有日志控制台用固定深色底（两种主题下都是深底浅字的终端观感）。
-		*/
-		const STYLE_ID = "dsh-brain-console-styles";
-		const STYLES = `
-.bc-root {
+		//#region src/ui/styles/base.ts
+		/** 基础布局、标题行、连接与操作提示。 */
+		const base = `.bc-root {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -7641,8 +7633,11 @@ window.__ModuleLoader__.load({
   align-items: center;
   gap: 4px;
 }
-
-/* ---- 概览指标 ---- */
+`;
+		//#endregion
+		//#region src/ui/styles/panel.ts
+		/** 概览指标与状态点。 */
+		const panel = `/* ---- 概览指标 ---- */
 .bc-kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -7747,8 +7742,11 @@ window.__ModuleLoader__.load({
   margin-top: 3px;
   color: var(--dsw-alias-label-tertiary);
 }
-
-/* ---- 指标趋势对话框 ---- */
+`;
+		//#endregion
+		//#region src/ui/styles/trend.ts
+		/** 指标趋势对话框。 */
+		const trend = `/* ---- 指标趋势对话框 ---- */
 .bc-trend {
   display: flex;
   flex-direction: column;
@@ -8027,8 +8025,11 @@ window.__ModuleLoader__.load({
   font-family: var(--ds-font-family-code, monospace);
   word-break: break-all;
 }
-
-.bc-graph {
+`;
+		//#endregion
+		//#region src/ui/styles/graph.ts
+		/** 神经全景图与图谱侧栏。 */
+		const graph = `.bc-graph {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -8439,8 +8440,11 @@ window.__ModuleLoader__.load({
 }
 .bc-settings-caret[data-collapsed='true'] {
   transform: rotate(-90deg);
-}
-.bc-settings {
+}`;
+		//#endregion
+		//#region src/ui/styles/settings.ts
+		/** 设置页。 */
+		const settings = `.bc-settings {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -8995,8 +8999,11 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary);
   font-size: 11px;
 }
-
-/* ---- 分组与卡片 ---- */
+`;
+		//#endregion
+		//#region src/ui/styles/cards.ts
+		/** 服务分组与单元卡片。 */
+		const cards = `/* ---- 分组与卡片 ---- */
 .bc-section {
   display: flex;
   flex-direction: column;
@@ -9143,8 +9150,11 @@ window.__ModuleLoader__.load({
 .bc-danger:focus-visible:not(:disabled) {
   color: var(--dsw-alias-state-error-primary);
 }
-
-/* ---- 备份清理对话框 ---- */
+`;
+		//#endregion
+		//#region src/ui/styles/dialogs.ts
+		/** 备份/缓存/失败边/单元详情/分组停止/空态。 */
+		const dialogs = `/* ---- 备份清理对话框 ---- */
 .bc-backup-keep {
   display: flex;
   align-items: center;
@@ -9466,8 +9476,11 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
-
-/* ---- 底部日志控制台 ---- */
+`;
+		//#endregion
+		//#region src/ui/styles/log.ts
+		/** 底部日志控制台。 */
+		const log = `/* ---- 底部日志控制台 ---- */
 .bc-dock {
   display: flex;
   flex: none;
@@ -9559,8 +9572,11 @@ window.__ModuleLoader__.load({
   --dsh-scrollbar-thumb: var(--dsw-static-neutral-bluish-750);
   --dsh-scrollbar-thumb-hover: var(--dsw-static-neutral-bluish-600);
 }
-
-/* ---- 窄窗口 ---- */
+`;
+		//#endregion
+		//#region src/ui/styles/responsive.ts
+		/** 窄窗口与响应式规则。 */
+		const responsive = `/* ---- 窄窗口 ---- */
 @media (max-width: 900px) {
   .bc-header {
     flex-wrap: wrap;
@@ -10063,25 +10079,29 @@ window.__ModuleLoader__.load({
 .bc-auto {
   display: flex;
   flex-direction: column;
-}
-
-.bc-coverage {
-  height: 4px;
-  margin: 4px 0 8px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.14));
-}
-.bc-coverage-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--dsw-alias-label-primary, #f9fafb);
-  transition: width 0.2s ease;
-}
-`;
+}`;
+		//#endregion
+		//#region src/ui/styles.ts
 		/**
-		* 注入控制台样式表。已有同 id 的元素时改写其内容，
-		* 这样 HMR 重新求值模块也会带上新样式，而不会留下旧的一份。
+		* 控制台样式表：拆分后的 CSS 片段按原顺序拼接，挂载时文本注入 <head>。
+		*
+		* 片段位于 ./styles/ 下，按 base → panel → trend → graph → settings → cards → dialogs → log → responsive
+		* 的顺序拼接；调整顺序前先确认选择器覆盖关系。
+		*/
+		const STYLE_ID = "dsh-brain-console-styles";
+		const STYLES = "\n" + [
+			base,
+			panel,
+			trend,
+			graph,
+			settings,
+			cards,
+			dialogs,
+			log,
+			responsive
+		].join("\n") + "\n";
+		/**
+		* 注入控制台样式表。已有同 id 的元素时改写其内容，HMR 重新求值也会带上新样式。
 		*/
 		function ensureConsoleStyles() {
 			if (typeof document === "undefined") return;
