@@ -1943,6 +1943,218 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
+		//#region src/ui/graph/theme.ts
+		/** 图谱共享的节点类型标签与颜色分桶。 */
+		/** 类型筛选/图例顺序。 */
+		const TYPE_ITEMS = [
+			{
+				key: "concept",
+				label: "概念"
+			},
+			{
+				key: "note",
+				label: "笔记"
+			},
+			{
+				key: "code",
+				label: "代码"
+			},
+			{
+				key: "other",
+				label: "其他"
+			}
+		];
+		/** 类型的中文标签；未知类型原样返回。 */
+		function typeLabel(type) {
+			return TYPE_ITEMS.find((item) => item.key === type)?.label ?? type;
+		}
+		/** 把节点类型折进四个筛选桶。 */
+		function typeBucket(type) {
+			if (type === "concept" || type === "note" || type === "code") return type;
+			return "other";
+		}
+		//#endregion
+		//#region src/ui/graph/GraphCanvas.tsx
+		/** 图谱画布：canvas、指针/滚轮事件、悬停标签与展开提示。 */
+		/**
+		* 渲染图谱画布与交互层。
+		* @param props - 画布引用、数据与事件回调
+		* @returns 画布容器
+		*/
+		function GraphCanvas(props) {
+			const { canvasRef, wrapRef, nodes, edges, zoomLabel, selectedId, hoveredId, hoverPoint, expanding, hint, hitTestAt, onPan, onHover, onPick, onWheel } = props;
+			const dragRef = (0, react.useRef)(null);
+			(0, react.useEffect)(() => {
+				const canvas = canvasRef.current;
+				if (canvas === null) return;
+				const handler = (event) => {
+					event.preventDefault();
+					const rect = canvas.getBoundingClientRect();
+					onWheel({
+						x: event.clientX - rect.left,
+						y: event.clientY - rect.top
+					}, Math.pow(1.0015, -event.deltaY));
+				};
+				canvas.addEventListener("wheel", handler, { passive: false });
+				return () => canvas.removeEventListener("wheel", handler);
+			}, [canvasRef, onWheel]);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-graph-canvas-wrap",
+				ref: wrapRef,
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("canvas", {
+						ref: canvasRef,
+						className: "bc-graph-canvas",
+						"data-nodes": nodes,
+						"data-edges": edges,
+						"data-zoom": zoomLabel.toFixed(2),
+						"data-selected": selectedId ?? "",
+						onPointerDown: (event) => {
+							event.currentTarget.setPointerCapture(event.pointerId);
+							dragRef.current = {
+								x: event.clientX,
+								y: event.clientY,
+								moved: false
+							};
+						},
+						onPointerMove: (event) => {
+							const drag = dragRef.current;
+							const canvas = event.currentTarget;
+							if (drag !== null) {
+								const dx = event.clientX - drag.x;
+								const dy = event.clientY - drag.y;
+								if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+								drag.x = event.clientX;
+								drag.y = event.clientY;
+								onPan(dx, dy);
+								return;
+							}
+							const rect = canvas.getBoundingClientRect();
+							const point = {
+								x: event.clientX - rect.left,
+								y: event.clientY - rect.top
+							};
+							const hit = hitTestAt(point.x, point.y);
+							onHover(hit, hit === null ? null : point);
+						},
+						onPointerUp: (event) => {
+							const drag = dragRef.current;
+							dragRef.current = null;
+							if (drag === null || drag.moved) return;
+							const rect = event.currentTarget.getBoundingClientRect();
+							const hit = hitTestAt(event.clientX - rect.left, event.clientY - rect.top);
+							if (hit !== null) onPick(hit);
+						},
+						onPointerLeave: () => onHover(null, null)
+					}),
+					expanding !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-expanding",
+						children: [
+							"正在展开 ",
+							expanding,
+							"…"
+						]
+					}),
+					hoveredId !== null && hoverPoint !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-tooltip",
+						style: {
+							left: hoverPoint.x + 12,
+							top: hoverPoint.y + 12
+						},
+						children: hoveredId
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-hint",
+						children: hint
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/graph/GraphSidebar.tsx
+		/** 图谱侧栏：选中节点详情、高度数节点与图例。 */
+		/**
+		* 渲染图谱侧栏。
+		* @param props - 选中节点与高度数列表
+		* @returns 侧栏元素
+		*/
+		function GraphSidebar(props) {
+			const { selectedNode, onExpandSelected, onCenterSelected, sortedNodes, onSelectNode, palette } = props;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
+				className: "bc-graph-side",
+				children: [
+					selectedNode !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-selected",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-graph-selected-title",
+								children: "已选中"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-graph-selected-id",
+								title: selectedNode.id,
+								children: selectedNode.id
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-selected-meta",
+								children: [
+									"类型 ",
+									typeLabel(selectedNode.type),
+									" · 度数 ",
+									selectedNode.degree
+								]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-selected-actions",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: onExpandSelected,
+									children: "展开邻居"
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: onCenterSelected,
+									children: "居中"
+								})]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: "高度数节点" }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-node-list",
+						children: sortedNodes.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "bc-graph-node-btn",
+							title: node.id,
+							onClick: () => onSelectNode(node),
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-node-label",
+								children: node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-node-degree",
+								children: node.degree
+							})]
+						}, node.id))
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-legend",
+						children: TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-graph-legend-item",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-dot",
+								style: { background: nodeColor(typeBucket(item.key), palette) }
+							}), item.label]
+						}, item.key))
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: "bc-index-note",
+						children: "点击圆点或左侧节点展开邻居；滚轮缩放，拖拽平移。"
+					})
+				]
+			});
+		}
+		//#endregion
 		//#region src/ui/graph/icons.tsx
 		/** 图谱工具栏用的小图标（24 viewBox、stroke 1.7，与设置齿轮同规格）。 */
 		/** 搜索放大镜。 */
@@ -2051,121 +2263,6 @@ window.__ModuleLoader__.load({
 					height: "15",
 					rx: "2.5"
 				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M9.5 4.5v15" })]
-			});
-		}
-		//#endregion
-		//#region src/ui/graph/theme.ts
-		/** 图谱共享的节点类型标签与颜色分桶。 */
-		/** 类型筛选/图例顺序。 */
-		const TYPE_ITEMS = [
-			{
-				key: "concept",
-				label: "概念"
-			},
-			{
-				key: "note",
-				label: "笔记"
-			},
-			{
-				key: "code",
-				label: "代码"
-			},
-			{
-				key: "other",
-				label: "其他"
-			}
-		];
-		/** 类型的中文标签；未知类型原样返回。 */
-		function typeLabel(type) {
-			return TYPE_ITEMS.find((item) => item.key === type)?.label ?? type;
-		}
-		/** 把节点类型折进四个筛选桶。 */
-		function typeBucket(type) {
-			if (type === "concept" || type === "note" || type === "code") return type;
-			return "other";
-		}
-		//#endregion
-		//#region src/ui/graph/GraphSidebar.tsx
-		/** 图谱侧栏：选中节点详情、高度数节点与图例。 */
-		/**
-		* 渲染图谱侧栏。
-		* @param props - 选中节点与高度数列表
-		* @returns 侧栏元素
-		*/
-		function GraphSidebar(props) {
-			const { selectedNode, onExpandSelected, onCenterSelected, sortedNodes, onSelectNode, palette } = props;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
-				className: "bc-graph-side",
-				children: [
-					selectedNode !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-selected",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-graph-selected-title",
-								children: "已选中"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-graph-selected-id",
-								title: selectedNode.id,
-								children: selectedNode.id
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-graph-selected-meta",
-								children: [
-									"类型 ",
-									typeLabel(selectedNode.type),
-									" · 度数 ",
-									selectedNode.degree
-								]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-graph-selected-actions",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									onClick: onExpandSelected,
-									children: "展开邻居"
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									onClick: onCenterSelected,
-									children: "居中"
-								})]
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: "高度数节点" }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-graph-node-list",
-						children: sortedNodes.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-							type: "button",
-							className: "bc-graph-node-btn",
-							title: node.id,
-							onClick: () => onSelectNode(node),
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-node-label",
-								children: node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-node-degree",
-								children: node.degree
-							})]
-						}, node.id))
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-graph-legend",
-						children: TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bc-graph-legend-item",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-dot",
-								style: { background: nodeColor(typeBucket(item.key), palette) }
-							}), item.label]
-						}, item.key))
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: "bc-index-note",
-						children: "点击圆点或左侧节点展开邻居；滚轮缩放，拖拽平移。"
-					})
-				]
 			});
 		}
 		//#endregion
@@ -2329,6 +2426,57 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/graph/useGraphCamera.ts
+		/** 图谱相机状态：refs、缩放标签与常用取景动作；用户操作后停止自动 fit。 */
+		/**
+		* 管理图谱相机。
+		* @param draw - 相机变化后的重绘回调（通过 ref 转发，避免循环依赖）
+		* @returns 相机状态与动作
+		*/
+		function useGraphCamera(draw) {
+			const cameraRef = (0, react.useRef)({
+				x: 0,
+				y: 0,
+				zoom: 1
+			});
+			const viewRef = (0, react.useRef)({
+				width: 800,
+				height: 520
+			});
+			const userRef = (0, react.useRef)(false);
+			const [zoomLabel, setZoomLabel] = (0, react.useState)(1);
+			const update = (0, react.useCallback)((next, user = false) => {
+				if (!cameraUsable(next)) return;
+				if (user) userRef.current = true;
+				cameraRef.current = next;
+				setZoomLabel(next.zoom);
+				draw();
+			}, [draw]);
+			return {
+				cameraRef,
+				viewRef,
+				userRef,
+				zoomLabel,
+				update,
+				fit: (0, react.useCallback)((nodes) => {
+					update(fitCamera(nodes, viewRef.current));
+				}, [update]),
+				reset: (0, react.useCallback)((nodes) => {
+					userRef.current = false;
+					update(fitCamera(nodes, viewRef.current));
+				}, [update]),
+				zoomBy: (0, react.useCallback)((factor) => {
+					update(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, factor, viewRef.current), true);
+				}, [update]),
+				pan: (0, react.useCallback)((dx, dy) => {
+					update(panBy(cameraRef.current, dx, dy), true);
+				}, [update]),
+				zoomAtPoint: (0, react.useCallback)((x, y, factor) => {
+					update(zoomAt(cameraRef.current, x, y, factor, viewRef.current), true);
+				}, [update])
+			};
+		}
+		//#endregion
 		//#region src/ui/graph/useGraphSample.ts
 		/**
 		* 图谱数据：全局采样加载与邻居展开合并。
@@ -2449,26 +2597,18 @@ window.__ModuleLoader__.load({
 			const [searchQuery, setSearchQuery] = (0, react.useState)("");
 			const [searchResults, setSearchResults] = (0, react.useState)([]);
 			const [searching, setSearching] = (0, react.useState)(false);
-			const [zoomLabel, setZoomLabel] = (0, react.useState)(1);
-			const [palette] = (0, react.useState)(readGraphPalette);
 			const [sideOpen, setSideOpen] = (0, react.useState)(true);
+			const [palette] = (0, react.useState)(readGraphPalette);
 			const wrapRef = (0, react.useRef)(null);
 			const canvasRef = (0, react.useRef)(null);
-			const cameraRef = (0, react.useRef)({
-				x: 0,
-				y: 0,
-				zoom: 1
-			});
-			const viewRef = (0, react.useRef)({
-				width: 800,
-				height: 520
-			});
 			const layoutRef = (0, react.useRef)(null);
 			const hoveredRef = (0, react.useRef)(null);
 			const selectedRef = (0, react.useRef)(null);
-			const dragRef = (0, react.useRef)(null);
 			const previousRef = (0, react.useRef)(/* @__PURE__ */ new Map());
-			const userCameraRef = (0, react.useRef)(false);
+			const drawRef = (0, react.useRef)(() => {});
+			const { cameraRef, viewRef, userRef, zoomLabel, update, fit, reset, zoomBy, pan, zoomAtPoint } = useGraphCamera((0, react.useCallback)(() => {
+				drawRef.current();
+			}, []));
 			(0, react.useEffect)(() => {
 				if (reloadToken === 0) return;
 				setNetworks((current) => current.size === 0 ? current : /* @__PURE__ */ new Set());
@@ -2513,12 +2653,13 @@ window.__ModuleLoader__.load({
 					palette,
 					dpr: window.devicePixelRatio || 1
 				});
-			}, [palette]);
-			const updateCamera = (0, react.useCallback)((next) => {
-				if (!cameraUsable(next)) return;
-				cameraRef.current = next;
-				setZoomLabel(next.zoom);
-				draw();
+			}, [
+				cameraRef,
+				viewRef,
+				palette
+			]);
+			(0, react.useEffect)(() => {
+				drawRef.current = draw;
 			}, [draw]);
 			(0, react.useEffect)(() => {
 				const wrap = wrapRef.current;
@@ -2527,17 +2668,20 @@ window.__ModuleLoader__.load({
 				const resize = () => {
 					const rect = wrap.getBoundingClientRect();
 					alignCanvas(canvas, rect.width, rect.height, viewRef);
-					if (!userCameraRef.current && layoutRef.current !== null) {
-						cameraRef.current = fitCamera(layoutRef.current.nodes, viewRef.current);
-						setZoomLabel(cameraRef.current.zoom);
-					}
+					if (!userRef.current && layoutRef.current !== null) fit(layoutRef.current.nodes);
 					draw();
 				};
 				resize();
 				const observer = new ResizeObserver(resize);
 				observer.observe(wrap);
 				return () => observer.disconnect();
-			}, [draw, loading]);
+			}, [
+				draw,
+				loading,
+				userRef,
+				viewRef,
+				fit
+			]);
 			(0, react.useEffect)(() => {
 				const canvas = canvasRef.current;
 				if (canvas === null || visible.nodes.length === 0) {
@@ -2552,7 +2696,7 @@ window.__ModuleLoader__.load({
 				const first = layoutRef.current === null;
 				const layout = new ForceLayout(visible.nodes, visible.edges, previousRef.current);
 				layoutRef.current = layout;
-				if (first || !userCameraRef.current) updateCamera(fitCamera(layout.nodes, viewRef.current));
+				if (first || !userRef.current) fit(layout.nodes);
 				const tickPerFrame = visible.nodes.length > 500 ? 1 : 2;
 				let ticks = 0;
 				let frame = 0;
@@ -2561,7 +2705,7 @@ window.__ModuleLoader__.load({
 						layout.tick();
 						ticks += 1;
 					}
-					if (!userCameraRef.current && (ticks % 15 === 0 || !layout.isCooling())) updateCamera(fitCamera(layout.nodes, viewRef.current));
+					if (!userRef.current && (ticks % 15 === 0 || !layout.isCooling())) fit(layout.nodes);
 					previousRef.current = layout.positions();
 					draw();
 					if (layout.isCooling()) frame = requestAnimationFrame(step);
@@ -2571,7 +2715,9 @@ window.__ModuleLoader__.load({
 			}, [
 				visible,
 				draw,
-				updateCamera
+				fit,
+				userRef,
+				viewRef
 			]);
 			(0, react.useEffect)(() => {
 				hoveredRef.current = hoveredId;
@@ -2602,27 +2748,13 @@ window.__ModuleLoader__.load({
 				}, 250);
 				return () => window.clearTimeout(timer);
 			}, [searchQuery, setError]);
-			(0, react.useEffect)(() => {
-				const canvas = canvasRef.current;
-				if (canvas === null) return;
-				const onWheel = (event) => {
-					event.preventDefault();
-					const rect = canvas.getBoundingClientRect();
-					const factor = Math.pow(1.0015, -event.deltaY);
-					userCameraRef.current = true;
-					updateCamera(zoomAt(cameraRef.current, event.clientX - rect.left, event.clientY - rect.top, factor, viewRef.current));
-				};
-				canvas.addEventListener("wheel", onWheel, { passive: false });
-				return () => canvas.removeEventListener("wheel", onWheel);
-			}, [updateCamera]);
 			const centerOn = (0, react.useCallback)((node) => {
-				userCameraRef.current = true;
-				updateCamera({
+				update({
 					x: node.x,
 					y: node.y,
 					zoom: Math.max(.6, cameraRef.current.zoom)
-				});
-			}, [updateCamera]);
+				}, true);
+			}, [cameraRef, update]);
 			const focusNode = (id) => {
 				setSelectedId(id);
 				const node = layoutRef.current?.nodes.find((candidate) => candidate.id === id);
@@ -2654,13 +2786,11 @@ window.__ModuleLoader__.load({
 			const resetView = () => {
 				const layout = layoutRef.current;
 				if (layout === null) return;
-				userCameraRef.current = false;
-				updateCamera(fitCamera(layout.nodes, viewRef.current));
+				reset(layout.nodes);
 			};
-			const zoomBy = (factor) => {
-				userCameraRef.current = true;
-				updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, factor, viewRef.current));
-			};
+			const hitTestAt = (0, react.useCallback)((x, y) => {
+				return hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, x, y)?.id ?? null;
+			}, [cameraRef, viewRef]);
 			const toggleSet = (set, value) => {
 				const next = new Set(set);
 				if (next.has(value)) next.delete(value);
@@ -2736,84 +2866,28 @@ window.__ModuleLoader__.load({
 						children: "没有可展示的节点：调低最小权重或清空过滤。"
 					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-graph-body",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-graph-canvas-wrap",
-							ref: wrapRef,
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("canvas", {
-									ref: canvasRef,
-									className: "bc-graph-canvas",
-									"data-nodes": visible.nodes.length,
-									"data-edges": visible.edges.length,
-									"data-zoom": zoomLabel.toFixed(2),
-									"data-selected": selectedId ?? "",
-									onPointerDown: (event) => {
-										event.currentTarget.setPointerCapture(event.pointerId);
-										dragRef.current = {
-											x: event.clientX,
-											y: event.clientY,
-											moved: false
-										};
-									},
-									onPointerMove: (event) => {
-										const drag = dragRef.current;
-										const canvas = event.currentTarget;
-										if (drag !== null) {
-											const dx = event.clientX - drag.x;
-											const dy = event.clientY - drag.y;
-											if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
-											drag.x = event.clientX;
-											drag.y = event.clientY;
-											userCameraRef.current = true;
-											updateCamera(panBy(cameraRef.current, dx, dy));
-											return;
-										}
-										const rect = canvas.getBoundingClientRect();
-										const point = {
-											x: event.clientX - rect.left,
-											y: event.clientY - rect.top
-										};
-										const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, point.x, point.y);
-										setHoveredId(hit?.id ?? null);
-										setHoverPoint(hit !== null ? point : null);
-									},
-									onPointerUp: (event) => {
-										const drag = dragRef.current;
-										dragRef.current = null;
-										if (drag === null || drag.moved) return;
-										const rect = event.currentTarget.getBoundingClientRect();
-										const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top);
-										if (hit !== null) {
-											setSelectedId(hit.id);
-											expand(hit.id);
-										}
-									},
-									onPointerLeave: () => {
-										setHoveredId(null);
-										setHoverPoint(null);
-									}
-								}),
-								expanding !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-graph-expanding",
-									children: [
-										"正在展开 ",
-										expanding,
-										"…"
-									]
-								}),
-								hoveredId !== null && hoverPoint !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-graph-tooltip",
-									style: {
-										left: hoverPoint.x + 12,
-										top: hoverPoint.y + 12
-									},
-									children: hoveredId
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-graph-hint",
-									children: "滚轮缩放 · 拖拽平移 · 点击节点展开"
-								})
-							]
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphCanvas, {
+							canvasRef,
+							wrapRef,
+							nodes: visible.nodes.length,
+							edges: visible.edges.length,
+							zoomLabel,
+							selectedId,
+							hoveredId,
+							hoverPoint,
+							expanding,
+							hint: "滚轮缩放 · 拖拽平移 · 点击节点展开",
+							hitTestAt,
+							onPan: (dx, dy) => pan(dx, dy),
+							onHover: (id, point) => {
+								setHoveredId(id);
+								setHoverPoint(point);
+							},
+							onPick: (id) => {
+								setSelectedId(id);
+								expand(id);
+							},
+							onWheel: (point, factor) => zoomAtPoint(point.x, point.y, factor)
 						}), sideOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {
 							selectedNode,
 							onExpandSelected: () => {

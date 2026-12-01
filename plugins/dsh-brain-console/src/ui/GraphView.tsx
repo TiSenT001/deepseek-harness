@@ -5,15 +5,15 @@ import { IconButton } from './IconButton.tsx'
 import { reasonOf } from './errors.ts'
 import { searchGraphNodes, type GraphEdge, type GraphNode } from './graph/api.ts'
 import { alignCanvas } from './graph/canvas.ts'
-import {
-  cameraUsable, fitCamera, panBy, type Camera, type Viewport, zoomAt,
-} from './graph/camera.ts'
-import { drawGraph, hitTest, readGraphPalette } from './graph/render.ts'
+import { hitTest } from './graph/render.ts'
+import { drawGraph, readGraphPalette } from './graph/render.ts'
 import { ForceLayout } from './graph/simulation.ts'
-import { PanelIcon } from './graph/icons.tsx'
 import { typeBucket } from './graph/theme.ts'
+import { GraphCanvas } from './graph/GraphCanvas.tsx'
 import { GraphSidebar } from './graph/GraphSidebar.tsx'
 import { GraphToolbar } from './graph/GraphToolbar.tsx'
+import { PanelIcon } from './graph/icons.tsx'
+import { useGraphCamera } from './graph/useGraphCamera.ts'
 import { useGraphSample } from './graph/useGraphSample.ts'
 
 export interface GraphViewProps {
@@ -40,25 +40,24 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<GraphNode[]>([])
   const [searching, setSearching] = useState(false)
-  const [zoomLabel, setZoomLabel] = useState(1)
-  const [palette] = useState(readGraphPalette)
   const [sideOpen, setSideOpen] = useState(true)
+  const [palette] = useState(readGraphPalette)
 
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
-  const viewRef = useRef<Viewport>({ width: 800, height: 520 })
   const layoutRef = useRef<ForceLayout | null>(null)
   const hoveredRef = useRef<string | null>(null)
   const selectedRef = useRef<string | null>(null)
-  const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const previousRef = useRef(new Map<string, { x: number; y: number }>())
-  const userCameraRef = useRef(false)
+
+  const drawRef = useRef<() => void>(() => {})
+  const redraw = useCallback((): void => { drawRef.current() }, [])
+  const camera = useGraphCamera(redraw)
+  const { cameraRef, viewRef, userRef, zoomLabel, update, fit, reset, zoomBy, pan, zoomAtPoint } = camera
 
   // 重新采样时清空过滤与选中
   useEffect(() => {
     if (reloadToken === 0) return
-    // 过滤本来就是空时保持引用不变，避免多触发一次布局重建（会吞掉冷却后的 fit）
     setNetworks((current) => current.size === 0 ? current : new Set())
     setTypes((current) => current.size === 0 ? current : new Set())
     setSelectedId(null)
@@ -94,16 +93,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       palette,
       dpr: window.devicePixelRatio || 1,
     })
-  }, [palette])
+  }, [cameraRef, viewRef, palette])
 
-  const updateCamera = useCallback((next: Camera): void => {
-    if (!cameraUsable(next)) return
-    cameraRef.current = next
-    setZoomLabel(next.zoom)
-    draw()
-  }, [draw])
+  useEffect(() => { drawRef.current = draw }, [draw])
 
-  // 尺寸同步（DPR 缩放）
+  // 尺寸同步（DPR 缩放）；未手动操作时保持取景
   useEffect(() => {
     const wrap = wrapRef.current
     const canvas = canvasRef.current
@@ -111,19 +105,16 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     const resize = (): void => {
       const rect = wrap.getBoundingClientRect()
       alignCanvas(canvas, rect.width, rect.height, viewRef)
-      if (!userCameraRef.current && layoutRef.current !== null) {
-        cameraRef.current = fitCamera(layoutRef.current.nodes, viewRef.current)
-        setZoomLabel(cameraRef.current.zoom)
-      }
+      if (!userRef.current && layoutRef.current !== null) fit(layoutRef.current.nodes)
       draw()
     }
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(wrap)
     return () => observer.disconnect()
-  }, [draw, loading])
+  }, [draw, loading, userRef, viewRef, fit])
 
-  // 布局：首次 fit，展开/过滤时保留相机与已有坐标
+  // 布局：首次取景，冷却期跟随，用户手动操作后保持相机
   useEffect(() => {
     const canvas = canvasRef.current
     if (canvas === null || visible.nodes.length === 0) {
@@ -138,7 +129,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     const first = layoutRef.current === null
     const layout = new ForceLayout(visible.nodes, visible.edges, previousRef.current)
     layoutRef.current = layout
-    if (first || !userCameraRef.current) updateCamera(fitCamera(layout.nodes, viewRef.current))
+    if (first || !userRef.current) fit(layout.nodes)
     const tickPerFrame = visible.nodes.length > 500 ? 1 : 2
     let ticks = 0
     let frame = 0
@@ -147,19 +138,16 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
         layout.tick()
         ticks += 1
       }
-      // 冷却期间跟随布局自动取景；用户一旦手动缩放/平移就停止自动 fit
-      if (!userCameraRef.current && (ticks % 15 === 0 || !layout.isCooling())) {
-        updateCamera(fitCamera(layout.nodes, viewRef.current))
-      }
+      if (!userRef.current && (ticks % 15 === 0 || !layout.isCooling())) fit(layout.nodes)
       previousRef.current = layout.positions()
       draw()
       if (layout.isCooling()) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
-  }, [visible, draw, updateCamera])
+  }, [visible, draw, fit, userRef, viewRef])
 
-  // 悬停/选中变化重绘（布局冷却后 rAF 已停）
+  // 悬停/选中变化重绘
   useEffect(() => {
     hoveredRef.current = hoveredId
     draw()
@@ -193,25 +181,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return () => window.clearTimeout(timer)
   }, [searchQuery, setError])
 
-  // 滚轮缩放（需要非 passive 才能 preventDefault）
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (canvas === null) return
-    const onWheel = (event: WheelEvent): void => {
-      event.preventDefault()
-      const rect = canvas.getBoundingClientRect()
-      const factor = Math.pow(1.0015, -event.deltaY)
-      userCameraRef.current = true
-      updateCamera(zoomAt(cameraRef.current, event.clientX - rect.left, event.clientY - rect.top, factor, viewRef.current))
-    }
-    canvas.addEventListener('wheel', onWheel, { passive: false })
-    return () => canvas.removeEventListener('wheel', onWheel)
-  }, [updateCamera])
-
   const centerOn = useCallback((node: { x: number; y: number }): void => {
-    userCameraRef.current = true
-    updateCamera({ x: node.x, y: node.y, zoom: Math.max(0.6, cameraRef.current.zoom) })
-  }, [updateCamera])
+    update({ x: node.x, y: node.y, zoom: Math.max(0.6, cameraRef.current.zoom) }, true)
+  }, [cameraRef, update])
 
   const focusNode = (id: string): void => {
     setSelectedId(id)
@@ -250,14 +222,13 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const resetView = (): void => {
     const layout = layoutRef.current
     if (layout === null) return
-    userCameraRef.current = false
-    updateCamera(fitCamera(layout.nodes, viewRef.current))
+    reset(layout.nodes)
   }
 
-  const zoomBy = (factor: number): void => {
-    userCameraRef.current = true
-    updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, factor, viewRef.current))
-  }
+  const hitTestAt = useCallback((x: number, y: number): string | null => {
+    const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, x, y)
+    return hit?.id ?? null
+  }, [cameraRef, viewRef])
 
   const toggleSet = (set: Set<string>, value: string): Set<string> => {
     const next = new Set(set)
@@ -333,62 +304,23 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
         <div className="bc-graph-empty">没有可展示的节点：调低最小权重或清空过滤。</div>
       ) : (
         <div className="bc-graph-body">
-          <div className="bc-graph-canvas-wrap" ref={wrapRef}>
-            <canvas
-              ref={canvasRef}
-              className="bc-graph-canvas"
-              data-nodes={visible.nodes.length}
-              data-edges={visible.edges.length}
-              data-zoom={zoomLabel.toFixed(2)}
-              data-selected={selectedId ?? ''}
-              onPointerDown={(event) => {
-                (event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId)
-                dragRef.current = { x: event.clientX, y: event.clientY, moved: false }
-              }}
-              onPointerMove={(event) => {
-                const drag = dragRef.current
-                const canvas = event.currentTarget as HTMLCanvasElement
-                if (drag !== null) {
-                  const dx = event.clientX - drag.x
-                  const dy = event.clientY - drag.y
-                  if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true
-                  drag.x = event.clientX
-                  drag.y = event.clientY
-                  userCameraRef.current = true
-                  updateCamera(panBy(cameraRef.current, dx, dy))
-                  return
-                }
-                const rect = canvas.getBoundingClientRect()
-                const point = { x: event.clientX - rect.left, y: event.clientY - rect.top }
-                const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, point.x, point.y)
-                setHoveredId(hit?.id ?? null)
-                setHoverPoint(hit !== null ? point : null)
-              }}
-              onPointerUp={(event) => {
-                const drag = dragRef.current
-                dragRef.current = null
-                if (drag === null || drag.moved) return
-                const canvas = event.currentTarget as HTMLCanvasElement
-                const rect = canvas.getBoundingClientRect()
-                const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top)
-                if (hit !== null) {
-                  setSelectedId(hit.id)
-                  void expand(hit.id)
-                }
-              }}
-              onPointerLeave={() => {
-                setHoveredId(null)
-                setHoverPoint(null)
-              }}
-            />
-            {expanding !== null && <div className="bc-graph-expanding">正在展开 {expanding}…</div>}
-            {hoveredId !== null && hoverPoint !== null && (
-              <div className="bc-graph-tooltip" style={{ left: hoverPoint.x + 12, top: hoverPoint.y + 12 }}>
-                {hoveredId}
-              </div>
-            )}
-            <div className="bc-graph-hint">滚轮缩放 · 拖拽平移 · 点击节点展开</div>
-          </div>
+          <GraphCanvas
+            canvasRef={canvasRef}
+            wrapRef={wrapRef}
+            nodes={visible.nodes.length}
+            edges={visible.edges.length}
+            zoomLabel={zoomLabel}
+            selectedId={selectedId}
+            hoveredId={hoveredId}
+            hoverPoint={hoverPoint}
+            expanding={expanding}
+            hint="滚轮缩放 · 拖拽平移 · 点击节点展开"
+            hitTestAt={hitTestAt}
+            onPan={(dx, dy) => pan(dx, dy)}
+            onHover={(id, point) => { setHoveredId(id); setHoverPoint(point) }}
+            onPick={(id) => { setSelectedId(id); void expand(id) }}
+            onWheel={(point, factor) => zoomAtPoint(point.x, point.y, factor)}
+          />
           {sideOpen && (
           <GraphSidebar
             selectedNode={selectedNode}
