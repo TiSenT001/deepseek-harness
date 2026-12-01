@@ -606,6 +606,37 @@ try {
     return `${count} 个输入 · 齿轮入口 · 路径组 ${pathGroup}${derived > 0 ? '（已派生）' : '（旧宿主提示）'} · 保存提示「${diskNotice.trim()} / ${cronNotice.trim()} / ${trendNotice.trim()}」· 间隔切 10s→5s · 日志 300/错误 · 分组移动 ${orderMoved} · 返回正常`
   })
 
+  await soft('神经全景图能打开并缩放', async () => {
+    await page.locator('.bc-header').getByRole('button', { name: '图谱' }).click()
+    await page.waitForSelector('.bc-graph-canvas', { timeout: 20000 })
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.bc-graph-canvas')
+      return el !== null && Number(el.getAttribute('data-nodes')) > 0
+    }, { timeout: 30000 })
+    const canvas = page.locator('.bc-graph-canvas')
+    const nodes = Number(await canvas.getAttribute('data-nodes'))
+    const edgesBefore = Number(await canvas.getAttribute('data-edges'))
+    const zoomBefore = await canvas.getAttribute('data-zoom')
+    const stats = (await page.locator('.bc-graph-stats').innerText()).trim()
+    if (!stats.includes('边')) throw new Error(`统计行异常: ${stats}`)
+    await page.locator('.bc-graph').getByRole('button', { name: '放大' }).click()
+    await page.waitForTimeout(400)
+    const zoomAfter = await canvas.getAttribute('data-zoom')
+    if (zoomAfter === zoomBefore) throw new Error('放大没有改变缩放')
+    let edgesAfter = edgesBefore
+    const nodeButtons = await page.locator('.bc-graph-node-btn').all()
+    for (const button of nodeButtons.slice(0, 3)) {
+      await button.click()
+      await page.waitForTimeout(1500)
+      edgesAfter = Number(await canvas.getAttribute('data-edges'))
+      if (edgesAfter > edgesBefore) break
+    }
+    if (!(edgesAfter > edgesBefore)) throw new Error(`点击节点未展开边: ${edgesBefore} → ${edgesAfter}`)
+    await page.locator('.bc-graph').getByRole('button', { name: '返回面板' }).click()
+    await page.waitForTimeout(600)
+    return `${nodes} 节点 · ${edgesBefore}→${edgesAfter} 边 · 缩放 ${zoomBefore}→${zoomAfter}`
+  })
+
   await soft('首页分组可折叠且记忆', async () => {
     const section = page.locator('.bc-section').first()
     const toggle = section.locator('.bc-section-collapse').first()

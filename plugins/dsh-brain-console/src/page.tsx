@@ -32,6 +32,8 @@ import { DependencyDialog } from './ui/DependencyDialog.tsx'
 import { SettingsPage } from './ui/SettingsPage.tsx'
 import { downloadUrl } from './ui/download.ts'
 import { SettingsIcon } from './ui/SettingsIcon.tsx'
+import { GraphIcon } from './ui/GraphIcon.tsx'
+import { GraphView } from './ui/GraphView.tsx'
 import { IndexHealthDialog } from './ui/IndexHealthDialog.tsx'
 import { GroupActionDialog } from './ui/GroupActionDialog.tsx'
 import { IconButton } from './ui/IconButton.tsx'
@@ -77,6 +79,7 @@ export function ConsolePage(): JSX.Element {
   const [diskTotal, setDiskTotal] = useState<number | null>(null)
   const [diskThresholds, setDiskThresholds] = useState<{ warn_gb: number; critical_percent: number } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [graphOpen, setGraphOpen] = useState(false)
   const [uiPrefs, setUiPrefs] = useState(() => loadPrefs())
   const [trend, setTrend] = useState<MetricKey | null>(null)
   const [detailName, setDetailName] = useState<string | null>(null)
@@ -335,6 +338,7 @@ export function ConsolePage(): JSX.Element {
             )}
             <div className="bc-header-actions">
               {feed.updatedAt !== null && <span className="bc-updated">最后刷新 {feed.updatedAt}</span>}
+              <IconButton label="图谱" icon={GraphIcon} onClick={() => setGraphOpen(true)} />
               <IconButton label="设置" icon={SettingsIcon} onClick={() => setSettingsOpen(true)} />
               <IconButton label="刷新" icon={IconRefresh} busy={feed.refreshing} onClick={() => void feed.load(true)} />
               <MoreMenu
@@ -360,6 +364,8 @@ export function ConsolePage(): JSX.Element {
               onBack={() => setSettingsOpen(false)}
               onDiskThresholdsChanged={(thresholds) => setDiskThresholds(thresholds)}
             />
+          ) : graphOpen ? (
+            <GraphView onBack={() => setGraphOpen(false)} />
           ) : (
           <>
           {feed.connectionError !== null && (

@@ -3375,6 +3375,879 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/GraphIcon.tsx
+		/** 图谱入口图标：三个节点两两连线。 */
+		function GraphIcon() {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: "1em",
+				height: "1em",
+				viewBox: "0 0 16 16",
+				fill: "none",
+				"aria-hidden": "true",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+						d: "M3.2 3.5 12.6 8M3.2 12.5 12.6 8M3.2 3.5v9",
+						stroke: "currentColor",
+						strokeWidth: "1.2",
+						strokeLinecap: "round"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "3.2",
+						cy: "3.5",
+						r: "1.7",
+						fill: "currentColor"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "12.8",
+						cy: "8",
+						r: "1.7",
+						fill: "currentColor"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "3.2",
+						cy: "12.5",
+						r: "1.7",
+						fill: "currentColor"
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/graph/api.ts
+		/** 同源图谱代理请求。 */
+		async function graphGet(path, params) {
+			const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
+			const response = await fetch(`/brain-console/api/graph/${path}?${query.toString()}`, { headers: { Accept: "application/json" } });
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			return await response.json();
+		}
+		/**
+		* 拉取全局采样图。
+		* @param maxEdges - 采样边上限
+		* @param maxNodes - 采样节点上限
+		* @param minWeight - 最小边权
+		*/
+		const loadGraphSample = (maxEdges, maxNodes, minWeight) => graphGet("sample", {
+			max_edges: maxEdges,
+			max_nodes: maxNodes,
+			min_weight: minWeight
+		});
+		/**
+		* 从某个节点展开邻居。
+		* @param concept - 起始节点 id
+		* @param depth - 跳数
+		* @param maxEdges - 边上限
+		*/
+		const loadGraphNeighbors = (concept, depth = 1, maxEdges = 40) => graphGet("neighbors", {
+			concept,
+			depth,
+			max_edges: maxEdges,
+			min_weight: .1
+		});
+		//#endregion
+		//#region src/ui/graph/camera.ts
+		/** 世界坐标 → 屏幕坐标。 */
+		function worldToScreen(camera, x, y, view) {
+			return {
+				x: (x - camera.x) * camera.zoom + view.width / 2,
+				y: (y - camera.y) * camera.zoom + view.height / 2
+			};
+		}
+		/** 屏幕坐标 → 世界坐标。 */
+		function screenToWorld(camera, x, y, view) {
+			return {
+				x: (x - view.width / 2) / camera.zoom + camera.x,
+				y: (y - view.height / 2) / camera.zoom + camera.y
+			};
+		}
+		/** 围绕屏幕某点缩放（光标位置保持不动）。 */
+		function zoomAt(camera, sx, sy, factor, view) {
+			const nextZoom = Math.min(4, Math.max(.08, camera.zoom * factor));
+			const anchor = screenToWorld(camera, sx, sy, view);
+			return {
+				zoom: nextZoom,
+				x: anchor.x - (sx - view.width / 2) / nextZoom,
+				y: anchor.y - (sy - view.height / 2) / nextZoom
+			};
+		}
+		/** 按屏幕像素平移。 */
+		function panBy(camera, dx, dy) {
+			return {
+				zoom: camera.zoom,
+				x: camera.x - dx / camera.zoom,
+				y: camera.y - dy / camera.zoom
+			};
+		}
+		/** 按节点包围盒 fit 出初始相机。 */
+		function fitCamera(nodes, view, padding = 70) {
+			if (nodes.length === 0) return {
+				x: 0,
+				y: 0,
+				zoom: 1
+			};
+			const xs = nodes.map((node) => node.x).sort((a, b) => a - b);
+			const ys = nodes.map((node) => node.y).sort((a, b) => a - b);
+			const low = Math.floor(xs.length * .02);
+			const high = Math.max(low, Math.ceil(xs.length * .98) - 1);
+			const minX = xs[low] ?? -1;
+			const maxX = xs[high] ?? 1;
+			const minY = ys[low] ?? -1;
+			const maxY = ys[high] ?? 1;
+			const spanX = Math.max(1, maxX - minX);
+			const spanY = Math.max(1, maxY - minY);
+			const zoom = Math.min(1.2, Math.max(.12, Math.min((view.width - padding * 2) / spanX, (view.height - padding * 2) / spanY)));
+			return {
+				x: (minX + maxX) / 2,
+				y: (minY + maxY) / 2,
+				zoom
+			};
+		}
+		/** 相机是否有效（防止 NaN 传入 canvas）。 */
+		function cameraUsable(camera) {
+			return Number.isFinite(camera.x) && Number.isFinite(camera.y) && Number.isFinite(camera.zoom) && camera.zoom > 0;
+		}
+		//#endregion
+		//#region src/ui/graph/render.ts
+		/** 读取当前主题色，缺省时回退到深色面板的安全色。 */
+		function readGraphPalette() {
+			const style = getComputedStyle(document.documentElement);
+			const token = (name, fallback) => {
+				const value = style.getPropertyValue(name).trim();
+				return value.length === 0 ? fallback : value;
+			};
+			return {
+				edge: token("--dsw-alias-border-l2", "#3a3a42"),
+				edgeActive: token("--dsw-alias-brand-primary", "#4d6bfe"),
+				nodeConcept: token("--dsw-alias-brand-primary", "#7aa2ff"),
+				nodeNote: token("--dsw-alias-label-secondary", "#c8c8d0"),
+				nodeCode: token("--dsw-alias-state-success-primary", "#3fb950"),
+				nodeOther: token("--dsw-alias-state-warning-primary", "#d29922"),
+				label: token("--dsw-alias-label-secondary", "#b6b6bd"),
+				labelActive: token("--dsw-alias-label-primary", "#e8e8ea"),
+				ring: token("--dsw-alias-label-primary", "#e8e8ea")
+			};
+		}
+		/** 节点半径（世界单位），对齐 Obsidian：max(8, min(3√(degree+1), 30))。 */
+		function nodeRadius(degree) {
+			return Math.max(8, Math.min(3 * Math.sqrt(degree + 1), 30));
+		}
+		/** 按节点类型取颜色。 */
+		function nodeColor(type, palette) {
+			if (type === "concept") return palette.nodeConcept;
+			if (type === "note") return palette.nodeNote;
+			if (type === "code") return palette.nodeCode;
+			return palette.nodeOther;
+		}
+		/**
+		* 把布局画到 canvas。
+		* @param canvas - 目标画布
+		* @param layout - 力导向布局
+		* @param options - 相机、视口、悬停与主题色
+		*/
+		function drawGraph(canvas, layout, options) {
+			const ctx = canvas.getContext("2d");
+			if (ctx === null) return;
+			const { camera, view, hoveredId, palette, dpr } = options;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, view.width, view.height);
+			const points = [];
+			for (const node of layout.nodes) points.push(worldToScreen(camera, node.x, node.y, view));
+			const hovered = hoveredId === null ? -1 : layout.nodes.findIndex((node) => node.id === hoveredId);
+			const hoveredLinks = /* @__PURE__ */ new Set();
+			if (hovered >= 0) layout.links.forEach((link, index) => {
+				if (link.source === hovered || link.target === hovered) hoveredLinks.add(index);
+			});
+			for (const [index, link] of layout.links.entries()) {
+				const a = points[link.source];
+				const b = points[link.target];
+				if (a === void 0 || b === void 0) continue;
+				const active = hoveredLinks.has(index);
+				ctx.globalAlpha = active ? .9 : Math.min(.6, .12 + link.weight * .3);
+				ctx.strokeStyle = active ? palette.edgeActive : palette.edge;
+				ctx.lineWidth = active ? 1.5 : .7;
+				ctx.beginPath();
+				ctx.moveTo(a.x, a.y);
+				ctx.lineTo(b.x, b.y);
+				ctx.stroke();
+			}
+			ctx.globalAlpha = 1;
+			ctx.font = "11px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "top";
+			const labels = [];
+			for (const [index, node] of layout.nodes.entries()) {
+				const point = points[index];
+				if (point === void 0) continue;
+				const radius = Math.max(1.5, Math.min(nodeRadius(node.degree) * camera.zoom * .3, 9));
+				if (point.x < -30 || point.y < -30 || point.x > view.width + 30 || point.y > view.height + 30) continue;
+				ctx.globalAlpha = 1;
+				ctx.fillStyle = nodeColor(node.type, palette);
+				ctx.beginPath();
+				ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+				ctx.fill();
+				if (index === hovered) {
+					ctx.strokeStyle = palette.ring;
+					ctx.lineWidth = 1.6;
+					ctx.stroke();
+				}
+				if (index === hovered || node.degree >= 18 && camera.zoom >= .4) labels.push({
+					x: point.x,
+					y: point.y + radius + 3,
+					text: node.id,
+					active: index === hovered
+				});
+			}
+			for (const label of labels.slice(0, 24)) {
+				ctx.globalAlpha = label.active ? 1 : .75;
+				ctx.fillStyle = label.active ? palette.labelActive : palette.label;
+				const text = label.text.length > 34 ? `${label.text.slice(0, 33)}…` : label.text;
+				ctx.fillText(text, label.x, label.y);
+			}
+			ctx.globalAlpha = 1;
+		}
+		/** 找屏幕坐标附近最近的节点。 */
+		function hitTest(layout, camera, view, sx, sy) {
+			let best = null;
+			let bestDistance = Infinity;
+			for (const node of layout.nodes) {
+				const point = worldToScreen(camera, node.x, node.y, view);
+				const radius = Math.max(6, nodeRadius(node.degree) * camera.zoom + 4);
+				const distance = Math.hypot(point.x - sx, point.y - sy);
+				if (distance <= radius && distance < bestDistance) {
+					bestDistance = distance;
+					best = {
+						id: node.id,
+						type: "",
+						label: node.id,
+						degree: node.degree
+					};
+				}
+			}
+			return best;
+		}
+		//#endregion
+		//#region src/ui/graph/simulation.ts
+		const CHARGE = -900;
+		const LINK_DISTANCE = 220;
+		const CENTER_STRENGTH = .01;
+		const VELOCITY_DECAY = .6;
+		const ALPHA_DECAY = 1 - Math.pow(.001, 1 / 300);
+		const MIN_DISTANCE_SQ = 900;
+		/** 初始种子：度数最高的节点居中，其余按黄金角螺旋铺开。 */
+		function seedPosition(index, degree, maxDegree) {
+			if (degree === maxDegree && index === 0) return {
+				x: 0,
+				y: 0
+			};
+			const radius = 45 * Math.sqrt(index + 1);
+			const angle = index * 2.399963229728653;
+			return {
+				x: Math.cos(angle) * radius,
+				y: Math.sin(angle) * radius
+			};
+		}
+		/** 力导向布局实例。 */
+		var ForceLayout = class {
+			nodes;
+			links;
+			alpha = 1;
+			/**
+			* 构建布局。
+			* @param graphNodes - 节点
+			* @param graphEdges - 边
+			* @param previous - 已存在节点的坐标（展开时保持稳定）
+			*/
+			constructor(graphNodes, graphEdges, previous = /* @__PURE__ */ new Map()) {
+				const maxDegree = Math.max(1, ...graphNodes.map((node) => node.degree));
+				const index = /* @__PURE__ */ new Map();
+				this.nodes = graphNodes.map((node, position) => {
+					index.set(node.id, position);
+					const known = previous.get(node.id);
+					const seed = seedPosition(position, node.degree, maxDegree);
+					return {
+						id: node.id,
+						type: node.type,
+						x: known?.x ?? seed.x,
+						y: known?.y ?? seed.y,
+						vx: 0,
+						vy: 0,
+						degree: node.degree
+					};
+				});
+				this.links = [];
+				for (const edge of graphEdges) {
+					const source = index.get(edge.source);
+					const target = index.get(edge.target);
+					if (source === void 0 || target === void 0 || source === target) continue;
+					this.links.push({
+						source,
+						target,
+						weight: edge.weight
+					});
+				}
+			}
+			/** 推进一步。 */
+			tick() {
+				const { nodes, links } = this;
+				const n = nodes.length;
+				const alpha = this.alpha;
+				for (let i = 0; i < n; i += 1) {
+					const a = nodes[i];
+					if (a === void 0) continue;
+					for (let j = i + 1; j < n; j += 1) {
+						const b = nodes[j];
+						if (b === void 0) continue;
+						let dx = a.x - b.x;
+						let dy = a.y - b.y;
+						if (dx === 0 && dy === 0) {
+							dx = ((i * 13 + j * 7) % 17 - 8) * .01;
+							dy = ((i * 11 + j * 5) % 19 - 9) * .01;
+						}
+						const distanceSq = Math.max(dx * dx + dy * dy, MIN_DISTANCE_SQ);
+						const strength = CHARGE * alpha / distanceSq;
+						a.vx += dx * strength;
+						a.vy += dy * strength;
+						b.vx -= dx * strength;
+						b.vy -= dy * strength;
+					}
+				}
+				for (const link of links) {
+					const a = nodes[link.source];
+					const b = nodes[link.target];
+					if (a === void 0 || b === void 0) continue;
+					let dx = b.x - a.x;
+					let dy = b.y - a.y;
+					let distance = Math.sqrt(dx * dx + dy * dy);
+					if (distance < 1) {
+						dx = .01;
+						dy = .01;
+						distance = Math.SQRT2 * .01;
+					}
+					const strength = .15 * alpha / Math.min(a.degree, b.degree, 6);
+					const force = (distance - LINK_DISTANCE) / distance * strength;
+					a.vx += dx * force;
+					a.vy += dy * force;
+					b.vx -= dx * force;
+					b.vy -= dy * force;
+				}
+				for (const node of nodes) {
+					node.vx += -node.x * CENTER_STRENGTH * alpha;
+					node.vy += -node.y * CENTER_STRENGTH * alpha;
+					node.vx = Math.max(-30, Math.min(30, node.vx * VELOCITY_DECAY));
+					node.vy = Math.max(-30, Math.min(30, node.vy * VELOCITY_DECAY));
+					node.x = Math.max(-5e3, Math.min(5e3, node.x + node.vx));
+					node.y = Math.max(-5e3, Math.min(5e3, node.y + node.vy));
+				}
+				for (let i = 0; i < n; i += 1) {
+					const a = nodes[i];
+					if (a === void 0) continue;
+					const radiusA = Math.max(24, Math.min(3 * Math.sqrt(a.degree + 1), 30) * 1.5);
+					for (let j = i + 1; j < n; j += 1) {
+						const b = nodes[j];
+						if (b === void 0) continue;
+						const minDistance = radiusA + Math.max(24, Math.min(3 * Math.sqrt(b.degree + 1), 30) * 1.5);
+						let dx = b.x - a.x;
+						let dy = b.y - a.y;
+						let distance = Math.sqrt(dx * dx + dy * dy);
+						if (distance >= minDistance) continue;
+						if (distance < .01) {
+							dx = .01;
+							dy = .01;
+							distance = Math.SQRT2 * .01;
+						}
+						const push = (minDistance - distance) / distance;
+						a.x -= dx * push * .5;
+						a.y -= dy * push * .5;
+						b.x += dx * push * .5;
+						b.y += dy * push * .5;
+					}
+				}
+				this.alpha *= 1 - ALPHA_DECAY;
+			}
+			/** 当前是否还需要继续迭代。 */
+			isCooling() {
+				return this.alpha > .01;
+			}
+			/** 导出坐标（供展开时复用）。 */
+			positions() {
+				return new Map(this.nodes.map((node) => [node.id, {
+					x: node.x,
+					y: node.y
+				}]));
+			}
+		};
+		//#endregion
+		//#region src/ui/GraphView.tsx
+		/** 神经全景图：全局采样 + 点击下钻的力导向视图。 */
+		const DENSITIES = [
+			600,
+			1e3,
+			1500,
+			2e3
+		];
+		const TYPE_ITEMS = [
+			{
+				key: "concept",
+				label: "概念"
+			},
+			{
+				key: "note",
+				label: "笔记"
+			},
+			{
+				key: "code",
+				label: "代码"
+			},
+			{
+				key: "other",
+				label: "其他"
+			}
+		];
+		/** 合并展开结果：节点按 id 去重，边按无向对去重。 */
+		function mergeGraph(current, neighbors) {
+			const seenNode = new Set(current.nodes.map((node) => node.id));
+			const nodes = [...current.nodes];
+			for (const node of neighbors.nodes) if (!seenNode.has(node.id)) {
+				seenNode.add(node.id);
+				nodes.push(node);
+			}
+			const seenEdge = new Set(current.edges.map((edge) => {
+				const [a, b] = edge.source < edge.target ? [edge.source, edge.target] : [edge.target, edge.source];
+				return `${a}|${b}`;
+			}));
+			const edges = [...current.edges];
+			for (const edge of neighbors.edges) {
+				const [a, b] = edge.source < edge.target ? [edge.source, edge.target] : [edge.target, edge.source];
+				const key = `${a}|${b}`;
+				if (!seenEdge.has(key)) {
+					seenEdge.add(key);
+					edges.push(edge);
+				}
+			}
+			return {
+				...current,
+				nodes,
+				edges,
+				node_count: nodes.length,
+				edge_count: edges.length
+			};
+		}
+		/**
+		* 渲染神经全景视图。
+		* @param props - 返回回调
+		* @returns 图谱视图元素
+		*/
+		function GraphView({ onBack }) {
+			const [sample, setSample] = (0, react.useState)(null);
+			const [loading, setLoading] = (0, react.useState)(true);
+			const [error, setError] = (0, react.useState)(null);
+			const [density, setDensity] = (0, react.useState)(1500);
+			const [minWeight, setMinWeight] = (0, react.useState)(.2);
+			const [networks, setNetworks] = (0, react.useState)(/* @__PURE__ */ new Set());
+			const [types, setTypes] = (0, react.useState)(/* @__PURE__ */ new Set());
+			const [hoveredId, setHoveredId] = (0, react.useState)(null);
+			const [zoomLabel, setZoomLabel] = (0, react.useState)(1);
+			const [expanding, setExpanding] = (0, react.useState)(null);
+			const [palette] = (0, react.useState)(readGraphPalette);
+			const wrapRef = (0, react.useRef)(null);
+			const canvasRef = (0, react.useRef)(null);
+			const cameraRef = (0, react.useRef)({
+				x: 0,
+				y: 0,
+				zoom: 1
+			});
+			const viewRef = (0, react.useRef)({
+				width: 800,
+				height: 520
+			});
+			const layoutRef = (0, react.useRef)(null);
+			const hoveredRef = (0, react.useRef)(null);
+			const dragRef = (0, react.useRef)(null);
+			const previousRef = (0, react.useRef)(/* @__PURE__ */ new Map());
+			(0, react.useEffect)(() => {
+				let cancelled = false;
+				setLoading(true);
+				setError(null);
+				(async () => {
+					try {
+						const data = await loadGraphSample(density, 800, minWeight);
+						if (cancelled) return;
+						setSample(data);
+						previousRef.current = /* @__PURE__ */ new Map();
+						setNetworks(/* @__PURE__ */ new Set());
+						setTypes(/* @__PURE__ */ new Set());
+						setHoveredId(null);
+						setLoading(false);
+					} catch (e) {
+						if (cancelled) return;
+						setError(reasonOf(e));
+						setLoading(false);
+					}
+				})();
+				return () => {
+					cancelled = true;
+				};
+			}, [density, minWeight]);
+			const visible = (0, react.useMemo)(() => {
+				const source = sample;
+				if (source === null) return {
+					nodes: [],
+					edges: []
+				};
+				const typeFilter = types.size > 0 ? types : null;
+				const nodes = source.nodes.filter((node) => {
+					if (typeFilter === null) return true;
+					return typeFilter.has(node.type) || node.type !== "concept" && node.type !== "note" && node.type !== "code" && typeFilter.has("other");
+				});
+				const allowed = new Set(nodes.map((node) => node.id));
+				const networkFilter = networks.size > 0 ? networks : null;
+				return {
+					nodes,
+					edges: source.edges.filter((edge) => {
+						if (!allowed.has(edge.source) || !allowed.has(edge.target)) return false;
+						if (networkFilter !== null && !networkFilter.has(edge.network ?? "")) return false;
+						return true;
+					})
+				};
+			}, [
+				sample,
+				networks,
+				types
+			]);
+			const draw = (0, react.useCallback)(() => {
+				const canvas = canvasRef.current;
+				const layout = layoutRef.current;
+				if (canvas === null || layout === null) return;
+				drawGraph(canvas, layout, {
+					camera: cameraRef.current,
+					view: viewRef.current,
+					hoveredId: hoveredRef.current,
+					palette,
+					dpr: window.devicePixelRatio || 1
+				});
+			}, [palette]);
+			const updateCamera = (0, react.useCallback)((next) => {
+				if (!cameraUsable(next)) return;
+				cameraRef.current = next;
+				setZoomLabel(next.zoom);
+				draw();
+			}, [draw]);
+			(0, react.useEffect)(() => {
+				const wrap = wrapRef.current;
+				const canvas = canvasRef.current;
+				if (wrap === null || canvas === null) return;
+				const resize = () => {
+					const rect = wrap.getBoundingClientRect();
+					alignCanvas(canvas, rect.width, rect.height, viewRef);
+					draw();
+				};
+				resize();
+				const observer = new ResizeObserver(resize);
+				observer.observe(wrap);
+				return () => observer.disconnect();
+			}, [draw, loading]);
+			(0, react.useEffect)(() => {
+				const canvas = canvasRef.current;
+				if (canvas === null || visible.nodes.length === 0) {
+					layoutRef.current = null;
+					return;
+				}
+				const wrap = wrapRef.current;
+				if (wrap !== null) {
+					const rect = wrap.getBoundingClientRect();
+					if (rect.width > 0 && rect.height > 0) alignCanvas(canvas, rect.width, rect.height, viewRef);
+				}
+				const first = layoutRef.current === null;
+				const layout = new ForceLayout(visible.nodes, visible.edges, previousRef.current);
+				layoutRef.current = layout;
+				if (first) updateCamera(fitCamera(layout.nodes, viewRef.current));
+				let fitted = !first;
+				let frame = 0;
+				const step = () => {
+					layout.tick();
+					layout.tick();
+					if (!fitted && !layout.isCooling()) {
+						fitted = true;
+						updateCamera(fitCamera(layout.nodes, viewRef.current));
+					}
+					previousRef.current = layout.positions();
+					draw();
+					if (layout.isCooling()) frame = requestAnimationFrame(step);
+				};
+				frame = requestAnimationFrame(step);
+				return () => cancelAnimationFrame(frame);
+			}, [
+				visible,
+				draw,
+				updateCamera
+			]);
+			(0, react.useEffect)(() => {
+				hoveredRef.current = hoveredId;
+				draw();
+			}, [hoveredId, draw]);
+			(0, react.useEffect)(() => {
+				const canvas = canvasRef.current;
+				if (canvas === null) return;
+				const onWheel = (event) => {
+					event.preventDefault();
+					const rect = canvas.getBoundingClientRect();
+					const factor = Math.pow(1.0015, -event.deltaY);
+					updateCamera(zoomAt(cameraRef.current, event.clientX - rect.left, event.clientY - rect.top, factor, viewRef.current));
+				};
+				canvas.addEventListener("wheel", onWheel, { passive: false });
+				return () => canvas.removeEventListener("wheel", onWheel);
+			}, [updateCamera]);
+			const expand = async (id) => {
+				if (expanding !== null) return;
+				setExpanding(id);
+				try {
+					const neighbors = await loadGraphNeighbors(id, 1, 40);
+					setSample((current) => current === null ? current : mergeGraph(current, neighbors));
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setExpanding(null);
+				}
+			};
+			const resetView = () => {
+				const layout = layoutRef.current;
+				if (layout === null) return;
+				updateCamera(fitCamera(layout.nodes, viewRef.current));
+			};
+			const toggleSet = (set, value) => {
+				const next = new Set(set);
+				if (next.has(value)) next.delete(value);
+				else next.add(value);
+				return next;
+			};
+			const sortedNodes = (0, react.useMemo)(() => [...sample?.nodes ?? []].sort((a, b) => b.degree - a.degree).slice(0, 12), [sample]);
+			const networkList = sample?.sample.networks ?? [];
+			const totals = sample?.totals;
+			const stats = totals === void 0 ? "采样中…" : `${totals.edges.toLocaleString()} 边 / ${totals.nodes.toLocaleString()} 节点 · 当前采样 ${visible.edges.length} 边 / ${visible.nodes.length} 节点`;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-graph",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-head",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", { children: "神经全景" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+							className: "bc-graph-stats",
+							children: stats
+						})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							onClick: onBack,
+							children: "返回面板"
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-toolbar",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: ["密度", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+								className: "bc-graph-select",
+								value: density,
+								"aria-label": "采样密度",
+								onChange: (event) => setDensity(Number(event.target.value)),
+								children: DENSITIES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+									value,
+									children: [value, " 边"]
+								}, value))
+							})] }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [
+								"最小权重",
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									type: "range",
+									min: "0.05",
+									max: "1",
+									step: "0.05",
+									value: minWeight,
+									"aria-label": "最小权重",
+									onChange: (event) => setMinWeight(Number(event.target.value))
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-graph-value",
+									children: minWeight.toFixed(2)
+								})
+							] }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: "bc-graph-value",
+								children: [
+									"缩放 ",
+									zoomLabel.toFixed(2),
+									"×"
+								]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								"aria-label": "放大",
+								onClick: () => {
+									updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, 1.25, viewRef.current));
+								},
+								children: "放大"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								"aria-label": "缩小",
+								onClick: () => {
+									updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, .8, viewRef.current));
+								},
+								children: "缩小"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								onClick: resetView,
+								children: "重置视图"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-filters",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-filter-label",
+								children: "类型"
+							}),
+							TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "bc-graph-chip",
+								"data-active": types.has(item.key) || void 0,
+								onClick: () => setTypes((current) => toggleSet(current, item.key)),
+								children: item.label
+							}, item.key)),
+							networkList.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-filter-label",
+								children: "网络"
+							}),
+							networkList.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "bc-graph-chip",
+								"data-active": networks.has(network) || void 0,
+								onClick: () => setNetworks((current) => toggleSet(current, network)),
+								children: network
+							}, network))
+						]
+					}),
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: error
+					}),
+					loading ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-empty",
+						children: "正在采样…"
+					}) : visible.nodes.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-empty",
+						children: "没有可展示的节点：调低最小权重或清空过滤。"
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-body",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-graph-canvas-wrap",
+							ref: wrapRef,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("canvas", {
+								ref: canvasRef,
+								className: "bc-graph-canvas",
+								"data-nodes": visible.nodes.length,
+								"data-edges": visible.edges.length,
+								"data-zoom": zoomLabel.toFixed(2),
+								onPointerDown: (event) => {
+									event.currentTarget.setPointerCapture(event.pointerId);
+									dragRef.current = {
+										x: event.clientX,
+										y: event.clientY,
+										moved: false
+									};
+								},
+								onPointerMove: (event) => {
+									const drag = dragRef.current;
+									const canvas = event.currentTarget;
+									if (drag !== null) {
+										const dx = event.clientX - drag.x;
+										const dy = event.clientY - drag.y;
+										if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+										drag.x = event.clientX;
+										drag.y = event.clientY;
+										updateCamera(panBy(cameraRef.current, dx, dy));
+										return;
+									}
+									const rect = canvas.getBoundingClientRect();
+									setHoveredId(hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top)?.id ?? null);
+								},
+								onPointerUp: (event) => {
+									const drag = dragRef.current;
+									dragRef.current = null;
+									if (drag === null || drag.moved) return;
+									const rect = event.currentTarget.getBoundingClientRect();
+									const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top);
+									if (hit !== null) expand(hit.id);
+								},
+								onPointerLeave: () => setHoveredId(null)
+							}), expanding !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-expanding",
+								children: [
+									"正在展开 ",
+									expanding,
+									"…"
+								]
+							})]
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
+							className: "bc-graph-side",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: "高度数节点" }),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: "bc-graph-node-list",
+									children: sortedNodes.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+										type: "button",
+										className: "bc-graph-node-btn",
+										title: node.id,
+										onClick: () => void expand(node.id),
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											className: "bc-graph-node-label",
+											children: node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label
+										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											className: "bc-graph-node-degree",
+											children: node.degree
+										})]
+									}, node.id))
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: "bc-graph-legend",
+									children: [
+										"concept",
+										"note",
+										"code",
+										"other"
+									].map((type) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-graph-legend-item",
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											className: "bc-graph-dot",
+											style: { background: nodeColor(type === "other" ? "x" : type, palette) }
+										}), TYPE_ITEMS.find((item) => item.key === type)?.label ?? type]
+									}, type))
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+									className: "bc-index-note",
+									children: "点击圆点或左侧节点展开邻居；滚轮缩放，拖拽平移。"
+								})
+							]
+						})]
+					})
+				]
+			});
+		}
+		/** 把 canvas 按 CSS 尺寸 × DPR 对齐。 */
+		function alignCanvas(canvas, width, height, viewRef) {
+			const dpr = window.devicePixelRatio || 1;
+			viewRef.current = {
+				width,
+				height
+			};
+			canvas.width = Math.max(1, Math.round(width * dpr));
+			canvas.height = Math.max(1, Math.round(height * dpr));
+			canvas.style.width = `${width}px`;
+			canvas.style.height = `${height}px`;
+		}
+		//#endregion
 		//#region src/ui/IndexHealthDialog.tsx
 		/**
 		* 索引与嵌入状态：回答「知识真的进脑子了吗」，并提供补嵌 / 重建入口。
@@ -5852,6 +6725,185 @@ window.__ModuleLoader__.load({
   word-break: break-all;
 }
 
+.bc-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bc-graph-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bc-graph-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.bc-graph-stats {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.bc-graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+.bc-graph-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bc-graph-select {
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.bc-graph-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+}
+.bc-graph-filter-label {
+  color: var(--dsw-alias-label-tertiary);
+  margin-left: 4px;
+}
+.bc-graph-chip {
+  appearance: none;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bc-graph-chip[data-active='true'] {
+  border-color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.bc-graph-body {
+  display: flex;
+  gap: 10px;
+  min-height: 420px;
+  flex: 1;
+}
+.bc-graph-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 420px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.02));
+}
+.bc-graph-canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+.bc-graph-canvas:active {
+  cursor: grabbing;
+}
+.bc-graph-expanding {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-overlay, rgba(0, 0, 0, 0.4));
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+.bc-graph-side {
+  width: 172px;
+  flex: 0 0 172px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bc-graph-side h3 {
+  margin: 0;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 600;
+}
+.bc-graph-node-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.bc-graph-node-btn {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.bc-graph-node-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.bc-graph-node-degree {
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.bc-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bc-graph-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.bc-graph-empty {
+  padding: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  border: 1px dashed var(--dsw-alias-border-l2);
+  border-radius: 8px;
+}
+@media (max-width: 780px) {
+  .bc-graph-body { flex-direction: column; }
+  .bc-graph-side { width: auto; flex-basis: auto; }
+}
+
 .bc-settings {
   display: flex;
   flex-direction: column;
@@ -7467,6 +8519,7 @@ window.__ModuleLoader__.load({
 			const [diskTotal, setDiskTotal] = (0, react.useState)(null);
 			const [diskThresholds, setDiskThresholds] = (0, react.useState)(null);
 			const [settingsOpen, setSettingsOpen] = (0, react.useState)(false);
+			const [graphOpen, setGraphOpen] = (0, react.useState)(false);
 			const [uiPrefs, setUiPrefs] = (0, react.useState)(() => loadPrefs());
 			const [trend, setTrend] = (0, react.useState)(null);
 			const [detailName, setDetailName] = (0, react.useState)(null);
@@ -7723,6 +8776,11 @@ window.__ModuleLoader__.load({
 												children: ["最后刷新 ", feed.updatedAt]
 											}),
 											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+												label: "图谱",
+												icon: GraphIcon,
+												onClick: () => setGraphOpen(true)
+											}),
+											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
 												label: "设置",
 												icon: SettingsIcon,
 												onClick: () => setSettingsOpen(true)
@@ -7754,7 +8812,7 @@ window.__ModuleLoader__.load({
 							}), settingsOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsPage, {
 								onBack: () => setSettingsOpen(false),
 								onDiskThresholdsChanged: (thresholds) => setDiskThresholds(thresholds)
-							}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+							}) : graphOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphView, { onBack: () => setGraphOpen(false) }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 								feed.connectionError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 									className: "bc-notice",
 									"data-kind": "connection",
