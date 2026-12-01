@@ -54,6 +54,7 @@ export interface DrawOptions {
   camera: Camera
   view: Viewport
   hoveredId: string | null
+  selectedId: string | null
   palette: GraphPalette
   dpr: number
 }
@@ -71,7 +72,7 @@ export function drawGraph(
 ): void {
   const ctx = canvas.getContext('2d')
   if (ctx === null) return
-  const { camera, view, hoveredId, palette, dpr } = options
+  const { camera, view, hoveredId, selectedId, palette, dpr } = options
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, view.width, view.height)
 
@@ -81,6 +82,7 @@ export function drawGraph(
   }
 
   const hovered = hoveredId === null ? -1 : layout.nodes.findIndex((node) => node.id === hoveredId)
+  const selected = selectedId === null ? -1 : layout.nodes.findIndex((node) => node.id === selectedId)
   const hoveredLinks = new Set<number>()
   if (hovered >= 0) {
     layout.links.forEach((link, index) => {
@@ -117,9 +119,11 @@ export function drawGraph(
     ctx.beginPath()
     ctx.arc(point.x, point.y, radius, 0, Math.PI * 2)
     ctx.fill()
-    if (index === hovered) {
-      ctx.strokeStyle = palette.ring
-      ctx.lineWidth = 1.6
+    if (index === hovered || index === selected) {
+      ctx.strokeStyle = index === selected ? palette.nodeConcept : palette.ring
+      ctx.lineWidth = index === selected ? 2 : 1.6
+      ctx.beginPath()
+      ctx.arc(point.x, point.y, radius + (index === selected ? 2 : 0), 0, Math.PI * 2)
       ctx.stroke()
     }
     if (index === hovered || (node.degree >= 18 && camera.zoom >= 0.4)) {
@@ -127,10 +131,19 @@ export function drawGraph(
     }
   }
 
-  for (const label of labels.slice(0, 24)) {
+  const placed: { x1: number; x2: number; y1: number; y2: number }[] = []
+  for (const label of labels) {
+    const text = label.text.length > 34 ? `${label.text.slice(0, 33)}…` : label.text
+    const width = Math.min(text.length, 34) * 6.4 + 8
+    const rect = { x1: label.x - width / 2, x2: label.x + width / 2, y1: label.y, y2: label.y + 14 }
+    if (!label.active) {
+      if (placed.length >= 24) break
+      const overlaps = placed.some((other) => !(rect.x2 < other.x1 || rect.x1 > other.x2 || rect.y2 < other.y1 || rect.y1 > other.y2))
+      if (overlaps) continue
+    }
+    placed.push(rect)
     ctx.globalAlpha = label.active ? 1 : 0.75
     ctx.fillStyle = label.active ? palette.labelActive : palette.label
-    const text = label.text.length > 34 ? `${label.text.slice(0, 33)}…` : label.text
     ctx.fillText(text, label.x, label.y)
   }
   ctx.globalAlpha = 1

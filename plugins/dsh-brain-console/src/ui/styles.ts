@@ -678,6 +678,100 @@ const STYLES = `
   .bc-graph-side { width: auto; flex-basis: auto; }
 }
 
+.bc-graph-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bc-graph-search-input {
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  width: 220px;
+}
+.bc-graph-search-results {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  z-index: 5;
+  min-width: 240px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.bc-graph-search-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+.bc-graph-search-item:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.bc-graph-search-empty {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  padding: 4px 6px;
+}
+.bc-graph-selected {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bc-graph-selected-title {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-selected-id {
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, monospace);
+  overflow-wrap: anywhere;
+}
+.bc-graph-selected-meta {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-selected-actions {
+  display: flex;
+  gap: 4px;
+}
+.bc-graph-tooltip {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bc-settings {
   display: flex;
   flex-direction: column;

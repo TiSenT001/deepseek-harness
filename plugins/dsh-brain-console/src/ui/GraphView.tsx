@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from './primitives.ts'
 import { reasonOf } from './errors.ts'
 import {
-  loadGraphNeighbors, loadGraphSample,
+  loadGraphNeighbors, loadGraphSample, searchGraphNodes,
   type GraphEdge, type GraphNeighbors, type GraphNode, type GraphSample,
 } from './graph/api.ts'
 import {
@@ -48,11 +48,20 @@ function mergeGraph(current: GraphSample, neighbors: GraphNeighbors): GraphSampl
       edges.push(edge)
     }
   }
+  const degree = new Map<string, number>()
+  for (const edge of edges) {
+    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
+    degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
+  }
+  const degreeNodes = nodes.map((node) => ({
+    ...node,
+    degree: degree.get(node.id) ?? node.degree ?? 1,
+  }))
   return {
     ...current,
-    nodes,
+    nodes: degreeNodes,
     edges,
-    node_count: nodes.length,
+    node_count: degreeNodes.length,
     edge_count: edges.length,
   }
 }
@@ -71,6 +80,12 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [networks, setNetworks] = useState<Set<string>>(new Set())
   const [types, setTypes] = useState<Set<string>>(new Set())
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<GraphNode[]>([])
+  const [searching, setSearching] = useState(false)
   const [zoomLabel, setZoomLabel] = useState(1)
   const [expanding, setExpanding] = useState<string | null>(null)
   const [palette] = useState(readGraphPalette)
@@ -81,6 +96,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const viewRef = useRef<Viewport>({ width: 800, height: 520 })
   const layoutRef = useRef<ForceLayout | null>(null)
   const hoveredRef = useRef<string | null>(null)
+  const selectedRef = useRef<string | null>(null)
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const previousRef = useRef(new Map<string, { x: number; y: number }>())
 
@@ -135,6 +151,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       camera: cameraRef.current,
       view: viewRef.current,
       hoveredId: hoveredRef.current,
+      selectedId: selectedRef.current,
       palette,
       dpr: window.devicePixelRatio || 1,
     })
@@ -198,11 +215,39 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return () => cancelAnimationFrame(frame)
   }, [visible, draw, updateCamera])
 
+  // 搜索防抖
+  useEffect(() => {
+    const query = searchQuery.trim()
+    if (query === '') {
+      setSearchResults([])
+      setSearching(false)
+      return
+    }
+    setSearching(true)
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          setSearchResults(await searchGraphNodes(query))
+        } catch (e) {
+          setError(reasonOf(e))
+        } finally {
+          setSearching(false)
+        }
+      })()
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
+
   // 悬停变化重绘（布局冷却后 rAF 已停）
   useEffect(() => {
     hoveredRef.current = hoveredId
     draw()
   }, [hoveredId, draw])
+
+  useEffect(() => {
+    selectedRef.current = selectedId
+    draw()
+  }, [selectedId, draw])
 
   // 滚轮缩放（需要非 passive 才能 preventDefault）
   useEffect(() => {
@@ -231,6 +276,43 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     }
   }
 
+  const centerOn = (node: { x: number; y: number }): void => {
+    updateCamera({ x: node.x, y: node.y, zoom: Math.max(0.6, cameraRef.current.zoom) })
+  }
+
+  const focusNode = (id: string): void => {
+    setSelectedId(id)
+    const node = layoutRef.current?.nodes.find((candidate) => candidate.id === id)
+    if (node !== undefined) {
+      centerOn(node)
+      return
+    }
+    setPendingFocus(id)
+    void expand(id)
+  }
+
+  useEffect(() => {
+    if (pendingFocus === null) return
+    let attempts = 0
+    let timer = 0
+    const locate = (): void => {
+      const node = layoutRef.current?.nodes.find((candidate) => candidate.id === pendingFocus)
+      if (node !== undefined && attempts >= 3) {
+        setPendingFocus(null)
+        centerOn(node)
+        return
+      }
+      attempts += 1
+      if (attempts < 12) {
+        timer = window.setTimeout(locate, 150)
+      } else {
+        setPendingFocus(null)
+      }
+    }
+    locate()
+    return () => window.clearTimeout(timer)
+  }, [pendingFocus, updateCamera])
+
   const resetView = (): void => {
     const layout = layoutRef.current
     if (layout === null) return
@@ -248,6 +330,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     () => [...(sample?.nodes ?? [])].sort((a, b) => b.degree - a.degree).slice(0, 12),
     [sample],
   )
+  const selectedNode = sample?.nodes.find((node) => node.id === selectedId) ?? null
   const networkList = sample?.sample.networks ?? []
   const totals = sample?.totals
   const stats = totals === undefined
@@ -297,6 +380,37 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, 0.8, viewRef.current))
         }}>缩小</Button>
         <Button size="sm" variant="ghost" onClick={resetView}>重置视图</Button>
+        <div className="bc-graph-search">
+          <input
+            className="bc-graph-search-input"
+            placeholder="搜索节点（概念 / 笔记 / 代码）"
+            aria-label="搜索节点"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+          {searching && <span className="bc-graph-value">搜索中…</span>}
+          {searchQuery.trim() !== '' && (
+            <div className="bc-graph-search-results">
+              {searchResults.length === 0 && !searching && <div className="bc-graph-search-empty">没有匹配</div>}
+              {searchResults.map((node) => (
+                <button
+                  key={node.id}
+                  type="button"
+                  className="bc-graph-search-item"
+                  title={node.id}
+                  onClick={() => {
+                    setSearchQuery('')
+                    setSearchResults([])
+                    focusNode(node.id)
+                  }}
+                >
+                  <span>{node.label}</span>
+                  <span className="bc-graph-node-degree">{node.type}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="bc-graph-filters">
@@ -341,6 +455,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
               data-nodes={visible.nodes.length}
               data-edges={visible.edges.length}
               data-zoom={zoomLabel.toFixed(2)}
+              data-selected={selectedId ?? ''}
               onPointerDown={(event) => {
                 (event.currentTarget as HTMLCanvasElement).setPointerCapture(event.pointerId)
                 dragRef.current = { x: event.clientX, y: event.clientY, moved: false }
@@ -358,8 +473,10 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
                   return
                 }
                 const rect = canvas.getBoundingClientRect()
-                const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top)
+                const point = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+                const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, point.x, point.y)
                 setHoveredId(hit?.id ?? null)
+                setHoverPoint(hit !== null ? point : null)
               }}
               onPointerUp={(event) => {
                 const drag = dragRef.current
@@ -368,13 +485,40 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
                 const canvas = event.currentTarget as HTMLCanvasElement
                 const rect = canvas.getBoundingClientRect()
                 const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top)
-                if (hit !== null) void expand(hit.id)
+                if (hit !== null) {
+                  setSelectedId(hit.id)
+                  void expand(hit.id)
+                }
               }}
-              onPointerLeave={() => setHoveredId(null)}
+              onPointerLeave={() => {
+                setHoveredId(null)
+                setHoverPoint(null)
+              }}
             />
             {expanding !== null && <div className="bc-graph-expanding">正在展开 {expanding}…</div>}
+            {hoveredId !== null && hoverPoint !== null && (
+              <div className="bc-graph-tooltip" style={{ left: hoverPoint.x + 12, top: hoverPoint.y + 12 }}>
+                {hoveredId}
+              </div>
+            )}
           </div>
           <aside className="bc-graph-side">
+            {selectedNode !== null && (
+              <div className="bc-graph-selected">
+                <div className="bc-graph-selected-title">已选中</div>
+                <div className="bc-graph-selected-id" title={selectedNode.id}>{selectedNode.id}</div>
+                <div className="bc-graph-selected-meta">
+                  类型 {TYPE_ITEMS.find((item) => item.key === selectedNode.type)?.label ?? selectedNode.type} · 度数 {selectedNode.degree}
+                </div>
+                <div className="bc-graph-selected-actions">
+                  <Button size="sm" variant="ghost" onClick={() => void expand(selectedNode.id)}>展开邻居</Button>
+                  <Button size="sm" variant="ghost" onClick={() => {
+                    const node = layoutRef.current?.nodes.find((candidate) => candidate.id === selectedNode.id)
+                    if (node !== undefined) centerOn(node)
+                  }}>居中</Button>
+                </div>
+              </div>
+            )}
             <h3>高度数节点</h3>
             <div className="bc-graph-node-list">
               {sortedNodes.map((node) => (
@@ -383,7 +527,10 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
                   type="button"
                   className="bc-graph-node-btn"
                   title={node.id}
-                  onClick={() => void expand(node.id)}
+                  onClick={() => {
+                    setSelectedId(node.id)
+                    void expand(node.id)
+                  }}
                 >
                   <span className="bc-graph-node-label">{node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label}</span>
                   <span className="bc-graph-node-degree">{node.degree}</span>
