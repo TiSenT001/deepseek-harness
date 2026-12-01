@@ -1065,15 +1065,14 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
-		//#region src/hooks/useUnitGroups.ts
+		//#region src/hooks/unitGroups.ts
 		/**
 		* 从单元列表派生分组视图数据。
 		* @param units - 受管单元
-		* @param prefs - 面板偏好（分组顺序与折叠）
-		* @param toggleGroupCollapsed - 折叠切换
+		* @param prefs - 面板偏好（分组顺序）
 		* @returns 分组派生值
 		*/
-		function useUnitGroups(units, prefs, toggleGroupCollapsed) {
+		function deriveUnitGroups(units, prefs) {
 			const running = units.filter((unit) => unit.running).length;
 			const abnormalCount = units.filter((unit) => unit.state !== "运行中" && unit.state !== "已停止").length;
 			const rawGroups = Array.from(new Set(units.map((unit) => unit.group)));
@@ -1084,7 +1083,21 @@ window.__ModuleLoader__.load({
 				running,
 				abnormalCount,
 				groups,
-				dependentsByUnit,
+				dependentsByUnit
+			};
+		}
+		//#endregion
+		//#region src/hooks/useUnitGroups.ts
+		/**
+		* 从单元列表派生分组视图数据。
+		* @param units - 受管单元
+		* @param prefs - 面板偏好（分组顺序与折叠）
+		* @param toggleGroupCollapsed - 折叠切换
+		* @returns 分组派生值
+		*/
+		function useUnitGroups(units, prefs, toggleGroupCollapsed) {
+			return {
+				...deriveUnitGroups(units, prefs),
 				toggleGroupCollapsed
 			};
 		}
