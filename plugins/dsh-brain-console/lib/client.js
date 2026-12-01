@@ -3455,6 +3455,26 @@ window.__ModuleLoader__.load({
 			min_weight: .1
 		});
 		//#endregion
+		//#region src/ui/graph/canvas.ts
+		/**
+		* 把 canvas 的像素尺寸对齐到 CSS 尺寸与设备像素比。
+		* @param canvas - 目标画布
+		* @param width - CSS 宽度
+		* @param height - CSS 高度
+		* @param viewRef - 当前视口引用
+		* @param dpr - 设备像素比
+		*/
+		function alignCanvas(canvas, width, height, viewRef, dpr = window.devicePixelRatio || 1) {
+			viewRef.current = {
+				width,
+				height
+			};
+			canvas.width = Math.max(1, Math.round(width * dpr));
+			canvas.height = Math.max(1, Math.round(height * dpr));
+			canvas.style.width = `${width}px`;
+			canvas.style.height = `${height}px`;
+		}
+		//#endregion
 		//#region src/ui/graph/camera.ts
 		/** 世界坐标 → 屏幕坐标。 */
 		function worldToScreen(camera, x, y, view) {
@@ -3803,14 +3823,9 @@ window.__ModuleLoader__.load({
 			}
 		};
 		//#endregion
-		//#region src/ui/GraphView.tsx
-		/** 神经全景图：全局采样 + 点击下钻的力导向视图。 */
-		const DENSITIES = [
-			600,
-			1e3,
-			1500,
-			2e3
-		];
+		//#region src/ui/graph/theme.ts
+		/** 图谱共享的节点类型标签与颜色分桶。 */
+		/** 类型筛选/图例顺序。 */
 		const TYPE_ITEMS = [
 			{
 				key: "concept",
@@ -3829,7 +3844,242 @@ window.__ModuleLoader__.load({
 				label: "其他"
 			}
 		];
-		/** 合并展开结果：节点按 id 去重，边按无向对去重。 */
+		/** 类型的中文标签；未知类型原样返回。 */
+		function typeLabel(type) {
+			return TYPE_ITEMS.find((item) => item.key === type)?.label ?? type;
+		}
+		/** 把节点类型折进四个筛选桶。 */
+		function typeBucket(type) {
+			if (type === "concept" || type === "note" || type === "code") return type;
+			return "other";
+		}
+		//#endregion
+		//#region src/ui/graph/GraphSidebar.tsx
+		/** 图谱侧栏：选中节点详情、高度数节点与图例。 */
+		/**
+		* 渲染图谱侧栏。
+		* @param props - 选中节点与高度数列表
+		* @returns 侧栏元素
+		*/
+		function GraphSidebar(props) {
+			const { selectedNode, onExpandSelected, onCenterSelected, sortedNodes, onSelectNode, palette } = props;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
+				className: "bc-graph-side",
+				children: [
+					selectedNode !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-selected",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-graph-selected-title",
+								children: "已选中"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-graph-selected-id",
+								title: selectedNode.id,
+								children: selectedNode.id
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-selected-meta",
+								children: [
+									"类型 ",
+									typeLabel(selectedNode.type),
+									" · 度数 ",
+									selectedNode.degree
+								]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-selected-actions",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: onExpandSelected,
+									children: "展开邻居"
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: onCenterSelected,
+									children: "居中"
+								})]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: "高度数节点" }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-node-list",
+						children: sortedNodes.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "bc-graph-node-btn",
+							title: node.id,
+							onClick: () => onSelectNode(node),
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-node-label",
+								children: node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-node-degree",
+								children: node.degree
+							})]
+						}, node.id))
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-graph-legend",
+						children: TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-graph-legend-item",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-dot",
+								style: { background: nodeColor(typeBucket(item.key), palette) }
+							}), item.label]
+						}, item.key))
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: "bc-index-note",
+						children: "点击圆点或左侧节点展开邻居；滚轮缩放，拖拽平移。"
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/graph/GraphToolbar.tsx
+		/** 图谱工具栏：搜索、采样密度、权重、缩放与类型/网络过滤。 */
+		const DENSITIES = [
+			600,
+			1e3,
+			1500,
+			2e3
+		];
+		/**
+		* 渲染图谱工具栏。
+		* @param props - 搜索、采样与过滤状态
+		* @returns 工具栏元素
+		*/
+		function GraphToolbar(props) {
+			const { density, onDensity, minWeight, onMinWeight, zoomLabel, onZoomIn, onZoomOut, onResetView, searchQuery, onSearchQuery, searchResults, searching, onPickSearch, networks, selectedNetworks, onToggleNetwork, selectedTypes, onToggleType } = props;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-graph-toolbar",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-graph-toolbar-row",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-graph-search",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									className: "bc-graph-search-input",
+									placeholder: "搜索节点（概念 / 笔记 / 代码）",
+									"aria-label": "搜索节点",
+									value: searchQuery,
+									onChange: (event) => onSearchQuery(event.target.value)
+								}),
+								searching && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-graph-value",
+									children: "搜索中…"
+								}),
+								searchQuery.trim() !== "" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-graph-search-results",
+									children: [searchResults.length === 0 && !searching && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+										className: "bc-graph-search-empty",
+										children: "没有匹配"
+									}), searchResults.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+										type: "button",
+										className: "bc-graph-search-item",
+										title: node.id,
+										onClick: () => onPickSearch(node),
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: node.label }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											className: "bc-graph-node-degree",
+											children: node.type
+										})]
+									}, node.id))]
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: ["密度", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							className: "bc-graph-select",
+							value: density,
+							"aria-label": "采样密度",
+							onChange: (event) => onDensity(Number(event.target.value)),
+							children: DENSITIES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+								value,
+								children: [value, " 边"]
+							}, value))
+						})] }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [
+							"最小权重",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "range",
+								min: "0.05",
+								max: "1",
+								step: "0.05",
+								value: minWeight,
+								"aria-label": "最小权重",
+								onChange: (event) => onMinWeight(Number(event.target.value))
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-value",
+								children: minWeight.toFixed(2)
+							})
+						] }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-graph-value",
+							children: [
+								"缩放 ",
+								zoomLabel.toFixed(2),
+								"×"
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							"aria-label": "放大",
+							onClick: onZoomIn,
+							children: "放大"
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							"aria-label": "缩小",
+							onClick: onZoomOut,
+							children: "缩小"
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "ghost",
+							onClick: onResetView,
+							children: "重置视图"
+						})
+					]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-graph-toolbar-row bc-graph-filters",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-graph-filter-label",
+							children: "类型"
+						}),
+						TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "bc-graph-chip",
+							"data-active": selectedTypes.has(item.key) || void 0,
+							onClick: () => onToggleType(item.key),
+							children: item.label
+						}, item.key)),
+						networks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-graph-filter-label",
+							children: "网络"
+						}),
+						networks.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "bc-graph-chip",
+							"data-active": selectedNetworks.has(network) || void 0,
+							onClick: () => onToggleNetwork(network),
+							children: network
+						}, network))
+					]
+				})]
+			});
+		}
+		//#endregion
+		//#region src/ui/graph/useGraphSample.ts
+		/**
+		* 图谱数据：全局采样加载与邻居展开合并。
+		*/
+		/** 合并展开结果：节点按 id 去重，边按无向对去重，并按边重算度数。 */
 		function mergeGraph(current, neighbors) {
 			const seenNode = new Set(current.nodes.map((node) => node.id));
 			const nodes = [...current.nodes];
@@ -3855,29 +4105,81 @@ window.__ModuleLoader__.load({
 				degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
 				degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
 			}
-			const degreeNodes = nodes.map((node) => ({
-				...node,
-				degree: degree.get(node.id) ?? node.degree ?? 1
-			}));
 			return {
 				...current,
-				nodes: degreeNodes,
+				nodes: nodes.map((node) => ({
+					...node,
+					degree: degree.get(node.id) ?? node.degree ?? 1
+				})),
 				edges,
-				node_count: degreeNodes.length,
+				node_count: nodes.length,
 				edge_count: edges.length
 			};
 		}
+		/**
+		* 管理全局采样与点击展开。
+		* @param density - 采样边上限
+		* @param minWeight - 最小边权
+		*/
+		function useGraphSample(density, minWeight) {
+			const [sample, setSample] = (0, react.useState)(null);
+			const [loading, setLoading] = (0, react.useState)(true);
+			const [error, setError] = (0, react.useState)(null);
+			const [expanding, setExpanding] = (0, react.useState)(null);
+			const [reloadToken, setReloadToken] = (0, react.useState)(0);
+			(0, react.useEffect)(() => {
+				let cancelled = false;
+				setLoading(true);
+				setError(null);
+				(async () => {
+					try {
+						const data = await loadGraphSample(density, 800, minWeight);
+						if (cancelled) return;
+						setSample(data);
+						setReloadToken((token) => token + 1);
+						setLoading(false);
+					} catch (e) {
+						if (cancelled) return;
+						setError(reasonOf(e));
+						setLoading(false);
+					}
+				})();
+				return () => {
+					cancelled = true;
+				};
+			}, [density, minWeight]);
+			return {
+				sample,
+				loading,
+				error,
+				expanding,
+				reloadToken,
+				expand: (0, react.useCallback)(async (id) => {
+					setExpanding((current) => current ?? id);
+					try {
+						const neighbors = await loadGraphNeighbors(id, 1, 40);
+						setSample((current) => current === null ? current : mergeGraph(current, neighbors));
+					} catch (e) {
+						setError(reasonOf(e));
+					} finally {
+						setExpanding(null);
+					}
+				}, []),
+				setError
+			};
+		}
+		//#endregion
+		//#region src/ui/GraphView.tsx
+		/** 神经全景图：全局采样 + 点击下钻的力导向视图。 */
 		/**
 		* 渲染神经全景视图。
 		* @param props - 返回回调
 		* @returns 图谱视图元素
 		*/
 		function GraphView({ onBack }) {
-			const [sample, setSample] = (0, react.useState)(null);
-			const [loading, setLoading] = (0, react.useState)(true);
-			const [error, setError] = (0, react.useState)(null);
 			const [density, setDensity] = (0, react.useState)(1500);
 			const [minWeight, setMinWeight] = (0, react.useState)(.2);
+			const { sample, loading, error, expanding, reloadToken, expand, setError } = useGraphSample(density, minWeight);
 			const [networks, setNetworks] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [types, setTypes] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [hoveredId, setHoveredId] = (0, react.useState)(null);
@@ -3888,7 +4190,6 @@ window.__ModuleLoader__.load({
 			const [searchResults, setSearchResults] = (0, react.useState)([]);
 			const [searching, setSearching] = (0, react.useState)(false);
 			const [zoomLabel, setZoomLabel] = (0, react.useState)(1);
-			const [expanding, setExpanding] = (0, react.useState)(null);
 			const [palette] = (0, react.useState)(readGraphPalette);
 			const wrapRef = (0, react.useRef)(null);
 			const canvasRef = (0, react.useRef)(null);
@@ -3907,45 +4208,27 @@ window.__ModuleLoader__.load({
 			const dragRef = (0, react.useRef)(null);
 			const previousRef = (0, react.useRef)(/* @__PURE__ */ new Map());
 			(0, react.useEffect)(() => {
-				let cancelled = false;
-				setLoading(true);
-				setError(null);
-				(async () => {
-					try {
-						const data = await loadGraphSample(density, 800, minWeight);
-						if (cancelled) return;
-						setSample(data);
-						previousRef.current = /* @__PURE__ */ new Map();
-						setNetworks(/* @__PURE__ */ new Set());
-						setTypes(/* @__PURE__ */ new Set());
-						setHoveredId(null);
-						setLoading(false);
-					} catch (e) {
-						if (cancelled) return;
-						setError(reasonOf(e));
-						setLoading(false);
-					}
-				})();
-				return () => {
-					cancelled = true;
-				};
-			}, [density, minWeight]);
+				if (reloadToken === 0) return;
+				setNetworks((current) => current.size === 0 ? current : /* @__PURE__ */ new Set());
+				setTypes((current) => current.size === 0 ? current : /* @__PURE__ */ new Set());
+				setSelectedId(null);
+				setHoveredId(null);
+				setSearchQuery("");
+				setSearchResults([]);
+				previousRef.current = /* @__PURE__ */ new Map();
+			}, [reloadToken]);
 			const visible = (0, react.useMemo)(() => {
-				const source = sample;
-				if (source === null) return {
+				if (sample === null) return {
 					nodes: [],
 					edges: []
 				};
 				const typeFilter = types.size > 0 ? types : null;
-				const nodes = source.nodes.filter((node) => {
-					if (typeFilter === null) return true;
-					return typeFilter.has(node.type) || node.type !== "concept" && node.type !== "note" && node.type !== "code" && typeFilter.has("other");
-				});
+				const nodes = sample.nodes.filter((node) => typeFilter === null || typeFilter.has(typeBucket(node.type)));
 				const allowed = new Set(nodes.map((node) => node.id));
 				const networkFilter = networks.size > 0 ? networks : null;
 				return {
 					nodes,
-					edges: source.edges.filter((edge) => {
+					edges: sample.edges.filter((edge) => {
 						if (!allowed.has(edge.source) || !allowed.has(edge.target)) return false;
 						if (networkFilter !== null && !networkFilter.has(edge.network ?? "")) return false;
 						return true;
@@ -4025,6 +4308,14 @@ window.__ModuleLoader__.load({
 				updateCamera
 			]);
 			(0, react.useEffect)(() => {
+				hoveredRef.current = hoveredId;
+				draw();
+			}, [hoveredId, draw]);
+			(0, react.useEffect)(() => {
+				selectedRef.current = selectedId;
+				draw();
+			}, [selectedId, draw]);
+			(0, react.useEffect)(() => {
 				const query = searchQuery.trim();
 				if (query === "") {
 					setSearchResults([]);
@@ -4044,15 +4335,7 @@ window.__ModuleLoader__.load({
 					})();
 				}, 250);
 				return () => window.clearTimeout(timer);
-			}, [searchQuery]);
-			(0, react.useEffect)(() => {
-				hoveredRef.current = hoveredId;
-				draw();
-			}, [hoveredId, draw]);
-			(0, react.useEffect)(() => {
-				selectedRef.current = selectedId;
-				draw();
-			}, [selectedId, draw]);
+			}, [searchQuery, setError]);
 			(0, react.useEffect)(() => {
 				const canvas = canvasRef.current;
 				if (canvas === null) return;
@@ -4065,25 +4348,13 @@ window.__ModuleLoader__.load({
 				canvas.addEventListener("wheel", onWheel, { passive: false });
 				return () => canvas.removeEventListener("wheel", onWheel);
 			}, [updateCamera]);
-			const expand = async (id) => {
-				if (expanding !== null) return;
-				setExpanding(id);
-				try {
-					const neighbors = await loadGraphNeighbors(id, 1, 40);
-					setSample((current) => current === null ? current : mergeGraph(current, neighbors));
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setExpanding(null);
-				}
-			};
-			const centerOn = (node) => {
+			const centerOn = (0, react.useCallback)((node) => {
 				updateCamera({
 					x: node.x,
 					y: node.y,
 					zoom: Math.max(.6, cameraRef.current.zoom)
 				});
-			};
+			}, [updateCamera]);
 			const focusNode = (id) => {
 				setSelectedId(id);
 				const node = layoutRef.current?.nodes.find((candidate) => candidate.id === id);
@@ -4111,11 +4382,14 @@ window.__ModuleLoader__.load({
 				};
 				locate();
 				return () => window.clearTimeout(timer);
-			}, [pendingFocus, updateCamera]);
+			}, [pendingFocus, centerOn]);
 			const resetView = () => {
 				const layout = layoutRef.current;
 				if (layout === null) return;
 				updateCamera(fitCamera(layout.nodes, viewRef.current));
+			};
+			const zoomBy = (factor) => {
+				updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, factor, viewRef.current));
 			};
 			const toggleSet = (set, value) => {
 				const next = new Set(set);
@@ -4143,131 +4417,29 @@ window.__ModuleLoader__.load({
 							children: "返回面板"
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-toolbar",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: ["密度", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
-								className: "bc-graph-select",
-								value: density,
-								"aria-label": "采样密度",
-								onChange: (event) => setDensity(Number(event.target.value)),
-								children: DENSITIES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-									value,
-									children: [value, " 边"]
-								}, value))
-							})] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [
-								"最小权重",
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-									type: "range",
-									min: "0.05",
-									max: "1",
-									step: "0.05",
-									value: minWeight,
-									"aria-label": "最小权重",
-									onChange: (event) => setMinWeight(Number(event.target.value))
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-graph-value",
-									children: minWeight.toFixed(2)
-								})
-							] }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-								className: "bc-graph-value",
-								children: [
-									"缩放 ",
-									zoomLabel.toFixed(2),
-									"×"
-								]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								"aria-label": "放大",
-								onClick: () => {
-									updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, 1.25, viewRef.current));
-								},
-								children: "放大"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								"aria-label": "缩小",
-								onClick: () => {
-									updateCamera(zoomAt(cameraRef.current, viewRef.current.width / 2, viewRef.current.height / 2, .8, viewRef.current));
-								},
-								children: "缩小"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								onClick: resetView,
-								children: "重置视图"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-graph-search",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-										className: "bc-graph-search-input",
-										placeholder: "搜索节点（概念 / 笔记 / 代码）",
-										"aria-label": "搜索节点",
-										value: searchQuery,
-										onChange: (event) => setSearchQuery(event.target.value)
-									}),
-									searching && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-graph-value",
-										children: "搜索中…"
-									}),
-									searchQuery.trim() !== "" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-graph-search-results",
-										children: [searchResults.length === 0 && !searching && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: "bc-graph-search-empty",
-											children: "没有匹配"
-										}), searchResults.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-											type: "button",
-											className: "bc-graph-search-item",
-											title: node.id,
-											onClick: () => {
-												setSearchQuery("");
-												setSearchResults([]);
-												focusNode(node.id);
-											},
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: node.label }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-graph-node-degree",
-												children: node.type
-											})]
-										}, node.id))]
-									})
-								]
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-filters",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-filter-label",
-								children: "类型"
-							}),
-							TYPE_ITEMS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "bc-graph-chip",
-								"data-active": types.has(item.key) || void 0,
-								onClick: () => setTypes((current) => toggleSet(current, item.key)),
-								children: item.label
-							}, item.key)),
-							networkList.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-filter-label",
-								children: "网络"
-							}),
-							networkList.map((network) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "bc-graph-chip",
-								"data-active": networks.has(network) || void 0,
-								onClick: () => setNetworks((current) => toggleSet(current, network)),
-								children: network
-							}, network))
-						]
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphToolbar, {
+						density,
+						onDensity: setDensity,
+						minWeight,
+						onMinWeight: setMinWeight,
+						zoomLabel,
+						onZoomIn: () => zoomBy(1.25),
+						onZoomOut: () => zoomBy(.8),
+						onResetView: resetView,
+						searchQuery,
+						onSearchQuery: setSearchQuery,
+						searchResults,
+						searching,
+						onPickSearch: (node) => {
+							setSearchQuery("");
+							setSearchResults([]);
+							focusNode(node.id);
+						},
+						networks: networkList,
+						selectedNetworks: networks,
+						onToggleNetwork: (network) => setNetworks((current) => toggleSet(current, network)),
+						selectedTypes: types,
+						onToggleType: (type) => setTypes((current) => toggleSet(current, type))
 					}),
 					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: "bc-backup-error",
@@ -4352,107 +4524,31 @@ window.__ModuleLoader__.load({
 										top: hoverPoint.y + 12
 									},
 									children: hoveredId
-								})
-							]
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
-							className: "bc-graph-side",
-							children: [
-								selectedNode !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-graph-selected",
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: "bc-graph-selected-title",
-											children: "已选中"
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: "bc-graph-selected-id",
-											title: selectedNode.id,
-											children: selectedNode.id
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-graph-selected-meta",
-											children: [
-												"类型 ",
-												TYPE_ITEMS.find((item) => item.key === selectedNode.type)?.label ?? selectedNode.type,
-												" · 度数 ",
-												selectedNode.degree
-											]
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-graph-selected-actions",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												onClick: () => void expand(selectedNode.id),
-												children: "展开邻居"
-											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												onClick: () => {
-													const node = layoutRef.current?.nodes.find((candidate) => candidate.id === selectedNode.id);
-													if (node !== void 0) centerOn(node);
-												},
-												children: "居中"
-											})]
-										})
-									]
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: "高度数节点" }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-graph-node-list",
-									children: sortedNodes.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-										type: "button",
-										className: "bc-graph-node-btn",
-										title: node.id,
-										onClick: () => {
-											setSelectedId(node.id);
-											expand(node.id);
-										},
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-graph-node-label",
-											children: node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-graph-node-degree",
-											children: node.degree
-										})]
-									}, node.id))
 								}),
 								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-graph-legend",
-									children: [
-										"concept",
-										"note",
-										"code",
-										"other"
-									].map((type) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-graph-legend-item",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-graph-dot",
-											style: { background: nodeColor(type === "other" ? "x" : type, palette) }
-										}), TYPE_ITEMS.find((item) => item.key === type)?.label ?? type]
-									}, type))
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-									className: "bc-index-note",
-									children: "点击圆点或左侧节点展开邻居；滚轮缩放，拖拽平移。"
+									className: "bc-graph-hint",
+									children: "滚轮缩放 · 拖拽平移 · 点击节点展开"
 								})
 							]
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {
+							selectedNode,
+							onExpandSelected: () => {
+								if (selectedNode !== null) expand(selectedNode.id);
+							},
+							onCenterSelected: () => {
+								const node = layoutRef.current?.nodes.find((candidate) => candidate.id === selectedId);
+								if (node !== void 0) centerOn(node);
+							},
+							sortedNodes,
+							onSelectNode: (node) => {
+								setSelectedId(node.id);
+								expand(node.id);
+							},
+							palette
 						})]
 					})
 				]
 			});
-		}
-		/** 把 canvas 按 CSS 尺寸 × DPR 对齐。 */
-		function alignCanvas(canvas, width, height, viewRef) {
-			const dpr = window.devicePixelRatio || 1;
-			viewRef.current = {
-				width,
-				height
-			};
-			canvas.width = Math.max(1, Math.round(width * dpr));
-			canvas.height = Math.max(1, Math.round(height * dpr));
-			canvas.style.width = `${width}px`;
-			canvas.style.height = `${height}px`;
 		}
 		//#endregion
 		//#region src/ui/IndexHealthDialog.tsx
@@ -6955,11 +7051,25 @@ window.__ModuleLoader__.load({
 }
 .bc-graph-toolbar {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+.bc-graph-toolbar-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.bc-graph-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
   font-size: 11px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
 }
 .bc-graph-toolbar label {
   display: inline-flex;
