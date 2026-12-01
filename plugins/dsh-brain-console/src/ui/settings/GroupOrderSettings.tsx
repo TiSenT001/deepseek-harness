@@ -49,7 +49,7 @@ export function GroupOrderSettings({ onNotice }: GroupOrderSettingsProps): JSX.E
   }
 
   return (
-    <SettingsSection title="分组顺序" description="调整首页服务分组的先后；顺序保存在本机浏览器。">
+    <SettingsSection title="分组顺序" description="调整首页服务分组的先后；顺序保存在本机浏览器。" collapsible>
       <div className="bc-settings-order">
         {groupOrder.length === 0 && <span className="bc-index-note">还没有分组数据（管理器不可用？）</span>}
         {groupOrder.map((name, index) => (

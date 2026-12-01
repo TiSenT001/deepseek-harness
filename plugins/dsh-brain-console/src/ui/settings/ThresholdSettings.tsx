@@ -142,6 +142,7 @@ export function ThresholdSettings({ onDiskThresholdsChanged, onNotice, onError }
       <SettingsSection
         title="磁盘告警"
         description="可用空间低于 N GB 时顶部显示黄色提示；剩余占比低于 M% 时标红。"
+        collapsible
       >
         <div className="bc-settings-row">
           <label>
@@ -177,6 +178,7 @@ export function ThresholdSettings({ onDiskThresholdsChanged, onNotice, onError }
       <SettingsSection
         title="定时任务"
         description="过期阈值 = max(兜底小时, 声明周期 × 倍数)；用于判断 cron 心跳是否过期。"
+        collapsible
       >
         <div className="bc-settings-row">
           <label>
@@ -211,6 +213,7 @@ export function ThresholdSettings({ onDiskThresholdsChanged, onNotice, onError }
       <SettingsSection
         title="趋势告警"
         description="趋势图超过阈值时画告警线：失败边数与数据库大小（MB）。"
+        collapsible
       >
         <div className="bc-settings-row">
           <label>

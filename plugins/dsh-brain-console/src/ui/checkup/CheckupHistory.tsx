@@ -1,6 +1,8 @@
 /** 体检历史：按天聚合、趋势、导出与清空。 */
 import { useState } from 'react'
 import { Button } from '../primitives.ts'
+import { IconButton } from '../IconButton.tsx'
+import { DownloadIcon } from '../DownloadIcon.tsx'
 import { downloadCsv, downloadJson, todayStamp } from '../download.ts'
 import { Sparkline } from '../Sparkline.tsx'
 import { aggregateDaily, buildTrendRows } from './format.ts'
@@ -68,12 +70,8 @@ export function CheckupHistory({ history, report, clearing, onClear, onError }: 
     <details className="bc-checkup-history">
       <summary>历史体检（{history.length} 条 / {daily.length} 天）</summary>
       <div className="bc-checkup-history-actions">
-        <Button size="sm" variant="ghost" disabled={history.length === 0} onClick={exportCsv}>
-          导出 CSV
-        </Button>
-        <Button size="sm" variant="ghost" disabled={history.length === 0} onClick={exportJson}>
-          导出 JSON
-        </Button>
+        <IconButton label="导出 CSV" icon={DownloadIcon} disabled={history.length === 0} onClick={exportCsv} />
+        <IconButton label="导出 JSON" icon={DownloadIcon} disabled={history.length === 0} onClick={exportJson} />
         {armedClear ? (
           <>
             <Button size="sm" variant="ghost" disabled={clearing} onClick={() => void clear()}>

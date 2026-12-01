@@ -1149,6 +1149,7 @@ window.__ModuleLoader__.load({
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsSection, {
 					title: "磁盘告警",
 					description: "可用空间低于 N GB 时顶部显示黄色提示；剩余占比低于 M% 时标红。",
+					collapsible: true,
 					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-settings-row",
 						children: [
@@ -1189,6 +1190,7 @@ window.__ModuleLoader__.load({
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsSection, {
 					title: "定时任务",
 					description: "过期阈值 = max(兜底小时, 声明周期 × 倍数)；用于判断 cron 心跳是否过期。",
+					collapsible: true,
 					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-settings-row",
 						children: [
@@ -1225,6 +1227,7 @@ window.__ModuleLoader__.load({
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsSection, {
 					title: "趋势告警",
 					description: "趋势图超过阈值时画告警线：失败边数与数据库大小（MB）。",
+					collapsible: true,
 					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-settings-row",
 						children: [
@@ -1282,6 +1285,7 @@ window.__ModuleLoader__.load({
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(SettingsSection, {
 				title: "日志",
 				description: "日志 dock 的默认行数与级别过滤；打开日志时生效。",
+				collapsible: true,
 				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					className: "bc-settings-row",
 					children: [LOG_LINE_OPTIONS.map((lines) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
@@ -1352,6 +1356,7 @@ window.__ModuleLoader__.load({
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsSection, {
 				title: "分组顺序",
 				description: "调整首页服务分组的先后；顺序保存在本机浏览器。",
+				collapsible: true,
 				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					className: "bc-settings-order",
 					children: [groupOrder.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
@@ -1442,6 +1447,7 @@ window.__ModuleLoader__.load({
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsSection, {
 						title: "界面",
 						description: "主面板自动刷新间隔。保存在本机浏览器（localStorage），不写大脑。",
+						collapsible: true,
 						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 							className: "bc-settings-row",
 							children: REFRESH_OPTIONS.map((seconds) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
@@ -5689,6 +5695,27 @@ window.__ModuleLoader__.load({
 			] });
 		}
 		//#endregion
+		//#region src/ui/DownloadIcon.tsx
+		/** 下载图标（24 viewBox / stroke 1.7，与其它图标同规格）。 */
+		function DownloadIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M12 4v10.5" }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "m7.5 10.5 4.5 4.5 4.5-4.5" }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M5 19.5h14" })
+				]
+			});
+		}
+		//#endregion
 		//#region src/ui/checkup/CheckupHistory.tsx
 		/** 体检历史：按天聚合、趋势、导出与清空。 */
 		/** 一条历史记录的摘要行。 */
@@ -5760,19 +5787,17 @@ window.__ModuleLoader__.load({
 					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-checkup-history-actions",
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								label: "导出 CSV",
+								icon: DownloadIcon,
 								disabled: history.length === 0,
-								onClick: exportCsv,
-								children: "导出 CSV"
+								onClick: exportCsv
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								label: "导出 JSON",
+								icon: DownloadIcon,
 								disabled: history.length === 0,
-								onClick: exportJson,
-								children: "导出 JSON"
+								onClick: exportJson
 							}),
 							armedClear ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
 								size: "sm",
@@ -9366,6 +9391,42 @@ window.__ModuleLoader__.load({
 }
 
 /* ---- 窄窗口 ---- */
+@media (max-width: 900px) {
+  .bc-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .bc-header-actions {
+    margin-left: auto;
+  }
+  .bc-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .bc-kpi {
+    padding: 8px 10px;
+  }
+  .bc-graph-toolbar-row {
+    gap: 8px;
+  }
+  .bc-graph-search-input {
+    width: 170px;
+  }
+  .bc-graph-side {
+    display: none;
+  }
+  .bc-graph-head-actions > button[aria-label='收起详情'],
+  .bc-graph-head-actions > button[aria-label='展开详情'] {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .bc-graph-hint {
+    display: none;
+  }
+  .bc-header-alert {
+    font-size: 11px;
+  }
+}
 @media (max-width: 720px) {
   .bc-scroll {
     padding: 14px 14px 20px;

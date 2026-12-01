@@ -28,7 +28,7 @@ export function LogSettings({ onNotice }: LogSettingsProps): JSX.Element {
   }), [])
 
   return (
-    <SettingsSection title="日志" description="日志 dock 的默认行数与级别过滤；打开日志时生效。">
+    <SettingsSection title="日志" description="日志 dock 的默认行数与级别过滤；打开日志时生效。" collapsible>
       <div className="bc-settings-row">
         {LOG_LINE_OPTIONS.map((lines) => (
           <Button

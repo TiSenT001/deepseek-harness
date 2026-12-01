@@ -59,7 +59,7 @@ export function SettingsPage({ onBack, onDiskThresholdsChanged }: SettingsPagePr
         onError={fail}
       />
 
-      <SettingsSection title="界面" description="主面板自动刷新间隔。保存在本机浏览器（localStorage），不写大脑。">
+      <SettingsSection title="界面" description="主面板自动刷新间隔。保存在本机浏览器（localStorage），不写大脑。" collapsible>
         <div className="bc-settings-row">
           {REFRESH_OPTIONS.map((seconds) => (
             <Button
