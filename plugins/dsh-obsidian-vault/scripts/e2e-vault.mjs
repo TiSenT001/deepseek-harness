@@ -28,8 +28,10 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, dev
 const pageErrors = []
 page.on('pageerror', (error) => pageErrors.push(String(error)))
 const chunkRequests = []
+const toolsRequests = []
 page.on('request', (request) => {
   if (request.url().includes('/client.pur.js')) chunkRequests.push(request.url())
+  if (request.url().includes('/client.tools.js')) toolsRequests.push(request.url())
 })
 
 const shot = async (name) => page.screenshot({ path: join(outDir, `${name}.png`) })
@@ -174,6 +176,19 @@ try {
   assert.equal(await page.locator('.ov-graph-panel-body').count(), 0, 'panel did not collapse')
   await shot('03-settings')
 
+  await page.locator('button[aria-label="设置"]').first().click({ force: true })
+  await page.waitForTimeout(2500)
+  assert.equal(toolsRequests.length, 1, `expected one tools chunk request, got ${toolsRequests.length}`)
+  assert.ok(toolsRequests[0]?.includes('client.tools.js'), 'tools chunk URL is wrong')
+  const toolsExports = await page.evaluate(async () => {
+    const module = await globalThis.__OV_REQUIRE__?.async?.('./client.tools.js')
+    return Object.keys(module ?? {})
+  })
+  assert.deepEqual(toolsExports.sort(), ['PluginPanel', 'PrintDialog'])
+  await page.locator('[role="dialog"][aria-label="设置"] button[aria-label="关闭"]').first().click({ force: true })
+  await page.waitForTimeout(300)
+  await shot('05-settings-dialog')
+
   await page.locator('button[aria-label="打开 Pur Studio"]').click({ force: true })
   await page.waitForTimeout(3000)
   assert.equal(chunkRequests.length, 1, `expected one Pūr chunk request, got ${chunkRequests.length}`)
@@ -188,6 +203,7 @@ try {
     graph: { nodes: initial.positions, edges: initial.drawnEdges, zoom: initial.zoom, fpsFrames: moving.frames - framesBefore },
     zoom: { from: anchored.before, to: zoomed.zoom, driftRatio: drift / scale },
     chunkRequests,
+    toolsRequests,
     screenshots: outDir,
   }, null, 2))
 } catch (error) {

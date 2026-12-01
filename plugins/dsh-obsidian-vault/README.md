@@ -203,7 +203,7 @@ src/vault/watch.ts   目录监听 + 去抖
 ```sh
 node --test tests/*.test.ts     # 111 个测试文件 / 780 个用例（Node 类型剥离，无需构建）
 tsc -p tsconfig.json --noEmit   # 类型检查
-tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur chunk
+tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur/tools chunk
 ```
 
 UI 手动检查（Playwright，指向任意运行中的实例）：
@@ -212,7 +212,7 @@ UI 手动检查（Playwright，指向任意运行中的实例）：
 CHROMIUM_PATH=<chrome.exe> node scripts/ui-check.mjs 'http://127.0.0.1:3080/?token=...' --click
 ```
 
-浏览器 E2E（首屏 400 节点、缩放锚点、Pūr 懒加载、设置面板）：
+浏览器 E2E（首屏 400 节点、缩放锚点、Pur/tools 懒加载、设置面板）：
 
 ```sh
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e

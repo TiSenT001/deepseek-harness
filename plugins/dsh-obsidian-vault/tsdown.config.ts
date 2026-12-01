@@ -92,31 +92,38 @@ const mermaidBundle: UserConfig = {
 
 
 /**
- * Package-local lazy chunk for the Pur Studio pane. The module loader fetches
- * it from the owner row's directory and materializes the registered factory.
+ * Build one package-local lazy chunk. The module loader fetches it from the
+ * owner row's directory and materializes the registered factory.
+ * @param fileName - emitted chunk name and loader chunk id.
+ * @param entry - source entry.
  */
-const purChunkBundle: UserConfig = {
-  entry: { 'client.pur': 'src/client/pur/pur-chunk.tsx' },
-  outDir: 'lib',
-  format: 'cjs',
-  platform: 'browser',
-  dts: false,
-  sourcemap: true,
-  clean: false,
-  define: {
-    'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
-  },
-  deps: {
-    neverBundle: [...CLIENT_EXTERNALS],
-    alwaysBundle: (id: string) => !CLIENT_EXTERNALS.includes(id),
-  },
-  outputOptions: {
-    entryFileNames: 'client.pur.js',
-    banner: 'window.__ModuleLoader__.load({ id: ' + JSON.stringify(PLUGIN_ID) + ', chunk: "client.pur.js", factory: (require) => {',
-    footer: 'return module.exports; } });',
-    intro: 'var module = { exports: {} }; var exports = module.exports;',
-    codeSplitting: false,
-  },
+function chunkBundle(fileName: string, entry: string): UserConfig {
+  return {
+    entry: { [fileName.replace(/\.js$/, '')]: entry },
+    outDir: 'lib',
+    format: 'cjs',
+    platform: 'browser',
+    dts: false,
+    sourcemap: true,
+    clean: false,
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
+    },
+    deps: {
+      neverBundle: [...CLIENT_EXTERNALS],
+      alwaysBundle: (id: string) => !CLIENT_EXTERNALS.includes(id),
+    },
+    outputOptions: {
+      entryFileNames: fileName,
+      banner: 'window.__ModuleLoader__.load({ id: ' + JSON.stringify(PLUGIN_ID) + ', chunk: ' + JSON.stringify(fileName) + ', factory: (require) => {',
+      footer: 'return module.exports; } });',
+      intro: 'var module = { exports: {} }; var exports = module.exports;',
+      codeSplitting: false,
+    },
+  }
 }
 
-export default [hostBundle, clientBundle, workerBundle, obsidianBundle, mermaidBundle, purChunkBundle]
+const purChunkBundle = chunkBundle('client.pur.js', 'src/client/pur/pur-chunk.tsx')
+const toolsChunkBundle = chunkBundle('client.tools.js', 'src/client/ui/tools-chunk.tsx')
+
+export default [hostBundle, clientBundle, workerBundle, obsidianBundle, mermaidBundle, purChunkBundle, toolsChunkBundle]

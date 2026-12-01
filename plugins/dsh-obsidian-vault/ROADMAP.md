@@ -1,3 +1,9 @@
+## 第一百五十八轮：PrintDialog / PluginPanel 按需 chunk（2026-11-13）
+
+- **拆分**：`PrintDialog` 与 `PluginPanel` 从主 `client.js` 移入 `lib/client.tools.js`，两者共用一个 chunk；打开设置或打印时再加载。
+- **收益**：主 `client.js` 约 839 KB → 803 KB；tools chunk 约 174 KB，按需请求。
+- **复用**：tsdown 的两个懒 chunk 改由 `chunkBundle(fileName, entry)` 工厂生成，删除重复配置。
+- **验证**：E2E 打开设置只请求一次 `client.tools.js`，模块导出 `PrintDialog` / `PluginPanel`；`client.pur.js` 仍各一次；`tsc` 0、780/780。
 ## 第一百五十七轮：浏览器 E2E 套件收口（2026-11-13）
 
 - **新增** `scripts/e2e-vault.mjs` 与 `npm run test:e2e`：真实 DSH host + Chromium，覆盖首屏 400 节点、滚轮缩放锚点、8 个无上限数字框、线不透明度实时写入/恢复默认、面板收起、Pūr chunk 只请求一次。
