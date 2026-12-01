@@ -4637,15 +4637,8 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/IndexHealthDialog.tsx
-		/**
-		* 索引与嵌入状态：回答「知识真的进脑子了吗」，并提供补嵌 / 重建入口。
-		*
-		* 内容按关注点拆成四个标签页：概览（向量 + 领域 + 重试队列）、分块、定时任务
-		* （心跳与失效心跳清理）、手动补嵌（动作与任务进度）。只读部分展示三条链路
-		* 的最新覆盖；动作部分触发管理器里的后台任务，运行期间每秒轮询一次进度
-		* （完成数 / 总数 / 当前笔记 / 失败 / ETA）。上次停留的标签会被记住。
-		*/
+		//#region src/ui/index/constants.ts
+		/** 索引对话框的标签常量与数字格式化。 */
 		/** 四个标签页的稳定键。 */
 		const TAB_KEYS = [
 			"overview",
@@ -4670,11 +4663,285 @@ window.__ModuleLoader__.load({
 			} catch {}
 			return "overview";
 		}
+		/** 记住上次停留的标签。 */
+		function storeTab(tab) {
+			try {
+				window.localStorage.setItem(TAB_STORAGE_KEY, tab);
+			} catch {}
+		}
 		/** 把可能为空的数值格式化成「—」。 */
 		function num(value, suffix = "") {
 			return value === null || value === void 0 ? "—" : `${value}${suffix}`;
 		}
-		/** 覆盖率进度条（0—100）。 */
+		//#endregion
+		//#region src/ui/index/ChunksPanel.tsx
+		/** 分块页：分块索引覆盖。 */
+		/**
+		* 渲染分块索引页。
+		* @param props - 索引健康数据
+		* @returns 分块面板
+		*/
+		function IndexChunksPanel({ health }) {
+			const stale = health.chunks.stale_days;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-tab-panel",
+				role: "tabpanel",
+				"aria-label": "分块",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-tab-section",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["分块索引 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-index-note",
+							children: "chunk_index"
+						})] }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "已分块笔记 / 总笔记" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+								num(health.chunks.notes),
+								" / ",
+								num(health.notes)
+							] })]
+						}),
+						(health.chunks.empty ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "空笔记（0 字节，不需分块）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.chunks.empty), " 篇"] })]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "缺少分块" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
+								className: health.chunks.missing ? "bc-index-warn" : "",
+								children: [
+									num(health.chunks.missing),
+									" 篇",
+									(health.chunks.missing_sample ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-index-sample",
+										title: (health.chunks.missing_sample ?? []).join("\n"),
+										children: [
+											"（如 ",
+											(health.chunks.missing_sample ?? [])[0],
+											"）"
+										]
+									})
+								]
+							})]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "分块总数" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: num(health.chunks.rows) })]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "最后索引" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [health.chunks.last_indexed_at ?? "—", stale !== null && stale !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: "bc-index-sample",
+								children: [
+									" · 最后内容变化 ",
+									stale,
+									" 天前"
+								]
+							})] })]
+						})
+					]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-tab-hint",
+					children: "补分块缺失、增量/强制重建在「手动补嵌」页。"
+				})]
+			});
+		}
+		//#endregion
+		//#region src/ui/index/CronPanel.tsx
+		/** 定时任务页：心跳、过期/失效告警与过滤。 */
+		/**
+		* 渲染定时任务页。
+		* @param props - 健康数据、忙碌状态与清理回调
+		* @returns 定时任务面板
+		*/
+		function IndexCronPanel({ health, busy, onPrune }) {
+			const [armedPrune, setArmedPrune] = (0, react.useState)(false);
+			const [cronQuery, setCronQuery] = (0, react.useState)("");
+			const [cronBucket, setCronBucket] = (0, react.useState)("all");
+			const allCrons = health.crons_all ?? [];
+			const zombieNames = new Set((health.zombie_crons ?? []).map((cron) => cron.name));
+			const staleNames = new Set((health.stale_crons ?? []).map((cron) => cron.name));
+			const cronFilterActive = cronQuery.trim() !== "" || cronBucket !== "all";
+			const filteredCrons = allCrons.filter((cron) => cronQuery.trim() === "" || cron.name.includes(cronQuery.trim())).filter((cron) => {
+				if (cronBucket === "all") return true;
+				if (cronBucket === "zombie") return zombieNames.has(cron.name);
+				if (cronBucket === "stale") return staleNames.has(cron.name);
+				return cron.status === "ok";
+			}).sort((left, right) => (right.age_hours ?? Number.POSITIVE_INFINITY) - (left.age_hours ?? Number.POSITIVE_INFINITY));
+			const prune = async () => {
+				await onPrune();
+				setArmedPrune(false);
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				className: "bc-tab-panel",
+				role: "tabpanel",
+				"aria-label": "定时任务",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-tab-section",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["管道心跳 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-index-note",
+							children: "cron 是否按时跑"
+						})] }),
+						(health.crons ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "暂无心跳数据" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "—" })]
+						}),
+						((health.stale_crons ?? []).length > 0 || (health.zombie_crons ?? []).length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-cron-alert",
+							children: [
+								(health.stale_crons ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-cron-alert-text bc-index-warn",
+									children: [
+										health.stale_crons?.length,
+										" 个定时任务超过",
+										" ",
+										health.cron_thresholds?.stale_factor ?? 1.5,
+										" 倍周期或",
+										" ",
+										health.cron_thresholds?.stale_hours ?? 72,
+										" 小时未运行"
+									]
+								}),
+								(health.zombie_crons ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-cron-alert-text",
+									children: [health.zombie_crons?.length, " 条失效心跳（代码里已无此任务）"]
+								}),
+								(health.zombie_crons ?? []).length > 0 && (armedPrune ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-cron-alert-actions",
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
+										size: "sm",
+										variant: "ghost",
+										disabled: busy,
+										onClick: () => void prune(),
+										children: [
+											"确认清理 ",
+											health.zombie_crons?.length,
+											" 条"
+										]
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+										size: "sm",
+										variant: "ghost",
+										disabled: busy,
+										onClick: () => setArmedPrune(false),
+										children: "取消"
+									})]
+								}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									disabled: busy,
+									onClick: () => setArmedPrune(true),
+									children: "清理失效心跳…"
+								}))
+							]
+						}),
+						(health.crons ?? []).map((cron) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-cron-row",
+							"data-status": cron.status,
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-cron-dot",
+									"aria-hidden": "true"
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-cron-name",
+									children: cron.name
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-cron-age",
+									children: cron.age_hours === null ? "从未运行" : `${cron.age_hours} 小时前`
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-cron-interval",
+									children: [
+										"每 ",
+										cron.interval_h,
+										" 小时"
+									]
+								})
+							]
+						}, cron.name)),
+						allCrons.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
+							className: "bc-cron-all",
+							open: cronFilterActive || void 0,
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", { children: [
+									"全部定时任务（",
+									allCrons.length,
+									"）",
+									cronFilterActive && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-cron-filter-count",
+										children: [" · 筛选 ", filteredCrons.length]
+									})
+								] }),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-cron-filter",
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										className: "bc-cron-filter-input",
+										value: cronQuery,
+										placeholder: "筛选任务名",
+										onChange: (event) => setCronQuery(event.target.value)
+									}), [
+										["all", "全部"],
+										["ok", "正常"],
+										["stale", "过期"],
+										["zombie", "失效"]
+									].map(([bucket, label]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+										size: "sm",
+										variant: cronBucket === bucket ? "outline" : "ghost",
+										onClick: () => setCronBucket(bucket),
+										children: label
+									}, bucket))]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-cron-all-list",
+									children: [filteredCrons.map((cron) => {
+										const zombie = zombieNames.has(cron.name);
+										return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-cron-row",
+											"data-status": cron.status,
+											"data-zombie": zombie ? "true" : void 0,
+											children: [
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-cron-dot",
+													"aria-hidden": "true"
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+													className: "bc-cron-name",
+													children: [cron.name, zombie && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+														className: "bc-cron-flag",
+														children: "已失效"
+													})]
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-cron-age",
+													children: cron.age_hours === null ? "从未运行" : `${cron.age_hours} 小时前`
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-cron-interval",
+													children: cron.last_run_at ?? "—"
+												})
+											]
+										}, `all-${cron.name}`);
+									}), filteredCrons.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-index-row",
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "没有匹配的任务" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "0" })]
+									})]
+								})
+							]
+						})
+					]
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/index/Coverage.tsx
+		/**
+		* 渲染覆盖率进度条。
+		* @param props - 百分比
+		* @returns 进度条元素
+		*/
 		function Coverage({ percent }) {
 			const width = percent === null ? 0 : Math.max(0, Math.min(100, percent));
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
@@ -4687,6 +4954,9 @@ window.__ModuleLoader__.load({
 				})
 			});
 		}
+		//#endregion
+		//#region src/ui/index/EmbedPanel.tsx
+		/** 手动补嵌页：动作按钮与任务进度。 */
 		/** 运行中的任务：进度条 + 计数 + 当前笔记 + 取消。 */
 		function JobProgress({ job, onCancel }) {
 			const percent = job.total > 0 ? Math.min(100, job.done / job.total * 100) : 0;
@@ -4731,29 +5001,233 @@ window.__ModuleLoader__.load({
 			});
 		}
 		/**
-		* 渲染索引与嵌入状态对话框。
-		* @param props - 关闭回调
-		* @returns 对话框元素（挂载即拉一次状态，运行中每秒刷新）
+		* 渲染手动补嵌页。
+		* @param props - 健康数据、任务状态与动作
+		* @returns 补嵌面板
 		*/
-		function IndexHealthDialog({ onClose }) {
+		function IndexEmbedPanel({ health, job, busy, running, onRun, onCancel }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				className: "bc-tab-panel",
+				role: "tabpanel",
+				"aria-label": "手动补嵌",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-tab-section",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "手动补嵌" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-embed-actions",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
+									size: "sm",
+									variant: "ghost",
+									disabled: busy || running || (health.vec.missing ?? 0) === 0,
+									onClick: () => onRun("vec:fill"),
+									children: [
+										"补向量缺失（",
+										num(health.vec.missing),
+										" 篇）"
+									]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
+									size: "sm",
+									variant: "ghost",
+									disabled: busy || running,
+									onClick: () => onRun("vec:rebuild"),
+									children: [
+										"全量重建向量（",
+										num(health.notes),
+										" 篇）"
+									]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
+									size: "sm",
+									variant: "ghost",
+									disabled: busy || running,
+									onClick: () => onRun("chunk:rebuild"),
+									children: [
+										"分块增量重建（",
+										num(health.notes),
+										" 篇）"
+									]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									disabled: busy || running,
+									title: "忽略内容哈希，逐篇重建全部分块（会重写数万分块行）；数十秒到数分钟，期间可取消",
+									onClick: () => onRun("chunk:force"),
+									children: "分块全量重建（强制）"
+								}),
+								(health.chunks.missing ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
+									size: "sm",
+									variant: "ghost",
+									disabled: busy || running,
+									onClick: () => onRun("chunk:fill"),
+									children: [
+										"补分块缺失（",
+										num(health.chunks.missing),
+										" 篇）"
+									]
+								})
+							]
+						}),
+						job !== null && job.state !== "idle" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(JobProgress, {
+							job,
+							onCancel
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "bc-tab-hint",
+							children: "任务在管理器后台跑，关掉面板也会继续；进度每秒刷新。"
+						})
+					]
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/index/OverviewPanel.tsx
+		/** 概览页：向量覆盖、领域覆盖、重试队列。 */
+		/**
+		* 渲染索引概览页。
+		* @param props - 索引健康数据
+		* @returns 概览面板
+		*/
+		function IndexOverviewPanel({ health }) {
+			const percent = health.notes !== null && health.notes > 0 && health.vec.total !== null ? Math.min(100, health.vec.total / health.notes * 100) : null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-tab-panel",
+				role: "tabpanel",
+				"aria-label": "概览",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: "bc-tab-section",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["笔记向量 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-index-note",
+								children: "vec_cache"
+							})] }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "已向量 / 总笔记" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+									num(health.vec.total),
+									" / ",
+									num(health.notes)
+								] })]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Coverage, { percent }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "缺少向量" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
+									className: health.vec.missing ? "bc-index-warn" : "",
+									children: [
+										num(health.vec.missing),
+										" 篇",
+										(health.vec.missing_sample ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: "bc-index-sample",
+											title: (health.vec.missing_sample ?? []).join("\n"),
+											children: [
+												"（如 ",
+												health.vec.missing_sample[0],
+												"）"
+											]
+										})
+									]
+								})]
+							}),
+							(health.vec.empty ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "空笔记（0 字节，不需向量）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.vec.empty), " 篇"] })]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "最近 24h 更新" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.vec.fresh_24h), " 篇"] })]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "最后写入" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: health.vec.last_indexed_at ?? "—" })]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "孤儿向量（笔记已删）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: num(health.vec.orphans) })]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: "bc-tab-section",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["按领域覆盖 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-index-note",
+								children: "向量 / 笔记"
+							})] }),
+							(health.by_domain ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "暂无领域数据" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "—" })]
+							}),
+							(health.by_domain ?? []).map((bucket) => {
+								const bucketPercent = bucket.total > 0 ? bucket.covered / bucket.total * 100 : 0;
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-index-domain-row",
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											className: "bc-index-domain-name",
+											title: bucket.name,
+											children: bucket.name
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+											className: "bc-index-domain-bar",
+											children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { style: { width: `${bucketPercent}%` } })
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: bucket.missing > 0 ? "bc-index-warn" : "",
+											children: [
+												bucket.covered,
+												" / ",
+												bucket.total
+											]
+										})
+									]
+								}, bucket.name);
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+						className: "bc-tab-section",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "重试队列" }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "embed_pending" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.pending), " 篇"] })]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-index-row",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "库大小" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: num(health.db_size_mb, " MB") })]
+							})
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/index/useIndexHealth.ts
+		/** 索引健康数据：拉取、任务轮询、补嵌/清理动作。 */
+		/**
+		* 管理索引健康数据与后台任务进度。
+		* @returns 状态与动作
+		*/
+		function useIndexHealth() {
 			const [health, setHealth] = (0, react.useState)(null);
 			const [job, setJob] = (0, react.useState)(null);
 			const [error, setError] = (0, react.useState)(null);
 			const [busy, setBusy] = (0, react.useState)(false);
-			const [armedPrune, setArmedPrune] = (0, react.useState)(false);
-			const [cronQuery, setCronQuery] = (0, react.useState)("");
-			const [cronBucket, setCronBucket] = (0, react.useState)("all");
-			const [tab, setTab] = (0, react.useState)(() => readStoredTab());
 			const timer = (0, react.useRef)(null);
-			const load = async () => {
+			const load = (0, react.useCallback)(async () => {
 				try {
 					setHealth(await loadIndexHealth());
 					setError(null);
 				} catch (e) {
 					setError(reasonOf(e));
 				}
-			};
-			const poll = () => {
+			}, []);
+			const poll = (0, react.useCallback)(() => {
 				if (timer.current !== null) return;
 				timer.current = window.setInterval(() => {
 					(async () => {
@@ -4772,7 +5246,7 @@ window.__ModuleLoader__.load({
 						}
 					})();
 				}, 1e3);
-			};
+			}, [load]);
 			(0, react.useEffect)(() => {
 				(async () => {
 					await load();
@@ -4785,56 +5259,67 @@ window.__ModuleLoader__.load({
 				return () => {
 					if (timer.current !== null) window.clearInterval(timer.current);
 				};
-			}, []);
+			}, [load, poll]);
+			return {
+				health,
+				job,
+				error,
+				busy,
+				load,
+				run: (0, react.useCallback)(async (mode) => {
+					setBusy(true);
+					try {
+						const result = await startEmbed(mode);
+						if (result.status) setJob(result.status);
+						if (result.ok) poll();
+						else setError(result.error ?? "任务未启动");
+					} catch (e) {
+						setError(reasonOf(e));
+					} finally {
+						setBusy(false);
+					}
+				}, [poll]),
+				pruneZombies: (0, react.useCallback)(async () => {
+					setBusy(true);
+					try {
+						await pruneZombieHeartbeats();
+						await load();
+					} catch (e) {
+						setError(reasonOf(e));
+					} finally {
+						setBusy(false);
+					}
+				}, [load]),
+				cancel: (0, react.useCallback)(async () => {
+					try {
+						await cancelEmbed();
+					} catch (e) {
+						setError(reasonOf(e));
+					}
+				}, [])
+			};
+		}
+		//#endregion
+		//#region src/ui/IndexHealthDialog.tsx
+		/**
+		* 索引与嵌入状态：回答「知识真的进脑子了吗」，并提供补嵌 / 重建入口。
+		*
+		* 内容按关注点拆成四个标签页：概览（向量 + 领域 + 重试队列）、分块、定时任务
+		* （心跳与失效心跳清理）、手动补嵌（动作与任务进度）。只读部分展示三条链路
+		* 的最新覆盖；动作部分触发管理器里的后台任务，运行期间每秒轮询一次进度
+		* （完成数 / 总数 / 当前笔记 / 失败 / ETA）。上次停留的标签会被记住。
+		*/
+		/**
+		* 渲染索引与嵌入状态对话框。
+		* @param props - 关闭回调
+		* @returns 对话框元素（挂载即拉一次状态，运行中每秒刷新）
+		*/
+		function IndexHealthDialog({ onClose }) {
+			const { health, job, error, busy, load, run, pruneZombies, cancel } = useIndexHealth();
+			const [tab, setTab] = (0, react.useState)(() => readStoredTab());
 			(0, react.useEffect)(() => {
-				try {
-					window.localStorage.setItem(TAB_STORAGE_KEY, tab);
-				} catch {}
+				storeTab(tab);
 			}, [tab]);
-			const run = async (mode) => {
-				setBusy(true);
-				try {
-					const result = await startEmbed(mode);
-					if (result.status) setJob(result.status);
-					if (result.ok) poll();
-					else setError(result.error ?? "任务未启动");
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setBusy(false);
-				}
-			};
-			const pruneZombies = async () => {
-				setBusy(true);
-				try {
-					await pruneZombieHeartbeats();
-					setArmedPrune(false);
-					await load();
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setBusy(false);
-				}
-			};
-			const cancel = async () => {
-				try {
-					await cancelEmbed();
-				} catch (e) {
-					setError(reasonOf(e));
-				}
-			};
-			const allCrons = health?.crons_all ?? [];
-			const zombieNames = new Set((health?.zombie_crons ?? []).map((cron) => cron.name));
-			const staleNames = new Set((health?.stale_crons ?? []).map((cron) => cron.name));
-			const cronFilterActive = cronQuery.trim() !== "" || cronBucket !== "all";
-			const filteredCrons = allCrons.filter((cron) => cronQuery.trim() === "" || cron.name.includes(cronQuery.trim())).filter((cron) => {
-				if (cronBucket === "all") return true;
-				if (cronBucket === "zombie") return zombieNames.has(cron.name);
-				if (cronBucket === "stale") return staleNames.has(cron.name);
-				return cron.status === "ok";
-			}).sort((left, right) => (right.age_hours ?? Number.POSITIVE_INFINITY) - (left.age_hours ?? Number.POSITIVE_INFINITY));
-			const percent = health !== null && health.notes !== null && health.notes > 0 && health.vec.total !== null ? Math.min(100, health.vec.total / health.notes * 100) : null;
-			const stale = health?.chunks.stale_days;
 			const running = job?.state === "running";
 			const cronAlerts = (health?.stale_crons ?? []).length + (health?.zombie_crons ?? []).length;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
@@ -4892,417 +5377,20 @@ window.__ModuleLoader__.load({
 									]
 								}, key))
 							}),
-							tab === "overview" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-tab-panel",
-								role: "tabpanel",
-								"aria-label": "概览",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-										className: "bc-tab-section",
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["笔记向量 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-index-note",
-												children: "vec_cache"
-											})] }),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "已向量 / 总笔记" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
-													num(health.vec.total),
-													" / ",
-													num(health.notes)
-												] })]
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Coverage, { percent }),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "缺少向量" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
-													className: health.vec.missing ? "bc-index-warn" : "",
-													children: [
-														num(health.vec.missing),
-														" 篇",
-														(health.vec.missing_sample ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-															className: "bc-index-sample",
-															title: (health.vec.missing_sample ?? []).join("\n"),
-															children: [
-																"（如 ",
-																health.vec.missing_sample[0],
-																"）"
-															]
-														})
-													]
-												})]
-											}),
-											(health.vec.empty ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "空笔记（0 字节，不需向量）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.vec.empty), " 篇"] })]
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "最近 24h 更新" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.vec.fresh_24h), " 篇"] })]
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "最后写入" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: health.vec.last_indexed_at ?? "—" })]
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "孤儿向量（笔记已删）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: num(health.vec.orphans) })]
-											})
-										]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-										className: "bc-tab-section",
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["按领域覆盖 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-index-note",
-												children: "向量 / 笔记"
-											})] }),
-											(health.by_domain ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "暂无领域数据" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "—" })]
-											}),
-											(health.by_domain ?? []).map((bucket) => {
-												const bucketPercent = bucket.total > 0 ? bucket.covered / bucket.total * 100 : 0;
-												return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-													className: "bc-index-domain-row",
-													children: [
-														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-															className: "bc-index-domain-name",
-															title: bucket.name,
-															children: bucket.name
-														}),
-														/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-															className: "bc-index-domain-bar",
-															children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { style: { width: `${bucketPercent}%` } })
-														}),
-														/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-															className: bucket.missing > 0 ? "bc-index-warn" : "",
-															children: [
-																bucket.covered,
-																" / ",
-																bucket.total
-															]
-														})
-													]
-												}, bucket.name);
-											})
-										]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-										className: "bc-tab-section",
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "重试队列" }),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "embed_pending" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.pending), " 篇"] })]
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-index-row",
-												children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "库大小" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: num(health.db_size_mb, " MB") })]
-											})
-										]
-									})
-								]
+							tab === "overview" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IndexOverviewPanel, { health }),
+							tab === "chunks" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IndexChunksPanel, { health }),
+							tab === "crons" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IndexCronPanel, {
+								health,
+								busy,
+								onPrune: pruneZombies
 							}),
-							tab === "chunks" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-tab-panel",
-								role: "tabpanel",
-								"aria-label": "分块",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-									className: "bc-tab-section",
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["分块索引 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-index-note",
-											children: "chunk_index"
-										})] }),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-index-row",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "已分块笔记 / 总笔记" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
-												num(health.chunks.notes),
-												" / ",
-												num(health.notes)
-											] })]
-										}),
-										(health.chunks.empty ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-index-row",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "空笔记（0 字节，不需分块）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [num(health.chunks.empty), " 篇"] })]
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-index-row",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "缺少分块" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
-												className: health.chunks.missing ? "bc-index-warn" : "",
-												children: [
-													num(health.chunks.missing),
-													" 篇",
-													(health.chunks.missing_sample ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-														className: "bc-index-sample",
-														title: (health.chunks.missing_sample ?? []).join("\n"),
-														children: [
-															"（如 ",
-															(health.chunks.missing_sample ?? [])[0],
-															"）"
-														]
-													})
-												]
-											})]
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-index-row",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "分块总数" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: num(health.chunks.rows) })]
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-index-row",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "最后索引" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [health.chunks.last_indexed_at ?? "—", stale !== null && stale !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-												className: "bc-index-sample",
-												children: [
-													" · 最后内容变化 ",
-													stale,
-													" 天前"
-												]
-											})] })]
-										})
-									]
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-tab-hint",
-									children: "补分块缺失、增量/强制重建在「手动补嵌」页。"
-								})]
-							}),
-							tab === "crons" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-tab-panel",
-								role: "tabpanel",
-								"aria-label": "定时任务",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-									className: "bc-tab-section",
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("h4", { children: ["管道心跳 ", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-index-note",
-											children: "cron 是否按时跑"
-										})] }),
-										(health.crons ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-index-row",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "暂无心跳数据" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "—" })]
-										}),
-										((health.stale_crons ?? []).length > 0 || (health.zombie_crons ?? []).length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-cron-alert",
-											children: [
-												(health.stale_crons ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-cron-alert-text bc-index-warn",
-													children: [
-														health.stale_crons?.length,
-														" 个定时任务超过",
-														" ",
-														health.cron_thresholds?.stale_factor ?? 1.5,
-														" 倍周期或",
-														" ",
-														health.cron_thresholds?.stale_hours ?? 72,
-														" 小时未运行"
-													]
-												}),
-												(health.zombie_crons ?? []).length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-cron-alert-text",
-													children: [health.zombie_crons?.length, " 条失效心跳（代码里已无此任务）"]
-												}),
-												(health.zombie_crons ?? []).length > 0 && (armedPrune ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-cron-alert-actions",
-													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
-														size: "sm",
-														variant: "ghost",
-														disabled: busy,
-														onClick: () => void pruneZombies(),
-														children: [
-															"确认清理 ",
-															health.zombie_crons?.length,
-															" 条"
-														]
-													}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-														size: "sm",
-														variant: "ghost",
-														disabled: busy,
-														onClick: () => setArmedPrune(false),
-														children: "取消"
-													})]
-												}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-													size: "sm",
-													variant: "ghost",
-													disabled: busy,
-													onClick: () => setArmedPrune(true),
-													children: "清理失效心跳…"
-												}))
-											]
-										}),
-										(health.crons ?? []).map((cron) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-cron-row",
-											"data-status": cron.status,
-											children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-cron-dot",
-													"aria-hidden": "true"
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-cron-name",
-													children: cron.name
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-cron-age",
-													children: cron.age_hours === null ? "从未运行" : `${cron.age_hours} 小时前`
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-cron-interval",
-													children: [
-														"每 ",
-														cron.interval_h,
-														" 小时"
-													]
-												})
-											]
-										}, cron.name)),
-										allCrons.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
-											className: "bc-cron-all",
-											open: cronFilterActive || void 0,
-											children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", { children: [
-													"全部定时任务（",
-													allCrons.length,
-													"）",
-													cronFilterActive && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-														className: "bc-cron-filter-count",
-														children: [" · 筛选 ", filteredCrons.length]
-													})
-												] }),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-													className: "bc-cron-filter",
-													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-														className: "bc-cron-filter-input",
-														value: cronQuery,
-														placeholder: "筛选任务名",
-														onChange: (event) => setCronQuery(event.target.value)
-													}), [
-														["all", "全部"],
-														["ok", "正常"],
-														["stale", "过期"],
-														["zombie", "失效"]
-													].map(([bucket, label]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-														size: "sm",
-														variant: cronBucket === bucket ? "outline" : "ghost",
-														onClick: () => setCronBucket(bucket),
-														children: label
-													}, bucket))]
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-													className: "bc-cron-all-list",
-													children: [filteredCrons.map((cron) => {
-														const zombie = zombieNames.has(cron.name);
-														return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-															className: "bc-cron-row",
-															"data-status": cron.status,
-															"data-zombie": zombie ? "true" : void 0,
-															children: [
-																/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-																	className: "bc-cron-dot",
-																	"aria-hidden": "true"
-																}),
-																/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-																	className: "bc-cron-name",
-																	children: [cron.name, zombie && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-																		className: "bc-cron-flag",
-																		children: "已失效"
-																	})]
-																}),
-																/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-																	className: "bc-cron-age",
-																	children: cron.age_hours === null ? "从未运行" : `${cron.age_hours} 小时前`
-																}),
-																/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-																	className: "bc-cron-interval",
-																	children: cron.last_run_at ?? "—"
-																})
-															]
-														}, `all-${cron.name}`);
-													}), filteredCrons.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-														className: "bc-index-row",
-														children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "没有匹配的任务" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: "0" })]
-													})]
-												})
-											]
-										})
-									]
-								})
-							}),
-							tab === "embed" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-tab-panel",
-								role: "tabpanel",
-								"aria-label": "手动补嵌",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-									className: "bc-tab-section",
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "手动补嵌" }),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-embed-actions",
-											children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
-													size: "sm",
-													variant: "ghost",
-													disabled: busy || running || (health.vec.missing ?? 0) === 0,
-													onClick: () => void run("vec:fill"),
-													children: [
-														"补向量缺失（",
-														num(health.vec.missing),
-														" 篇）"
-													]
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
-													size: "sm",
-													variant: "ghost",
-													disabled: busy || running,
-													onClick: () => void run("vec:rebuild"),
-													children: [
-														"全量重建向量（",
-														num(health.notes),
-														" 篇）"
-													]
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
-													size: "sm",
-													variant: "ghost",
-													disabled: busy || running,
-													onClick: () => void run("chunk:rebuild"),
-													children: [
-														"分块增量重建（",
-														num(health.notes),
-														" 篇）"
-													]
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-													size: "sm",
-													variant: "ghost",
-													disabled: busy || running,
-													title: "忽略内容哈希，逐篇重建全部分块（会重写数万分块行）；数十秒到数分钟，期间可取消",
-													onClick: () => void run("chunk:force"),
-													children: "分块全量重建（强制）"
-												}),
-												(health.chunks.missing ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
-													size: "sm",
-													variant: "ghost",
-													disabled: busy || running,
-													onClick: () => void run("chunk:fill"),
-													children: [
-														"补分块缺失（",
-														num(health.chunks.missing),
-														" 篇）"
-													]
-												})
-											]
-										}),
-										job !== null && job.state !== "idle" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(JobProgress, {
-											job,
-											onCancel: () => void cancel()
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: "bc-tab-hint",
-											children: "任务在管理器后台跑，关掉面板也会继续；进度每秒刷新。"
-										})
-									]
-								})
+							tab === "embed" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IndexEmbedPanel, {
+								health,
+								job,
+								busy,
+								running,
+								onRun: run,
+								onCancel: () => void cancel()
 							})
 						]
 					})
