@@ -72,6 +72,28 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   }
 }
 
+/** 神经图谱同源代理：浏览器请求宿主，宿主转发 brain_server :19995。 */
+const GRAPH_PROXY_TIMEOUT_MS = 10_000
+
+async function proxyGraph(res: ServerResponse, url: URL): Promise<void> {
+  const base = process.env.BRAIN_API_URL ?? 'http://127.0.0.1:19995'
+  const suffix = url.pathname.replace(/^\/brain-console\/api\/graph\//, '')
+  if (suffix === '' || suffix.includes('..')) {
+    send(res, 400, { error: 'bad graph path' })
+    return
+  }
+  try {
+    const answer = await fetch(`${base}/graph/${suffix}${url.search}`, {
+      signal: AbortSignal.timeout(GRAPH_PROXY_TIMEOUT_MS),
+    })
+    const text = await answer.text()
+    res.writeHead(answer.status, { 'Content-Type': answer.headers.get('content-type') ?? 'application/json; charset=utf-8' })
+    res.end(text)
+  } catch (error) {
+    send(res, 502, { error: `图谱接口不可用：${error instanceof Error ? error.message : String(error)}` })
+  }
+}
+
 function send(res: ServerResponse, code: number, body: unknown): void {
   const payload = JSON.stringify(body)
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -196,6 +218,11 @@ export function apply(ctx: RouteHost): void {
           }
           if (url.pathname.endsWith('/manager/start') && req.method === 'POST') {
             await startManager(res)
+            return
+          }
+
+          if (url.pathname.startsWith('/brain-console/api/graph/') && req.method === 'GET') {
+            await proxyGraph(res, url)
             return
           }
           send(res, 404, { error: 'not found' })
