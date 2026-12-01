@@ -1,6 +1,7 @@
 /** 神经全景图：全局采样 + 点击下钻的力导向视图。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from './primitives.ts'
+import { IconButton } from './IconButton.tsx'
 import { reasonOf } from './errors.ts'
 import { searchGraphNodes, type GraphEdge, type GraphNode } from './graph/api.ts'
 import { alignCanvas } from './graph/canvas.ts'
@@ -9,6 +10,7 @@ import {
 } from './graph/camera.ts'
 import { drawGraph, hitTest, readGraphPalette } from './graph/render.ts'
 import { ForceLayout } from './graph/simulation.ts'
+import { PanelIcon } from './graph/icons.tsx'
 import { typeBucket } from './graph/theme.ts'
 import { GraphSidebar } from './graph/GraphSidebar.tsx'
 import { GraphToolbar } from './graph/GraphToolbar.tsx'
@@ -40,6 +42,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [searching, setSearching] = useState(false)
   const [zoomLabel, setZoomLabel] = useState(1)
   const [palette] = useState(readGraphPalette)
+  const [sideOpen, setSideOpen] = useState(true)
 
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -269,7 +272,15 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           <h2>神经全景</h2>
           <p className="bc-graph-stats">{stats}</p>
         </div>
-        <Button size="sm" variant="ghost" onClick={onBack}>返回面板</Button>
+        <div className="bc-graph-head-actions">
+          <IconButton
+            label={sideOpen ? '收起详情' : '展开详情'}
+            icon={PanelIcon}
+            active={sideOpen}
+            onClick={() => setSideOpen((value) => !value)}
+          />
+          <Button size="sm" variant="ghost" onClick={onBack}>返回面板</Button>
+        </div>
       </div>
 
       <GraphToolbar
@@ -360,6 +371,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
             )}
             <div className="bc-graph-hint">滚轮缩放 · 拖拽平移 · 点击节点展开</div>
           </div>
+          {sideOpen && (
           <GraphSidebar
             selectedNode={selectedNode}
             onExpandSelected={() => {
@@ -376,6 +388,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
             }}
             palette={palette}
           />
+          )}
         </div>
       )}
     </div>
