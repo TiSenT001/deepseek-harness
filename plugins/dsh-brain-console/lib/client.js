@@ -5741,6 +5741,7 @@ window.__ModuleLoader__.load({
 		*/
 		function CheckupHistory({ history, report, clearing, onClear, onError }) {
 			const [armedClear, setArmedClear] = (0, react.useState)(false);
+			const [exported, setExported] = (0, react.useState)(null);
 			const daily = aggregateDaily(history);
 			const trendRows = buildTrendRows(daily, report);
 			if (history.length === 0) return null;
@@ -5774,6 +5775,10 @@ window.__ModuleLoader__.load({
 					history
 				});
 			};
+			const flashExported = (kind) => {
+				setExported(kind);
+				window.setTimeout(() => setExported(null), 1500);
+			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
 				className: "bc-checkup-history",
 				children: [
@@ -5791,13 +5796,23 @@ window.__ModuleLoader__.load({
 								label: "导出 CSV",
 								icon: DownloadIcon,
 								disabled: history.length === 0,
-								onClick: exportCsv
+								onClick: () => {
+									exportCsv();
+									flashExported("CSV");
+								}
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
 								label: "导出 JSON",
 								icon: DownloadIcon,
 								disabled: history.length === 0,
-								onClick: exportJson
+								onClick: () => {
+									exportJson();
+									flashExported("JSON");
+								}
+							}),
+							exported !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: "bc-index-note",
+								children: ["已导出 ", exported]
 							}),
 							armedClear ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
 								size: "sm",
@@ -9425,6 +9440,54 @@ window.__ModuleLoader__.load({
   }
   .bc-header-alert {
     font-size: 11px;
+  }
+}
+@media (max-width: 600px) {
+  .bc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .bc-kpi.bc-kpi-secondary {
+    flex: 1 1 100%;
+  }
+  .bc-grid {
+    grid-template-columns: 1fr;
+  }
+  .bc-header {
+    gap: 4px 8px;
+  }
+  .bc-title {
+    font-size: 15px;
+  }
+  .bc-header-alert {
+    padding-inline: 6px;
+  }
+  .bc-graph-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .bc-graph-search {
+    flex: 1 1 100%;
+  }
+  .bc-graph-search-input {
+    width: 100%;
+  }
+  .bc-graph-toolbar-row {
+    gap: 6px;
+  }
+  .bc-settings-wide {
+    width: 100%;
+  }
+  .bc-settings-input-wide {
+    width: 100%;
+    min-width: 0;
+  }
+  .bc-tabs {
+    overflow-x: auto;
+  }
+  .bc-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 }
 @media (max-width: 720px) {
