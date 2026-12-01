@@ -532,7 +532,22 @@ const STYLES = `
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+.bc-graph-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-control input[type='range'] {
+  width: 108px;
+}
+.bc-graph-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
 }
 .bc-graph-hint {
   position: absolute;
@@ -620,11 +635,12 @@ const STYLES = `
   border-radius: 4px;
 }
 .bc-graph-side {
-  width: 172px;
-  flex: 0 0 172px;
+  width: 196px;
+  flex: 0 0 196px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding-top: 2px;
 }
 .bc-graph-side h3 {
   margin: 0;
@@ -635,9 +651,13 @@ const STYLES = `
 .bc-graph-node-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   max-height: 320px;
   overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.02));
 }
 .bc-graph-node-btn {
   display: flex;
@@ -665,6 +685,8 @@ const STYLES = `
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -703,9 +725,18 @@ const STYLES = `
   color: var(--dsw-alias-label-primary);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 6px;
-  padding: 3px 8px;
+  padding: 3px 8px 3px 26px;
   font-size: 11px;
   width: 220px;
+}
+.bc-graph-search-icon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
 }
 .bc-graph-search-results {
   position: absolute;
@@ -746,11 +777,12 @@ const STYLES = `
 }
 .bc-graph-selected {
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  padding: 6px 8px;
+  border-radius: 8px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.02));
 }
 .bc-graph-selected-title {
   font-size: 11px;

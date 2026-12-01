@@ -1,6 +1,7 @@
 /** 图谱工具栏：搜索、采样密度、权重、缩放与类型/网络过滤。 */
-import { Button } from '../primitives.ts'
+import { IconButton } from '../IconButton.tsx'
 import type { GraphNode } from './api.ts'
+import { ResetIcon, SearchIcon, ZoomInIcon, ZoomOutIcon } from './icons.tsx'
 import { TYPE_ITEMS } from './theme.ts'
 
 const DENSITIES = [600, 1000, 1500, 2000]
@@ -42,6 +43,7 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
     <div className="bc-graph-toolbar">
       <div className="bc-graph-toolbar-row">
         <div className="bc-graph-search">
+          <span className="bc-graph-search-icon"><SearchIcon size={14} /></span>
           <input
             className="bc-graph-search-input"
             placeholder="搜索节点（概念 / 笔记 / 代码）"
@@ -68,7 +70,7 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
             </div>
           )}
         </div>
-        <label>
+        <label className="bc-graph-control">
           密度
           <select
             className="bc-graph-select"
@@ -79,8 +81,8 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
             {DENSITIES.map((value) => <option key={value} value={value}>{value} 边</option>)}
           </select>
         </label>
-        <label>
-          最小权重
+        <label className="bc-graph-control">
+          权重
           <input
             type="range"
             min="0.05"
@@ -92,10 +94,12 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
           />
           <span className="bc-graph-value">{minWeight.toFixed(2)}</span>
         </label>
-        <span className="bc-graph-value">缩放 {zoomLabel.toFixed(2)}×</span>
-        <Button size="sm" variant="ghost" aria-label="放大" onClick={onZoomIn}>放大</Button>
-        <Button size="sm" variant="ghost" aria-label="缩小" onClick={onZoomOut}>缩小</Button>
-        <Button size="sm" variant="ghost" onClick={onResetView}>重置视图</Button>
+        <div className="bc-graph-zoom">
+          <span className="bc-graph-value">{zoomLabel.toFixed(2)}×</span>
+          <IconButton label="缩小" icon={ZoomOutIcon} onClick={onZoomOut} />
+          <IconButton label="放大" icon={ZoomInIcon} onClick={onZoomIn} />
+          <IconButton label="重置视图" icon={ResetIcon} onClick={onResetView} />
+        </div>
       </div>
       <div className="bc-graph-toolbar-row bc-graph-filters">
         <span className="bc-graph-filter-label">类型</span>
