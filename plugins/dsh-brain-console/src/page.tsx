@@ -12,14 +12,15 @@
  */
 import { useEffect, useState } from 'react'
 import {
-  apiBaseUrl, diagnosticsBundleUrl, loadBackups, loadCaches, loadFailedEdges, loadIndexHealth, loadStorageSummary, postManager, pruneBackups, pruneCaches, restoreBackup,
+  apiBaseUrl, diagnosticsBundleUrl, loadBackups, loadCaches, loadFailedEdges, loadIndexHealth, postManager, pruneBackups, pruneCaches, restoreBackup,
 } from './api.ts'
 import { useConsoleActions } from './hooks/useConsoleActions.ts'
 import { useConsoleFeed } from './hooks/useConsoleFeed.ts'
 import { useHistory } from './hooks/useHistory.ts'
 import { useLogDock } from './hooks/useLogDock.ts'
+import { useDiskAlert } from './hooks/useDiskAlert.ts'
+import { useConsoleShortcuts } from './hooks/useConsoleShortcuts.ts'
 import { loadPrefs, savePrefs, subscribePrefs } from './prefs.ts'
-import { BrainConsoleIcon } from './icon.tsx'
 import { BackupDialog } from './ui/BackupDialog.tsx'
 import { CacheDialog } from './ui/CacheDialog.tsx'
 import { ConfirmDialog } from './ui/ConfirmDialog.tsx'
@@ -31,19 +32,17 @@ import { StorageDialog } from './ui/StorageDialog.tsx'
 import { DependencyDialog } from './ui/DependencyDialog.tsx'
 import { SettingsPage } from './ui/SettingsPage.tsx'
 import { downloadUrl } from './ui/download.ts'
-import { SettingsIcon } from './ui/SettingsIcon.tsx'
-import { GraphIcon } from './ui/GraphIcon.tsx'
 import { GraphView } from './ui/GraphView.tsx'
 import { IndexHealthDialog } from './ui/IndexHealthDialog.tsx'
 import { GroupActionDialog } from './ui/GroupActionDialog.tsx'
-import { IconButton } from './ui/IconButton.tsx'
 import { LogDock } from './ui/LogDock.tsx'
-import { MoreMenu } from './ui/MoreMenu.tsx'
-import { Button, IconRefresh, StateDot, Tooltip } from './ui/primitives.ts'
+import { Button, StateDot } from './ui/primitives.ts'
 import { OverviewTiles } from './ui/StatTiles.tsx'
 import { TrendDialog } from './ui/TrendDialog.tsx'
 import { UnitDetailDialog } from './ui/UnitDetailDialog.tsx'
 import { UnitSection } from './ui/UnitSection.tsx'
+import { PanelHeader } from './ui/PanelHeader.tsx'
+import { ConsoleNotices } from './ui/ConsoleNotices.tsx'
 import { metricSpec, type MetricKey } from './ui/metrics.ts'
 import { ensureConsoleStyles } from './ui/styles.ts'
 import type { Overview, Unit } from './ui/types.ts'
@@ -65,6 +64,9 @@ export function ConsolePage(): JSX.Element {
     readLog: logDock.readLog,
   })
 
+  const disk = useDiskAlert(feed.updatedAt)
+  useConsoleShortcuts({ refresh: () => void feed.load(true), closeLog: logDock.closeLog })
+
   // 弹窗开关（只属于页面）
   const [backupOpen, setBackupOpen] = useState(false)
   const [cacheOpen, setCacheOpen] = useState(false)
@@ -75,9 +77,6 @@ export function ConsolePage(): JSX.Element {
   const [checkupOpen, setCheckupOpen] = useState(false)
   const [storageOpen, setStorageOpen] = useState(false)
   const [dependencyOpen, setDependencyOpen] = useState(false)
-  const [diskFree, setDiskFree] = useState<number | null>(null)
-  const [diskTotal, setDiskTotal] = useState<number | null>(null)
-  const [diskThresholds, setDiskThresholds] = useState<{ warn_gb: number; critical_percent: number } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [graphOpen, setGraphOpen] = useState(false)
   const [uiPrefs, setUiPrefs] = useState(() => loadPrefs())
@@ -191,9 +190,6 @@ export function ConsolePage(): JSX.Element {
       dependentsByUnit[dependency] = [...(dependentsByUnit[dependency] ?? []), unit.name]
     }
   }
-  const diskPercent = diskFree !== null && diskTotal !== null && diskTotal > 0
-    ? (diskFree / diskTotal) * 100
-    : null
   const now = Date.now()
   const detailUnit = detailName === null ? undefined : feed.units.find((unit) => unit.name === detailName)
   const openLog = logDock.log
@@ -230,171 +226,59 @@ export function ConsolePage(): JSX.Element {
   }, [feed.updatedAt])
 
   // 磁盘余量：低于 10GB 时顶部给告警；读取失败时保留上一次读数
-  useEffect(() => {
-    void (async () => {
-      try {
-        const summary = await loadStorageSummary()
-        setDiskFree(summary.disk?.free_bytes ?? null)
-        setDiskTotal(summary.disk?.total_bytes ?? null)
-        setDiskThresholds(summary.thresholds ?? null)
-      } catch {
-        // 管理器短暂不可用：保留读数，下次刷新再试
-      }
-    })()
-  }, [feed.updatedAt])
 
-  // 快捷键：r 刷新、/ 聚焦日志过滤、Esc 收起日志（有对话框时让对话框自己处理）
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const target = event.target instanceof HTMLElement ? event.target : null
-      const typing = target !== null
-        && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      if (event.key === 'Escape') {
-        if (document.querySelector('[role="dialog"]') !== null) return
-        logDock.closeLog()
-        return
-      }
-      if (typing || event.ctrlKey || event.metaKey || event.altKey) return
-      if (event.key === 'r') {
-        event.preventDefault()
-        void feed.load(true)
-      }
-      if (event.key === '/') {
-        event.preventDefault()
-        document.querySelector<HTMLInputElement>('.bc-dock-filter')?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [feed.load, logDock.closeLog])
 
   return (
     <div className="bc-root">
       <div className="bc-scroll">
         <div className="bc-inner">
-          <header className="bc-header">
-            <span className="bc-logo" aria-hidden="true"><BrainConsoleIcon size={18} title="TiSenT Brain" /></span>
-            <h1 className="bc-title">TiSenT Brain</h1>
-            <Tooltip
-              label={autostartOn ? '开机启动：已开启（⋯ 菜单里可关）' : '开机启动：未开启（⋯ 菜单里可开）'}
-              side="bottom"
-              delayMs={150}
-              portal
-              disabled={feed.autostart === null || !feed.autostart.supported}
-            >
-              <span
-                className="bc-count"
-                data-tone={feed.units.length > 0 && running === feed.units.length ? 'all' : undefined}
-                data-autostart={autostartOn ? 'on' : 'off'}
-              >
-                <span className="bc-count-dot" />
-                {feed.units.length === 0 ? '—' : `${running} / ${feed.units.length} 运行中`}
-              </span>
-            </Tooltip>
-            {abnormalCount > 0 && (
-              <button
-                type="button"
-                className="bc-header-alert"
-                title="定位到第一个异常单元"
-                onClick={focusAbnormal}
-              >
-                <span className="bc-status-dot" aria-hidden="true" />
-                {abnormalCount} 个异常
-              </button>
-            )}
-            {(cronAlerts?.stale ?? 0) > 0 && (
-              <button
-                type="button"
-                className="bc-header-alert"
-                title="查看过期的定时任务"
-                onClick={() => setIndexOpen(true)}
-              >
-                <span className="bc-status-dot" aria-hidden="true" />
-                {cronAlerts?.stale} 个定时任务过期
-              </button>
-            )}
-            {(cronAlerts?.stale ?? 0) === 0 && (cronAlerts?.zombies ?? 0) > 0 && (
-              <button
-                type="button"
-                className="bc-header-alert"
-                title="查看并清理失效心跳"
-                onClick={() => setIndexOpen(true)}
-              >
-                <span className="bc-status-dot" aria-hidden="true" />
-                {cronAlerts?.zombies} 条失效心跳
-              </button>
-            )}
-            {diskFree !== null && diskThresholds !== null && diskFree / 1024 ** 3 < diskThresholds.warn_gb && (
-              <button
-                type="button"
-                className="bc-header-alert"
-                data-tone={diskPercent !== null && diskPercent < diskThresholds.critical_percent ? 'bad' : 'warn'}
-                title="打开存储概览"
-                onClick={() => setStorageOpen(true)}
-              >
-                <span className="bc-status-dot" aria-hidden="true" />
-                磁盘可用 {(diskFree / 1024 ** 3).toFixed(1)} GB{diskPercent !== null ? ` · ${diskPercent.toFixed(1)}%` : ''}
-              </button>
-            )}
-            <div className="bc-header-actions">
-              {feed.updatedAt !== null && <span className="bc-updated">最后刷新 {feed.updatedAt}</span>}
-              <IconButton label="图谱" icon={GraphIcon} onClick={() => setGraphOpen(true)} />
-              <IconButton label="设置" icon={SettingsIcon} onClick={() => setSettingsOpen(true)} />
-              <IconButton label="刷新" icon={IconRefresh} busy={feed.refreshing} onClick={() => void feed.load(true)} />
-              <MoreMenu
-                autostart={feed.autostart}
-                busy={busy}
-                onBackup={() => void actions.backup()}
-                onPrune={() => setBackupOpen(true)}
-                onCaches={() => setCacheOpen(true)}
-    onIndex={() => setIndexOpen(true)}
-    onAutoRecover={() => setAutoRecoverOpen(true)}
-    onCheckup={() => setCheckupOpen(true)}
-    onStorage={() => setStorageOpen(true)}
-    onDependencies={() => setDependencyOpen(true)}
-    onDiagnostics={downloadDiagnostics}
-                onToggleAutostart={() => void toggleAutostart()}
-                onShutdown={() => setShutdownOpen(true)}
-              />
-            </div>
-          </header>
+          <PanelHeader
+            unitsCount={feed.units.length}
+            runningCount={running}
+            autostart={feed.autostart}
+            abnormalCount={abnormalCount}
+            cronAlerts={cronAlerts}
+            diskFree={disk.diskFree}
+            diskPercent={disk.diskPercent}
+            diskThresholds={disk.diskThresholds}
+            updatedAt={feed.updatedAt}
+            refreshing={feed.refreshing}
+            busy={busy}
+            onFocusAbnormal={focusAbnormal}
+            onOpenIndex={() => setIndexOpen(true)}
+            onOpenStorage={() => setStorageOpen(true)}
+            onOpenGraph={() => setGraphOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onRefresh={() => void feed.load(true)}
+            onBackup={() => void actions.backup()}
+            onPrune={() => setBackupOpen(true)}
+            onCaches={() => setCacheOpen(true)}
+            onAutoRecover={() => setAutoRecoverOpen(true)}
+            onCheckup={() => setCheckupOpen(true)}
+            onDependencies={() => setDependencyOpen(true)}
+            onDiagnostics={downloadDiagnostics}
+            onToggleAutostart={() => void toggleAutostart()}
+            onShutdown={() => setShutdownOpen(true)}
+          />
 
           {settingsOpen ? (
             <SettingsPage
               onBack={() => setSettingsOpen(false)}
-              onDiskThresholdsChanged={(thresholds) => setDiskThresholds(thresholds)}
+              onDiskThresholdsChanged={disk.setDiskThresholds}
             />
           ) : graphOpen ? (
             <GraphView onBack={() => setGraphOpen(false)} />
           ) : (
           <>
-          {feed.connectionError !== null && (
-            <div className="bc-notice" data-kind="connection" role="status">
-              <div className="bc-notice-body">
-                <span className="bc-notice-title">无法连接 brain_manager（{apiBaseUrl()}）</span>
-                <span className="bc-notice-text">
-                  {feed.connectionError}。面板是管理器的前端，管理器没跑时无法启停单元，可由宿主代为拉起
-                </span>
-              </div>
-              <div className="bc-notice-actions">
-                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void startManager()}>
-                  {busy === 'manager' ? '启动中…' : '启动管理器'}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => void feed.load(true)}>重试</Button>
-              </div>
-            </div>
-          )}
-
-          {actions.actionError !== null && (
-            <div className="bc-notice" data-kind="action" role="status">
-              <div className="bc-notice-body">
-                <span className="bc-notice-text">{actions.actionError}</span>
-              </div>
-              <div className="bc-notice-actions">
-                <Button size="sm" variant="ghost" onClick={() => actions.setActionError(null)}>知道了</Button>
-              </div>
-            </div>
-          )}
+          <ConsoleNotices
+            connectionError={feed.connectionError}
+            apiBase={apiBaseUrl()}
+            busy={busy}
+            actionError={actions.actionError}
+            onStartManager={() => void startManager()}
+            onRetry={() => void feed.load(true)}
+            onDismissActionError={() => actions.setActionError(null)}
+          />
 
           {feed.overview !== null && (
             <OverviewTiles

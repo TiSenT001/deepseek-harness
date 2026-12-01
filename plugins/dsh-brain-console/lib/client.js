@@ -731,6 +731,67 @@ window.__ModuleLoader__.load({
 			};
 		}
 		//#endregion
+		//#region src/hooks/useDiskAlert.ts
+		/** 磁盘告警读数：随面板刷新拉取存储概览，并允许设置页回传新阈值。 */
+		/**
+		* 拉取磁盘读数与告警阈值。
+		* @param updatedAt - 面板数据刷新时间；变化时重新拉取
+		* @returns 磁盘状态与阈值 setter
+		*/
+		function useDiskAlert(updatedAt) {
+			const [diskFree, setDiskFree] = (0, react.useState)(null);
+			const [diskTotal, setDiskTotal] = (0, react.useState)(null);
+			const [diskThresholds, setDiskThresholds] = (0, react.useState)(null);
+			(0, react.useEffect)(() => {
+				(async () => {
+					try {
+						const summary = await loadStorageSummary();
+						setDiskFree(summary.disk?.free_bytes ?? null);
+						setDiskTotal(summary.disk?.total_bytes ?? null);
+						setDiskThresholds(summary.thresholds ?? null);
+					} catch {}
+				})();
+			}, [updatedAt]);
+			return {
+				diskFree,
+				diskTotal,
+				diskThresholds,
+				diskPercent: diskFree !== null && diskTotal !== null && diskTotal > 0 ? diskFree / diskTotal * 100 : null,
+				setDiskThresholds
+			};
+		}
+		//#endregion
+		//#region src/hooks/useConsoleShortcuts.ts
+		/** 面板快捷键：r 刷新、/ 聚焦日志过滤、Esc 收起日志（有对话框时交给对话框）。 */
+		/**
+		* 注册面板快捷键。
+		* @param options - 刷新与收起日志回调
+		*/
+		function useConsoleShortcuts({ refresh, closeLog }) {
+			(0, react.useEffect)(() => {
+				const onKeyDown = (event) => {
+					const target = event.target instanceof HTMLElement ? event.target : null;
+					const typing = target !== null && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+					if (event.key === "Escape") {
+						if (document.querySelector("[role=\"dialog\"]") !== null) return;
+						closeLog();
+						return;
+					}
+					if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+					if (event.key === "r") {
+						event.preventDefault();
+						refresh();
+					}
+					if (event.key === "/") {
+						event.preventDefault();
+						document.querySelector(".bc-dock-filter")?.focus();
+					}
+				};
+				window.addEventListener("keydown", onKeyDown);
+				return () => window.removeEventListener("keydown", onKeyDown);
+			}, [refresh, closeLog]);
+		}
+		//#endregion
 		//#region src/ui/primitives.ts
 		const primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 		/** 宿主的按钮原子。 */
@@ -3436,69 +3497,6 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/SettingsIcon.tsx
-		/**
-		* 设置齿轮图标（内联 SVG，跟随当前文字色）。
-		* @param props - 逻辑尺寸，默认 16
-		* @returns 图标元素
-		*/
-		function SettingsIcon({ size = 16 }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: size,
-				height: size,
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.7",
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-					cx: "12",
-					cy: "12",
-					r: "3.2"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.11a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3a2 2 0 1 1 0-4h.11a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.55V3a2 2 0 1 1 4 0v.11a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.24.63.84 1.04 1.52 1.04H21a2 2 0 1 1 0 4h-.11a1.7 1.7 0 0 0-1.49 1z" })]
-			});
-		}
-		//#endregion
-		//#region src/ui/GraphIcon.tsx
-		/** 图谱入口图标：三个节点两两连线。 */
-		function GraphIcon() {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: "1em",
-				height: "1em",
-				viewBox: "0 0 16 16",
-				fill: "none",
-				"aria-hidden": "true",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-						d: "M3.2 3.5 12.6 8M3.2 12.5 12.6 8M3.2 3.5v9",
-						stroke: "currentColor",
-						strokeWidth: "1.2",
-						strokeLinecap: "round"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "3.2",
-						cy: "3.5",
-						r: "1.7",
-						fill: "currentColor"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "12.8",
-						cy: "8",
-						r: "1.7",
-						fill: "currentColor"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "3.2",
-						cy: "12.5",
-						r: "1.7",
-						fill: "currentColor"
-					})
-				]
-			});
-		}
-		//#endregion
 		//#region src/ui/graph/api.ts
 		/** 同源图谱代理请求。 */
 		async function graphGet(path, params) {
@@ -5633,123 +5631,6 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/MoreMenu.tsx
-		/**
-		* 头部「更多」菜单：把备份、清理备份、清理缓存、开机启动收纳成一个 ⋯ 入口。
-		*
-		* 菜单语义：立即备份 / 清理备份… / 清理缓存…（各自打开对话框）/ 开机启动（勾选态 = 已开启）。
-		* 外部点击、Esc、焦点归还都交给宿主的 Menu 原语，不自己维护浮层。
-		*/
-		/**
-		* 渲染「更多」图标按钮与它收纳的菜单。
-		* @param props - 开机启动状态、忙碌标记与各动作
-		* @returns 菜单入口（含锚定菜单）
-		*/
-		function MoreMenu({ autostart, busy, onBackup, onPrune, onCaches, onIndex, onAutoRecover, onCheckup, onStorage, onDependencies, onDiagnostics, onToggleAutostart, onShutdown }) {
-			const [open, setOpen] = (0, react.useState)(false);
-			const items = [
-				{
-					id: "backup",
-					label: busy === "backup" ? "备份中…" : "立即备份",
-					disabled: busy !== null
-				},
-				{
-					id: "prune",
-					label: "清理备份…",
-					disabled: busy !== null
-				},
-				{
-					id: "caches",
-					label: "清理缓存…",
-					disabled: busy !== null
-				},
-				{
-					type: "separator",
-					id: "index-separator"
-				},
-				{
-					id: "index",
-					label: "索引与嵌入状态…",
-					disabled: busy !== null
-				},
-				{
-					id: "auto-recover",
-					label: "自动恢复记录…",
-					disabled: busy !== null
-				},
-				{
-					id: "checkup",
-					label: "系统体检…",
-					disabled: busy !== null
-				},
-				{
-					id: "storage",
-					label: "存储概览…",
-					disabled: busy !== null
-				},
-				{
-					id: "dependencies",
-					label: "依赖关系…",
-					disabled: busy !== null
-				},
-				{
-					id: "diagnostics",
-					label: "下载诊断包",
-					disabled: busy !== null
-				}
-			];
-			if (autostart !== null && autostart.supported) items.push({
-				type: "separator",
-				id: "autostart-separator"
-			}, {
-				id: "autostart",
-				label: busy === "autostart" ? "设置中…" : "开机启动",
-				disabled: busy !== null
-			});
-			items.push({
-				type: "separator",
-				id: "shutdown-separator"
-			}, {
-				id: "shutdown",
-				label: "关闭启动器…",
-				disabled: busy !== null
-			});
-			const select = (id) => {
-				setOpen(false);
-				if (id === "backup") onBackup();
-				else if (id === "prune") onPrune();
-				else if (id === "caches") onCaches();
-				else if (id === "index") onIndex();
-				else if (id === "auto-recover") onAutoRecover();
-				else if (id === "checkup") onCheckup();
-				else if (id === "storage") onStorage();
-				else if (id === "dependencies") onDependencies();
-				else if (id === "diagnostics") onDiagnostics();
-				else if (id === "autostart") onToggleAutostart();
-				else if (id === "shutdown") onShutdown();
-			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Menu, {
-				open,
-				anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					className: "bc-icon-btn",
-					icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconEllipsis, { size: 16 }),
-					"aria-label": "更多操作",
-					"aria-haspopup": "menu",
-					"aria-expanded": open,
-					onClick: () => setOpen((value) => !value)
-				}),
-				items,
-				selectedId: autostart?.enabled === true ? "autostart" : void 0,
-				onSelect: select,
-				onClose: () => setOpen(false),
-				align: "end",
-				side: "bottom",
-				portal: true
-			});
-		}
-		//#endregion
 		//#region src/ui/time.ts
 		/**
 		* 时间戳小工具：管理器返回的时间戳有两种写法（ISO 带 T / 空格分隔），
@@ -6652,6 +6533,390 @@ window.__ModuleLoader__.load({
 					}, unit.name))
 				})]
 			});
+		}
+		//#endregion
+		//#region src/ui/GraphIcon.tsx
+		/** 图谱入口图标：三个节点两两连线。 */
+		function GraphIcon() {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: "1em",
+				height: "1em",
+				viewBox: "0 0 16 16",
+				fill: "none",
+				"aria-hidden": "true",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+						d: "M3.2 3.5 12.6 8M3.2 12.5 12.6 8M3.2 3.5v9",
+						stroke: "currentColor",
+						strokeWidth: "1.2",
+						strokeLinecap: "round"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "3.2",
+						cy: "3.5",
+						r: "1.7",
+						fill: "currentColor"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "12.8",
+						cy: "8",
+						r: "1.7",
+						fill: "currentColor"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "3.2",
+						cy: "12.5",
+						r: "1.7",
+						fill: "currentColor"
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/SettingsIcon.tsx
+		/**
+		* 设置齿轮图标（内联 SVG，跟随当前文字色）。
+		* @param props - 逻辑尺寸，默认 16
+		* @returns 图标元素
+		*/
+		function SettingsIcon({ size = 16 }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+				width: size,
+				height: size,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "1.7",
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+					cx: "12",
+					cy: "12",
+					r: "3.2"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.11a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3a2 2 0 1 1 0-4h.11a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.55V3a2 2 0 1 1 4 0v.11a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.24.63.84 1.04 1.52 1.04H21a2 2 0 1 1 0 4h-.11a1.7 1.7 0 0 0-1.49 1z" })]
+			});
+		}
+		//#endregion
+		//#region src/ui/MoreMenu.tsx
+		/**
+		* 头部「更多」菜单：把备份、清理备份、清理缓存、开机启动收纳成一个 ⋯ 入口。
+		*
+		* 菜单语义：立即备份 / 清理备份… / 清理缓存…（各自打开对话框）/ 开机启动（勾选态 = 已开启）。
+		* 外部点击、Esc、焦点归还都交给宿主的 Menu 原语，不自己维护浮层。
+		*/
+		/**
+		* 渲染「更多」图标按钮与它收纳的菜单。
+		* @param props - 开机启动状态、忙碌标记与各动作
+		* @returns 菜单入口（含锚定菜单）
+		*/
+		function MoreMenu({ autostart, busy, onBackup, onPrune, onCaches, onIndex, onAutoRecover, onCheckup, onStorage, onDependencies, onDiagnostics, onToggleAutostart, onShutdown }) {
+			const [open, setOpen] = (0, react.useState)(false);
+			const items = [
+				{
+					id: "backup",
+					label: busy === "backup" ? "备份中…" : "立即备份",
+					disabled: busy !== null
+				},
+				{
+					id: "prune",
+					label: "清理备份…",
+					disabled: busy !== null
+				},
+				{
+					id: "caches",
+					label: "清理缓存…",
+					disabled: busy !== null
+				},
+				{
+					type: "separator",
+					id: "index-separator"
+				},
+				{
+					id: "index",
+					label: "索引与嵌入状态…",
+					disabled: busy !== null
+				},
+				{
+					id: "auto-recover",
+					label: "自动恢复记录…",
+					disabled: busy !== null
+				},
+				{
+					id: "checkup",
+					label: "系统体检…",
+					disabled: busy !== null
+				},
+				{
+					id: "storage",
+					label: "存储概览…",
+					disabled: busy !== null
+				},
+				{
+					id: "dependencies",
+					label: "依赖关系…",
+					disabled: busy !== null
+				},
+				{
+					id: "diagnostics",
+					label: "下载诊断包",
+					disabled: busy !== null
+				}
+			];
+			if (autostart !== null && autostart.supported) items.push({
+				type: "separator",
+				id: "autostart-separator"
+			}, {
+				id: "autostart",
+				label: busy === "autostart" ? "设置中…" : "开机启动",
+				disabled: busy !== null
+			});
+			items.push({
+				type: "separator",
+				id: "shutdown-separator"
+			}, {
+				id: "shutdown",
+				label: "关闭启动器…",
+				disabled: busy !== null
+			});
+			const select = (id) => {
+				setOpen(false);
+				if (id === "backup") onBackup();
+				else if (id === "prune") onPrune();
+				else if (id === "caches") onCaches();
+				else if (id === "index") onIndex();
+				else if (id === "auto-recover") onAutoRecover();
+				else if (id === "checkup") onCheckup();
+				else if (id === "storage") onStorage();
+				else if (id === "dependencies") onDependencies();
+				else if (id === "diagnostics") onDiagnostics();
+				else if (id === "autostart") onToggleAutostart();
+				else if (id === "shutdown") onShutdown();
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Menu, {
+				open,
+				anchor: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					className: "bc-icon-btn",
+					icon: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconEllipsis, { size: 16 }),
+					"aria-label": "更多操作",
+					"aria-haspopup": "menu",
+					"aria-expanded": open,
+					onClick: () => setOpen((value) => !value)
+				}),
+				items,
+				selectedId: autostart?.enabled === true ? "autostart" : void 0,
+				onSelect: select,
+				onClose: () => setOpen(false),
+				align: "end",
+				side: "bottom",
+				portal: true
+			});
+		}
+		//#endregion
+		//#region src/ui/PanelHeader.tsx
+		/** 面板顶部：logo、运行计数、四类告警与操作入口。 */
+		/**
+		* 渲染面板顶部栏。
+		* @param props - 运行状态、告警与操作回调
+		* @returns 顶部栏元素
+		*/
+		function PanelHeader(props) {
+			const { unitsCount, runningCount, autostart, abnormalCount, cronAlerts, diskFree, diskPercent, diskThresholds, updatedAt, refreshing, busy, onFocusAbnormal, onOpenIndex, onOpenStorage, onOpenGraph, onOpenSettings, onRefresh, onBackup, onPrune, onCaches, onAutoRecover, onCheckup, onDependencies, onDiagnostics, onToggleAutostart, onShutdown } = props;
+			const autostartOn = autostart?.supported === true && autostart.enabled;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+				className: "bc-header",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bc-logo",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BrainConsoleIcon, {
+							size: 18,
+							title: "TiSenT Brain"
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h1", {
+						className: "bc-title",
+						children: "TiSenT Brain"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+						label: autostartOn ? "开机启动：已开启（⋯ 菜单里可关）" : "开机启动：未开启（⋯ 菜单里可开）",
+						side: "bottom",
+						delayMs: 150,
+						portal: true,
+						disabled: autostart === null || !autostart.supported,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-count",
+							"data-tone": unitsCount > 0 && runningCount === unitsCount ? "all" : void 0,
+							"data-autostart": autostartOn ? "on" : "off",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-count-dot" }), unitsCount === 0 ? "—" : `${runningCount} / ${unitsCount} 运行中`]
+						})
+					}),
+					abnormalCount > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "bc-header-alert",
+						title: "定位到第一个异常单元",
+						onClick: onFocusAbnormal,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-status-dot",
+								"aria-hidden": "true"
+							}),
+							abnormalCount,
+							" 个异常"
+						]
+					}),
+					(cronAlerts?.stale ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "bc-header-alert",
+						title: "查看过期的定时任务",
+						onClick: onOpenIndex,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-status-dot",
+								"aria-hidden": "true"
+							}),
+							cronAlerts?.stale,
+							" 个定时任务过期"
+						]
+					}),
+					(cronAlerts?.stale ?? 0) === 0 && (cronAlerts?.zombies ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "bc-header-alert",
+						title: "查看并清理失效心跳",
+						onClick: onOpenIndex,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-status-dot",
+								"aria-hidden": "true"
+							}),
+							cronAlerts?.zombies,
+							" 条失效心跳"
+						]
+					}),
+					diskFree !== null && diskThresholds !== null && diskFree / 1024 ** 3 < diskThresholds.warn_gb && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "bc-header-alert",
+						"data-tone": diskPercent !== null && diskPercent < diskThresholds.critical_percent ? "bad" : "warn",
+						title: "打开存储概览",
+						onClick: onOpenStorage,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-status-dot",
+								"aria-hidden": "true"
+							}),
+							"磁盘可用 ",
+							(diskFree / 1024 ** 3).toFixed(1),
+							" GB",
+							diskPercent !== null ? ` · ${diskPercent.toFixed(1)}%` : ""
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-header-actions",
+						children: [
+							updatedAt !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: "bc-updated",
+								children: ["最后刷新 ", updatedAt]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								label: "图谱",
+								icon: GraphIcon,
+								onClick: onOpenGraph
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								label: "设置",
+								icon: SettingsIcon,
+								onClick: onOpenSettings
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+								label: "刷新",
+								icon: IconRefresh,
+								busy: refreshing,
+								onClick: onRefresh
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MoreMenu, {
+								autostart,
+								busy,
+								onBackup,
+								onPrune,
+								onCaches,
+								onIndex: onOpenIndex,
+								onAutoRecover,
+								onCheckup,
+								onStorage: onOpenStorage,
+								onDependencies,
+								onDiagnostics,
+								onToggleAutostart,
+								onShutdown
+							})
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/ConsoleNotices.tsx
+		/** 连接失败与动作错误提示。 */
+		/**
+		* 渲染顶部提示条。
+		* @param props - 连接错误、动作错误与回调
+		* @returns 提示条（没有错误时返回空片段）
+		*/
+		function ConsoleNotices(props) {
+			const { connectionError, apiBase, busy, actionError, onStartManager, onRetry, onDismissActionError } = props;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [connectionError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-notice",
+				"data-kind": "connection",
+				role: "status",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-notice-body",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						className: "bc-notice-title",
+						children: [
+							"无法连接 brain_manager（",
+							apiBase,
+							"）"
+						]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						className: "bc-notice-text",
+						children: [connectionError, "。面板是管理器的前端，管理器没跑时无法启停单元，可由宿主代为拉起"]
+					})]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-notice-actions",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "outline",
+						disabled: busy !== null,
+						onClick: onStartManager,
+						children: busy === "manager" ? "启动中…" : "启动管理器"
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: onRetry,
+						children: "重试"
+					})]
+				})]
+			}), actionError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-notice",
+				"data-kind": "action",
+				role: "status",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-notice-body",
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bc-notice-text",
+						children: actionError
+					})
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-notice-actions",
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: onDismissActionError,
+						children: "知道了"
+					})
+				})]
+			})] });
 		}
 		//#endregion
 		//#region src/ui/metrics.ts
@@ -9091,6 +9356,11 @@ window.__ModuleLoader__.load({
 				log: logDock.log,
 				readLog: logDock.readLog
 			});
+			const disk = useDiskAlert(feed.updatedAt);
+			useConsoleShortcuts({
+				refresh: () => void feed.load(true),
+				closeLog: logDock.closeLog
+			});
 			const [backupOpen, setBackupOpen] = (0, react.useState)(false);
 			const [cacheOpen, setCacheOpen] = (0, react.useState)(false);
 			const [failedOpen, setFailedOpen] = (0, react.useState)(false);
@@ -9100,9 +9370,6 @@ window.__ModuleLoader__.load({
 			const [checkupOpen, setCheckupOpen] = (0, react.useState)(false);
 			const [storageOpen, setStorageOpen] = (0, react.useState)(false);
 			const [dependencyOpen, setDependencyOpen] = (0, react.useState)(false);
-			const [diskFree, setDiskFree] = (0, react.useState)(null);
-			const [diskTotal, setDiskTotal] = (0, react.useState)(null);
-			const [diskThresholds, setDiskThresholds] = (0, react.useState)(null);
 			const [settingsOpen, setSettingsOpen] = (0, react.useState)(false);
 			const [graphOpen, setGraphOpen] = (0, react.useState)(false);
 			const [uiPrefs, setUiPrefs] = (0, react.useState)(() => loadPrefs());
@@ -9188,10 +9455,9 @@ window.__ModuleLoader__.load({
 			const toggleGroupCollapsed = (group) => {
 				savePrefs({ collapsedGroups: uiPrefs.collapsedGroups.includes(group) ? uiPrefs.collapsedGroups.filter((name) => name !== group) : [...uiPrefs.collapsedGroups, group] });
 			};
-			const autostartOn = feed.autostart?.supported === true && feed.autostart.enabled;
+			feed.autostart?.supported === true && feed.autostart.enabled;
 			const dependentsByUnit = {};
 			for (const unit of feed.units) for (const dependency of unit.depends ?? []) dependentsByUnit[dependency] = [...dependentsByUnit[dependency] ?? [], unit.name];
-			const diskPercent = diskFree !== null && diskTotal !== null && diskTotal > 0 ? diskFree / diskTotal * 100 : null;
 			const now = Date.now();
 			const detailUnit = detailName === null ? void 0 : feed.units.find((unit) => unit.name === detailName);
 			const openLog = logDock.log;
@@ -9227,38 +9493,6 @@ window.__ModuleLoader__.load({
 					} catch {}
 				})();
 			}, [feed.updatedAt]);
-			(0, react.useEffect)(() => {
-				(async () => {
-					try {
-						const summary = await loadStorageSummary();
-						setDiskFree(summary.disk?.free_bytes ?? null);
-						setDiskTotal(summary.disk?.total_bytes ?? null);
-						setDiskThresholds(summary.thresholds ?? null);
-					} catch {}
-				})();
-			}, [feed.updatedAt]);
-			(0, react.useEffect)(() => {
-				const onKeyDown = (event) => {
-					const target = event.target instanceof HTMLElement ? event.target : null;
-					const typing = target !== null && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
-					if (event.key === "Escape") {
-						if (document.querySelector("[role=\"dialog\"]") !== null) return;
-						logDock.closeLog();
-						return;
-					}
-					if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
-					if (event.key === "r") {
-						event.preventDefault();
-						feed.load(true);
-					}
-					if (event.key === "/") {
-						event.preventDefault();
-						document.querySelector(".bc-dock-filter")?.focus();
-					}
-				};
-				window.addEventListener("keydown", onKeyDown);
-				return () => window.removeEventListener("keydown", onKeyDown);
-			}, [feed.load, logDock.closeLog]);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: "bc-root",
 				children: [
@@ -9266,190 +9500,45 @@ window.__ModuleLoader__.load({
 						className: "bc-scroll",
 						children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: "bc-inner",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
-								className: "bc-header",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-logo",
-										"aria-hidden": "true",
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BrainConsoleIcon, {
-											size: 18,
-											title: "TiSenT Brain"
-										})
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h1", {
-										className: "bc-title",
-										children: "TiSenT Brain"
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
-										label: autostartOn ? "开机启动：已开启（⋯ 菜单里可关）" : "开机启动：未开启（⋯ 菜单里可开）",
-										side: "bottom",
-										delayMs: 150,
-										portal: true,
-										disabled: feed.autostart === null || !feed.autostart.supported,
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: "bc-count",
-											"data-tone": feed.units.length > 0 && running === feed.units.length ? "all" : void 0,
-											"data-autostart": autostartOn ? "on" : "off",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-count-dot" }), feed.units.length === 0 ? "—" : `${running} / ${feed.units.length} 运行中`]
-										})
-									}),
-									abnormalCount > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-										type: "button",
-										className: "bc-header-alert",
-										title: "定位到第一个异常单元",
-										onClick: focusAbnormal,
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-status-dot",
-												"aria-hidden": "true"
-											}),
-											abnormalCount,
-											" 个异常"
-										]
-									}),
-									(cronAlerts?.stale ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-										type: "button",
-										className: "bc-header-alert",
-										title: "查看过期的定时任务",
-										onClick: () => setIndexOpen(true),
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-status-dot",
-												"aria-hidden": "true"
-											}),
-											cronAlerts?.stale,
-											" 个定时任务过期"
-										]
-									}),
-									(cronAlerts?.stale ?? 0) === 0 && (cronAlerts?.zombies ?? 0) > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-										type: "button",
-										className: "bc-header-alert",
-										title: "查看并清理失效心跳",
-										onClick: () => setIndexOpen(true),
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-status-dot",
-												"aria-hidden": "true"
-											}),
-											cronAlerts?.zombies,
-											" 条失效心跳"
-										]
-									}),
-									diskFree !== null && diskThresholds !== null && diskFree / 1024 ** 3 < diskThresholds.warn_gb && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-										type: "button",
-										className: "bc-header-alert",
-										"data-tone": diskPercent !== null && diskPercent < diskThresholds.critical_percent ? "bad" : "warn",
-										title: "打开存储概览",
-										onClick: () => setStorageOpen(true),
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-status-dot",
-												"aria-hidden": "true"
-											}),
-											"磁盘可用 ",
-											(diskFree / 1024 ** 3).toFixed(1),
-											" GB",
-											diskPercent !== null ? ` · ${diskPercent.toFixed(1)}%` : ""
-										]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-header-actions",
-										children: [
-											feed.updatedAt !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-												className: "bc-updated",
-												children: ["最后刷新 ", feed.updatedAt]
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-												label: "图谱",
-												icon: GraphIcon,
-												onClick: () => setGraphOpen(true)
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-												label: "设置",
-												icon: SettingsIcon,
-												onClick: () => setSettingsOpen(true)
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-												label: "刷新",
-												icon: IconRefresh,
-												busy: feed.refreshing,
-												onClick: () => void feed.load(true)
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MoreMenu, {
-												autostart: feed.autostart,
-												busy,
-												onBackup: () => void actions.backup(),
-												onPrune: () => setBackupOpen(true),
-												onCaches: () => setCacheOpen(true),
-												onIndex: () => setIndexOpen(true),
-												onAutoRecover: () => setAutoRecoverOpen(true),
-												onCheckup: () => setCheckupOpen(true),
-												onStorage: () => setStorageOpen(true),
-												onDependencies: () => setDependencyOpen(true),
-												onDiagnostics: downloadDiagnostics,
-												onToggleAutostart: () => void toggleAutostart(),
-												onShutdown: () => setShutdownOpen(true)
-											})
-										]
-									})
-								]
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(PanelHeader, {
+								unitsCount: feed.units.length,
+								runningCount: running,
+								autostart: feed.autostart,
+								abnormalCount,
+								cronAlerts,
+								diskFree: disk.diskFree,
+								diskPercent: disk.diskPercent,
+								diskThresholds: disk.diskThresholds,
+								updatedAt: feed.updatedAt,
+								refreshing: feed.refreshing,
+								busy,
+								onFocusAbnormal: focusAbnormal,
+								onOpenIndex: () => setIndexOpen(true),
+								onOpenStorage: () => setStorageOpen(true),
+								onOpenGraph: () => setGraphOpen(true),
+								onOpenSettings: () => setSettingsOpen(true),
+								onRefresh: () => void feed.load(true),
+								onBackup: () => void actions.backup(),
+								onPrune: () => setBackupOpen(true),
+								onCaches: () => setCacheOpen(true),
+								onAutoRecover: () => setAutoRecoverOpen(true),
+								onCheckup: () => setCheckupOpen(true),
+								onDependencies: () => setDependencyOpen(true),
+								onDiagnostics: downloadDiagnostics,
+								onToggleAutostart: () => void toggleAutostart(),
+								onShutdown: () => setShutdownOpen(true)
 							}), settingsOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsPage, {
 								onBack: () => setSettingsOpen(false),
-								onDiskThresholdsChanged: (thresholds) => setDiskThresholds(thresholds)
+								onDiskThresholdsChanged: disk.setDiskThresholds
 							}) : graphOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphView, { onBack: () => setGraphOpen(false) }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-								feed.connectionError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-notice",
-									"data-kind": "connection",
-									role: "status",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-notice-body",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: "bc-notice-title",
-											children: [
-												"无法连接 brain_manager（",
-												apiBaseUrl(),
-												"）"
-											]
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: "bc-notice-text",
-											children: [feed.connectionError, "。面板是管理器的前端，管理器没跑时无法启停单元，可由宿主代为拉起"]
-										})]
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-notice-actions",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-											size: "sm",
-											variant: "outline",
-											disabled: busy !== null,
-											onClick: () => void startManager(),
-											children: busy === "manager" ? "启动中…" : "启动管理器"
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-											size: "sm",
-											variant: "ghost",
-											onClick: () => void feed.load(true),
-											children: "重试"
-										})]
-									})]
-								}),
-								actions.actionError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-notice",
-									"data-kind": "action",
-									role: "status",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-notice-body",
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-notice-text",
-											children: actions.actionError
-										})
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-notice-actions",
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-											size: "sm",
-											variant: "ghost",
-											onClick: () => actions.setActionError(null),
-											children: "知道了"
-										})
-									})]
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConsoleNotices, {
+									connectionError: feed.connectionError,
+									apiBase: apiBaseUrl(),
+									busy,
+									actionError: actions.actionError,
+									onStartManager: () => void startManager(),
+									onRetry: () => void feed.load(true),
+									onDismissActionError: () => actions.setActionError(null)
 								}),
 								feed.overview !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(OverviewTiles, {
 									overview: feed.overview,
