@@ -1,3 +1,8 @@
+## 第一百六十轮：图谱持续动画不再每帧改相机（2026-11-13）
+
+- **根因**：`display.animate` 为真时模拟永不冷却，`settledRef` 永远为 false；camera fit 的结束条件依赖 settled，所以 fit 从不停，持续每帧 `setZoom/setPan`，触发 React 重渲染，400 节点帧率从 60 掉到约 28。
+- **修复**：fit 记录开始时间，1.5s 后接近目标即结束，最长 2.5s 强制结束；之后相机稳定，模拟继续动画。
+- **实测**：400 节点帧计数器从约 28/s 恢复到 **60–61/s**；zoom 稳定在 0.178；E2E 全绿。
 ## 第一百五十九轮：Host 路由按域拆分（2026-11-13）
 
 - **拆分**：`src/routes.ts` 从 696 行降到 427 行；Pur/画布设置/导入/弹出页移到 `src/pur-routes.ts`（283 行），system/open 与 note-open 移到 `src/system-routes.ts`（68 行）。
