@@ -3432,6 +3432,16 @@ window.__ModuleLoader__.load({
 			max_nodes: maxNodes,
 			min_weight: minWeight
 		});
+		/** 搜索节点：结果可能缺 degree，补 1 供布局使用。 */
+		const searchGraphNodes = async (query, limit = 12) => {
+			return ((await graphGet("search", {
+				q: query,
+				limit
+			})).nodes ?? []).map((node) => ({
+				...node,
+				degree: typeof node.degree === "number" ? node.degree : 1
+			}));
+		};
 		/**
 		* 从某个节点展开邻居。
 		* @param concept - 起始节点 id
@@ -3547,12 +3557,13 @@ window.__ModuleLoader__.load({
 		function drawGraph(canvas, layout, options) {
 			const ctx = canvas.getContext("2d");
 			if (ctx === null) return;
-			const { camera, view, hoveredId, palette, dpr } = options;
+			const { camera, view, hoveredId, selectedId, palette, dpr } = options;
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, view.width, view.height);
 			const points = [];
 			for (const node of layout.nodes) points.push(worldToScreen(camera, node.x, node.y, view));
 			const hovered = hoveredId === null ? -1 : layout.nodes.findIndex((node) => node.id === hoveredId);
+			const selected = selectedId === null ? -1 : layout.nodes.findIndex((node) => node.id === selectedId);
 			const hoveredLinks = /* @__PURE__ */ new Set();
 			if (hovered >= 0) layout.links.forEach((link, index) => {
 				if (link.source === hovered || link.target === hovered) hoveredLinks.add(index);
@@ -3585,9 +3596,11 @@ window.__ModuleLoader__.load({
 				ctx.beginPath();
 				ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
 				ctx.fill();
-				if (index === hovered) {
-					ctx.strokeStyle = palette.ring;
-					ctx.lineWidth = 1.6;
+				if (index === hovered || index === selected) {
+					ctx.strokeStyle = index === selected ? palette.nodeConcept : palette.ring;
+					ctx.lineWidth = index === selected ? 2 : 1.6;
+					ctx.beginPath();
+					ctx.arc(point.x, point.y, radius + (index === selected ? 2 : 0), 0, Math.PI * 2);
 					ctx.stroke();
 				}
 				if (index === hovered || node.degree >= 18 && camera.zoom >= .4) labels.push({
@@ -3597,10 +3610,23 @@ window.__ModuleLoader__.load({
 					active: index === hovered
 				});
 			}
-			for (const label of labels.slice(0, 24)) {
+			const placed = [];
+			for (const label of labels) {
+				const text = label.text.length > 34 ? `${label.text.slice(0, 33)}…` : label.text;
+				const width = Math.min(text.length, 34) * 6.4 + 8;
+				const rect = {
+					x1: label.x - width / 2,
+					x2: label.x + width / 2,
+					y1: label.y,
+					y2: label.y + 14
+				};
+				if (!label.active) {
+					if (placed.length >= 24) break;
+					if (placed.some((other) => !(rect.x2 < other.x1 || rect.x1 > other.x2 || rect.y2 < other.y1 || rect.y1 > other.y2))) continue;
+				}
+				placed.push(rect);
 				ctx.globalAlpha = label.active ? 1 : .75;
 				ctx.fillStyle = label.active ? palette.labelActive : palette.label;
-				const text = label.text.length > 34 ? `${label.text.slice(0, 33)}…` : label.text;
 				ctx.fillText(text, label.x, label.y);
 			}
 			ctx.globalAlpha = 1;
@@ -3824,11 +3850,20 @@ window.__ModuleLoader__.load({
 					edges.push(edge);
 				}
 			}
+			const degree = /* @__PURE__ */ new Map();
+			for (const edge of edges) {
+				degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
+				degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
+			}
+			const degreeNodes = nodes.map((node) => ({
+				...node,
+				degree: degree.get(node.id) ?? node.degree ?? 1
+			}));
 			return {
 				...current,
-				nodes,
+				nodes: degreeNodes,
 				edges,
-				node_count: nodes.length,
+				node_count: degreeNodes.length,
 				edge_count: edges.length
 			};
 		}
@@ -3846,6 +3881,12 @@ window.__ModuleLoader__.load({
 			const [networks, setNetworks] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [types, setTypes] = (0, react.useState)(/* @__PURE__ */ new Set());
 			const [hoveredId, setHoveredId] = (0, react.useState)(null);
+			const [hoverPoint, setHoverPoint] = (0, react.useState)(null);
+			const [selectedId, setSelectedId] = (0, react.useState)(null);
+			const [pendingFocus, setPendingFocus] = (0, react.useState)(null);
+			const [searchQuery, setSearchQuery] = (0, react.useState)("");
+			const [searchResults, setSearchResults] = (0, react.useState)([]);
+			const [searching, setSearching] = (0, react.useState)(false);
 			const [zoomLabel, setZoomLabel] = (0, react.useState)(1);
 			const [expanding, setExpanding] = (0, react.useState)(null);
 			const [palette] = (0, react.useState)(readGraphPalette);
@@ -3862,6 +3903,7 @@ window.__ModuleLoader__.load({
 			});
 			const layoutRef = (0, react.useRef)(null);
 			const hoveredRef = (0, react.useRef)(null);
+			const selectedRef = (0, react.useRef)(null);
 			const dragRef = (0, react.useRef)(null);
 			const previousRef = (0, react.useRef)(/* @__PURE__ */ new Map());
 			(0, react.useEffect)(() => {
@@ -3922,6 +3964,7 @@ window.__ModuleLoader__.load({
 					camera: cameraRef.current,
 					view: viewRef.current,
 					hoveredId: hoveredRef.current,
+					selectedId: selectedRef.current,
 					palette,
 					dpr: window.devicePixelRatio || 1
 				});
@@ -3982,9 +4025,34 @@ window.__ModuleLoader__.load({
 				updateCamera
 			]);
 			(0, react.useEffect)(() => {
+				const query = searchQuery.trim();
+				if (query === "") {
+					setSearchResults([]);
+					setSearching(false);
+					return;
+				}
+				setSearching(true);
+				const timer = window.setTimeout(() => {
+					(async () => {
+						try {
+							setSearchResults(await searchGraphNodes(query));
+						} catch (e) {
+							setError(reasonOf(e));
+						} finally {
+							setSearching(false);
+						}
+					})();
+				}, 250);
+				return () => window.clearTimeout(timer);
+			}, [searchQuery]);
+			(0, react.useEffect)(() => {
 				hoveredRef.current = hoveredId;
 				draw();
 			}, [hoveredId, draw]);
+			(0, react.useEffect)(() => {
+				selectedRef.current = selectedId;
+				draw();
+			}, [selectedId, draw]);
 			(0, react.useEffect)(() => {
 				const canvas = canvasRef.current;
 				if (canvas === null) return;
@@ -4009,6 +4077,41 @@ window.__ModuleLoader__.load({
 					setExpanding(null);
 				}
 			};
+			const centerOn = (node) => {
+				updateCamera({
+					x: node.x,
+					y: node.y,
+					zoom: Math.max(.6, cameraRef.current.zoom)
+				});
+			};
+			const focusNode = (id) => {
+				setSelectedId(id);
+				const node = layoutRef.current?.nodes.find((candidate) => candidate.id === id);
+				if (node !== void 0) {
+					centerOn(node);
+					return;
+				}
+				setPendingFocus(id);
+				expand(id);
+			};
+			(0, react.useEffect)(() => {
+				if (pendingFocus === null) return;
+				let attempts = 0;
+				let timer = 0;
+				const locate = () => {
+					const node = layoutRef.current?.nodes.find((candidate) => candidate.id === pendingFocus);
+					if (node !== void 0 && attempts >= 3) {
+						setPendingFocus(null);
+						centerOn(node);
+						return;
+					}
+					attempts += 1;
+					if (attempts < 12) timer = window.setTimeout(locate, 150);
+					else setPendingFocus(null);
+				};
+				locate();
+				return () => window.clearTimeout(timer);
+			}, [pendingFocus, updateCamera]);
 			const resetView = () => {
 				const layout = layoutRef.current;
 				if (layout === null) return;
@@ -4021,6 +4124,7 @@ window.__ModuleLoader__.load({
 				return next;
 			};
 			const sortedNodes = (0, react.useMemo)(() => [...sample?.nodes ?? []].sort((a, b) => b.degree - a.degree).slice(0, 12), [sample]);
+			const selectedNode = sample?.nodes.find((node) => node.id === selectedId) ?? null;
 			const networkList = sample?.sample.networks ?? [];
 			const totals = sample?.totals;
 			const stats = totals === void 0 ? "采样中…" : `${totals.edges.toLocaleString()} 边 / ${totals.nodes.toLocaleString()} 节点 · 当前采样 ${visible.edges.length} 边 / ${visible.nodes.length} 节点`;
@@ -4099,6 +4203,42 @@ window.__ModuleLoader__.load({
 								variant: "ghost",
 								onClick: resetView,
 								children: "重置视图"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-graph-search",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										className: "bc-graph-search-input",
+										placeholder: "搜索节点（概念 / 笔记 / 代码）",
+										"aria-label": "搜索节点",
+										value: searchQuery,
+										onChange: (event) => setSearchQuery(event.target.value)
+									}),
+									searching && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-graph-value",
+										children: "搜索中…"
+									}),
+									searchQuery.trim() !== "" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-graph-search-results",
+										children: [searchResults.length === 0 && !searching && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+											className: "bc-graph-search-empty",
+											children: "没有匹配"
+										}), searchResults.map((node) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+											type: "button",
+											className: "bc-graph-search-item",
+											title: node.id,
+											onClick: () => {
+												setSearchQuery("");
+												setSearchResults([]);
+												focusNode(node.id);
+											},
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: node.label }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+												className: "bc-graph-node-degree",
+												children: node.type
+											})]
+										}, node.id))]
+									})
+								]
 							})
 						]
 					}),
@@ -4144,55 +4284,119 @@ window.__ModuleLoader__.load({
 						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 							className: "bc-graph-canvas-wrap",
 							ref: wrapRef,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("canvas", {
-								ref: canvasRef,
-								className: "bc-graph-canvas",
-								"data-nodes": visible.nodes.length,
-								"data-edges": visible.edges.length,
-								"data-zoom": zoomLabel.toFixed(2),
-								onPointerDown: (event) => {
-									event.currentTarget.setPointerCapture(event.pointerId);
-									dragRef.current = {
-										x: event.clientX,
-										y: event.clientY,
-										moved: false
-									};
-								},
-								onPointerMove: (event) => {
-									const drag = dragRef.current;
-									const canvas = event.currentTarget;
-									if (drag !== null) {
-										const dx = event.clientX - drag.x;
-										const dy = event.clientY - drag.y;
-										if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
-										drag.x = event.clientX;
-										drag.y = event.clientY;
-										updateCamera(panBy(cameraRef.current, dx, dy));
-										return;
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("canvas", {
+									ref: canvasRef,
+									className: "bc-graph-canvas",
+									"data-nodes": visible.nodes.length,
+									"data-edges": visible.edges.length,
+									"data-zoom": zoomLabel.toFixed(2),
+									"data-selected": selectedId ?? "",
+									onPointerDown: (event) => {
+										event.currentTarget.setPointerCapture(event.pointerId);
+										dragRef.current = {
+											x: event.clientX,
+											y: event.clientY,
+											moved: false
+										};
+									},
+									onPointerMove: (event) => {
+										const drag = dragRef.current;
+										const canvas = event.currentTarget;
+										if (drag !== null) {
+											const dx = event.clientX - drag.x;
+											const dy = event.clientY - drag.y;
+											if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+											drag.x = event.clientX;
+											drag.y = event.clientY;
+											updateCamera(panBy(cameraRef.current, dx, dy));
+											return;
+										}
+										const rect = canvas.getBoundingClientRect();
+										const point = {
+											x: event.clientX - rect.left,
+											y: event.clientY - rect.top
+										};
+										const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, point.x, point.y);
+										setHoveredId(hit?.id ?? null);
+										setHoverPoint(hit !== null ? point : null);
+									},
+									onPointerUp: (event) => {
+										const drag = dragRef.current;
+										dragRef.current = null;
+										if (drag === null || drag.moved) return;
+										const rect = event.currentTarget.getBoundingClientRect();
+										const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top);
+										if (hit !== null) {
+											setSelectedId(hit.id);
+											expand(hit.id);
+										}
+									},
+									onPointerLeave: () => {
+										setHoveredId(null);
+										setHoverPoint(null);
 									}
-									const rect = canvas.getBoundingClientRect();
-									setHoveredId(hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top)?.id ?? null);
-								},
-								onPointerUp: (event) => {
-									const drag = dragRef.current;
-									dragRef.current = null;
-									if (drag === null || drag.moved) return;
-									const rect = event.currentTarget.getBoundingClientRect();
-									const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, event.clientX - rect.left, event.clientY - rect.top);
-									if (hit !== null) expand(hit.id);
-								},
-								onPointerLeave: () => setHoveredId(null)
-							}), expanding !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-graph-expanding",
-								children: [
-									"正在展开 ",
-									expanding,
-									"…"
-								]
-							})]
+								}),
+								expanding !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-graph-expanding",
+									children: [
+										"正在展开 ",
+										expanding,
+										"…"
+									]
+								}),
+								hoveredId !== null && hoverPoint !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: "bc-graph-tooltip",
+									style: {
+										left: hoverPoint.x + 12,
+										top: hoverPoint.y + 12
+									},
+									children: hoveredId
+								})
+							]
 						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
 							className: "bc-graph-side",
 							children: [
+								selectedNode !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-graph-selected",
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+											className: "bc-graph-selected-title",
+											children: "已选中"
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+											className: "bc-graph-selected-id",
+											title: selectedNode.id,
+											children: selectedNode.id
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-graph-selected-meta",
+											children: [
+												"类型 ",
+												TYPE_ITEMS.find((item) => item.key === selectedNode.type)?.label ?? selectedNode.type,
+												" · 度数 ",
+												selectedNode.degree
+											]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-graph-selected-actions",
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+												size: "sm",
+												variant: "ghost",
+												onClick: () => void expand(selectedNode.id),
+												children: "展开邻居"
+											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+												size: "sm",
+												variant: "ghost",
+												onClick: () => {
+													const node = layoutRef.current?.nodes.find((candidate) => candidate.id === selectedNode.id);
+													if (node !== void 0) centerOn(node);
+												},
+												children: "居中"
+											})]
+										})
+									]
+								}),
 								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", { children: "高度数节点" }),
 								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 									className: "bc-graph-node-list",
@@ -4200,7 +4404,10 @@ window.__ModuleLoader__.load({
 										type: "button",
 										className: "bc-graph-node-btn",
 										title: node.id,
-										onClick: () => void expand(node.id),
+										onClick: () => {
+											setSelectedId(node.id);
+											expand(node.id);
+										},
 										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 											className: "bc-graph-node-label",
 											children: node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label
@@ -6902,6 +7109,100 @@ window.__ModuleLoader__.load({
 @media (max-width: 780px) {
   .bc-graph-body { flex-direction: column; }
   .bc-graph-side { width: auto; flex-basis: auto; }
+}
+
+.bc-graph-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bc-graph-search-input {
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  width: 220px;
+}
+.bc-graph-search-results {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  z-index: 5;
+  min-width: 240px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.bc-graph-search-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+.bc-graph-search-item:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.bc-graph-search-empty {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  padding: 4px 6px;
+}
+.bc-graph-selected {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bc-graph-selected-title {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-selected-id {
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, monospace);
+  overflow-wrap: anywhere;
+}
+.bc-graph-selected-meta {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.bc-graph-selected-actions {
+  display: flex;
+  gap: 4px;
+}
+.bc-graph-tooltip {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  background: var(--dsw-alias-bg-layer-2, #1b1b20);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bc-settings {

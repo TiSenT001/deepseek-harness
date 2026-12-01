@@ -74,6 +74,15 @@ export const loadGraphSample = (
 ): Promise<GraphSample> =>
   graphGet<GraphSample>('sample', { max_edges: maxEdges, max_nodes: maxNodes, min_weight: minWeight })
 
+/** 搜索节点：结果可能缺 degree，补 1 供布局使用。 */
+export const searchGraphNodes = async (query: string, limit = 12): Promise<GraphNode[]> => {
+  const answer = await graphGet<{ query: string; nodes: GraphNode[]; count: number }>('search', { q: query, limit })
+  return (answer.nodes ?? []).map((node) => ({
+    ...node,
+    degree: typeof node.degree === 'number' ? node.degree : 1,
+  }))
+}
+
 /**
  * 从某个节点展开邻居。
  * @param concept - 起始节点 id

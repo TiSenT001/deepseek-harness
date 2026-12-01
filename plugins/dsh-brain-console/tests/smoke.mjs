@@ -632,9 +632,19 @@ try {
       if (edgesAfter > edgesBefore) break
     }
     if (!(edgesAfter > edgesBefore)) throw new Error(`点击节点未展开边: ${edgesBefore} → ${edgesAfter}`)
+    // 搜索 → 选中 → 详情
+    await page.locator('.bc-graph-search-input').fill('brain')
+    await page.waitForSelector('.bc-graph-search-item', { timeout: 10000 })
+    const searchCount = await page.locator('.bc-graph-search-item').count()
+    await page.locator('.bc-graph-search-item').first().click()
+    await page.waitForTimeout(2000)
+    const selected = (await page.locator('.bc-graph-selected').innerText()).trim()
+    if (!selected.includes('度数')) throw new Error(`选中节点详情缺失: ${selected.slice(0, 80)}`)
+    const selectedId = await canvas.getAttribute('data-selected')
+    if (!selectedId) throw new Error('canvas 未记录选中节点')
     await page.locator('.bc-graph').getByRole('button', { name: '返回面板' }).click()
     await page.waitForTimeout(600)
-    return `${nodes} 节点 · ${edgesBefore}→${edgesAfter} 边 · 缩放 ${zoomBefore}→${zoomAfter}`
+    return `${nodes} 节点 · ${edgesBefore}→${edgesAfter} 边 · 缩放 ${zoomBefore}→${zoomAfter} · 搜索 ${searchCount} · 选中 ${selectedId.slice(0, 18)}`
   })
 
   await soft('首页分组可折叠且记忆', async () => {
@@ -668,6 +678,8 @@ try {
           thresholds: { warn_gb: 10, critical_percent: 2 },
         }),
       }))
+      // route 注册是异步的；给 mock 一点时间生效，避免第二次刷新仍命中旧 handler
+      await page.waitForTimeout(250)
     }
     const refresh = async () => {
       await page.locator('.bc-header').getByRole('button', { name: '刷新' }).first().click()
