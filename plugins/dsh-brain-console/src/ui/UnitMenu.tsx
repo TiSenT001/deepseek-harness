@@ -16,6 +16,8 @@ export interface UnitMenuProps {
   disabled: boolean
   /** 打开该单元的详情对话框 */
   onDetail: (name: string) => void
+  /** 重启该单元（会短暂中断） */
+  onRestart: (name: string) => void
   /** 切换持久意愿（下次管理器启动是否恢复） */
   onToggleEnabled: (name: string, enabled: boolean) => void
   /** 接管：重启为管理器直接子进程 */
@@ -27,19 +29,20 @@ export interface UnitMenuProps {
  * @param props - 单元快照与单元级动作
  * @returns 菜单入口（含锚定菜单）
  */
-export function UnitMenu({ unit, disabled, onDetail, onToggleEnabled, onAdopt }: UnitMenuProps): JSX.Element {
+export function UnitMenu({ unit, disabled, onDetail, onRestart, onToggleEnabled, onAdopt }: UnitMenuProps): JSX.Element {
   const [open, setOpen] = useState(false)
-  const items: SharedMenuEntry[] = [
-    { id: 'detail', label: '查看详情' },
-    { id: 'enabled', label: '随管理器启动', disabled },
-  ]
+  const items: SharedMenuEntry[] = []
+  if (unit.running) items.push({ id: 'restart', label: '重启（短暂中断）', disabled })
+  items.push({ id: 'detail', label: '查看详情' })
+  items.push({ id: 'enabled', label: '随管理器启动', disabled })
   if (unit.running && unit.child_of_manager === false) {
     items.push({ id: 'adopt', label: '接管为子进程（会重启）', disabled })
   }
 
   const select = (id: string): void => {
     setOpen(false)
-    if (id === 'detail') onDetail(unit.name)
+    if (id === 'restart') onRestart(unit.name)
+    else if (id === 'detail') onDetail(unit.name)
     else if (id === 'enabled') onToggleEnabled(unit.name, !unit.enabled)
     else if (id === 'adopt') onAdopt(unit.name)
   }
