@@ -1654,6 +1654,387 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/checkup/format.ts
+		/** 把毫秒格式化成一位小数的秒。 */
+		function seconds(ms) {
+			return ms === void 0 ? "—" : `${(ms / 1e3).toFixed(1)}s`;
+		}
+		/** 数字变化：上涨用 +，下降用 −，不变返回空。 */
+		function diff(before, after) {
+			if (before === null || before === void 0 || after === null || after === void 0) return "";
+			const delta = after - before;
+			if (delta === 0) return "";
+			return delta > 0 ? `（+${delta}）` : `（${delta}）`;
+		}
+		/** 按天聚合历史：每天取最后一次。 */
+		function aggregateDaily(history) {
+			const byDay = /* @__PURE__ */ new Map();
+			for (const item of history) {
+				const day = item.at.slice(0, 10);
+				const existing = byDay.get(day);
+				if (existing === void 0 || item.at > existing.at) byDay.set(day, item);
+			}
+			return [...byDay.values()].sort((left, right) => left.at.localeCompare(right.at));
+		}
+		/** 生成三行趋势数据。 */
+		function buildTrendRows(daily, report) {
+			return [
+				{
+					label: "总表",
+					values: daily.map((item) => item.total_tables).filter((value) => value !== null),
+					current: report?.total_tables ?? null
+				},
+				{
+					label: "待核实空表",
+					values: daily.map((item) => item.empty),
+					current: report?.empty_unknown.length ?? null
+				},
+				{
+					label: "膨胀表",
+					values: daily.map((item) => item.bloated),
+					current: report?.bloated_tables.length ?? null
+				}
+			];
+		}
+		/** 复制摘要用的 Markdown。 */
+		function buildSummary(result) {
+			const report = result?.ok ? result.report : void 0;
+			const orphans = report?.orphan_tables ?? [];
+			const empty = report?.empty_unknown ?? [];
+			const bloated = report?.bloated_tables ?? [];
+			const previous = result?.previous ?? null;
+			const lines = [`## 系统体检 ${result?.at ?? ""}`.trim(), ""];
+			lines.push(`- 总表：${report?.total_tables ?? "—"}`);
+			lines.push(`- 孤儿表：${orphans.length}`);
+			lines.push(`- 待核实空表：${empty.length}${empty.length > 0 ? `（${empty.join("、")}）` : ""}`);
+			const bloatText = bloated.map(([table, count]) => `${table} ${typeof count === "number" ? count.toLocaleString("zh-CN") : String(count)} 行`).join("、");
+			lines.push(`- 膨胀表：${bloated.length}${bloatText === "" ? "" : `（${bloatText}）`}`);
+			lines.push(`- 耗时：${seconds(result?.elapsed_ms)}`);
+			if (previous !== null) lines.push(`- 较上次（${previous.at}）：总表 ${previous.total_tables ?? "—"} · 空表 ${previous.empty} · 膨胀 ${previous.bloated}`);
+			return lines.join("\n");
+		}
+		//#endregion
+		//#region src/ui/checkup/CheckupSummary.tsx
+		/** 体检指标卡与「较上次」对比。 */
+		/**
+		* 渲染指标网格与对比行。
+		* @param props - 体检结果
+		* @returns 指标区元素
+		*/
+		function CheckupSummary({ result }) {
+			const report = result?.ok ? result.report : void 0;
+			if (report === void 0 || result === null) return null;
+			const orphans = report.orphan_tables;
+			const empty = report.empty_unknown;
+			const bloated = report.bloated_tables;
+			const previous = result.previous ?? null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-grid",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "总表数" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: report.total_tables })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						"data-tone": orphans.length > 0 ? "bad" : void 0,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "孤儿表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: orphans.length })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						"data-tone": empty.length > 0 ? "warn" : void 0,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "待核实空表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: empty.length })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						"data-tone": bloated.length > 0 ? "warn" : void 0,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "膨胀表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: bloated.length })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "耗时" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: seconds(result.elapsed_ms) })]
+					})
+				]
+			}), previous !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-delta",
+				children: [
+					"较上次（",
+					previous.at,
+					"）：总表 ",
+					previous.total_tables ?? "—",
+					" → ",
+					report.total_tables,
+					diff(previous.total_tables, report.total_tables),
+					" · ",
+					"孤儿 ",
+					previous.orphan,
+					" → ",
+					orphans.length,
+					diff(previous.orphan, orphans.length),
+					" · ",
+					"空表 ",
+					previous.empty,
+					" → ",
+					empty.length,
+					diff(previous.empty, empty.length),
+					" · ",
+					"膨胀 ",
+					previous.bloated,
+					" → ",
+					bloated.length,
+					diff(previous.bloated, bloated.length)
+				]
+			})] });
+		}
+		//#endregion
+		//#region src/ui/checkup/CheckupTables.tsx
+		/** 体检问题清单：孤儿表、待核实空表（源码引用）、膨胀表（列结构）。 */
+		/** 一个可展开的膨胀表行：点开列结构。 */
+		function BloatRow({ name, count, info, open, busy, onToggle }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-bloat",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "bc-checkup-row bc-checkup-row-btn",
+					"aria-expanded": open,
+					onClick: onToggle,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bc-cron-name",
+						children: name
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [typeof count === "number" ? count.toLocaleString("zh-CN") : String(count), " 行"] })]
+				}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-checkup-columns",
+					children: [
+						busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-index-note",
+							children: "读取列结构…"
+						}),
+						!busy && info?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-backup-error",
+							children: info.error ?? "读取失败"
+						}),
+						!busy && info?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: "bc-index-note",
+								children: [
+									"共 ",
+									info.columns?.length ?? 0,
+									" 列 · ",
+									info.rows?.toLocaleString("zh-CN"),
+									" 行"
+								]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-checkup-tags",
+								children: (info.columns ?? []).map((column) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-checkup-tag",
+									title: `${column.type || "ANY"}${column.notnull ? " NOT NULL" : ""}${column.pk ? " PRIMARY KEY" : ""}`,
+									children: [column.name, /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-checkup-tag-type",
+										children: [column.type || "—", column.pk ? " · pk" : ""]
+									})]
+								}, column.name))
+							}),
+							((info.indexes ?? []).length > 0 || (info.triggers ?? []).length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-checkup-index",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-index-note",
+										children: [
+											"索引 ",
+											info.indexes?.length ?? 0,
+											" 个",
+											(info.triggers ?? []).length > 0 ? ` · 触发器 ${info.triggers?.length}` : ""
+										]
+									}),
+									(info.indexes ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-checkup-tag",
+										"data-tone": "warn",
+										children: "无索引，可考虑补"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+										className: "bc-checkup-tags",
+										children: (info.indexes ?? []).map((index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: "bc-checkup-tag",
+											children: [
+												index.name,
+												index.unique ? " · unique" : "",
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-checkup-tag-type",
+													children: index.columns.join(", ")
+												})
+											]
+										}, index.name))
+									})
+								]
+							})
+						] })
+					]
+				})]
+			});
+		}
+		/**
+		* 渲染问题清单。
+		* @param props - 体检报告
+		* @returns 问题清单元素
+		*/
+		function CheckupTables({ report }) {
+			const [tables, setTables] = (0, react.useState)({});
+			const [openTable, setOpenTable] = (0, react.useState)(null);
+			const [tableBusy, setTableBusy] = (0, react.useState)(null);
+			const [usage, setUsage] = (0, react.useState)({});
+			const [openUsage, setOpenUsage] = (0, react.useState)(null);
+			const [usageBusy, setUsageBusy] = (0, react.useState)(null);
+			const orphans = report.orphan_tables;
+			const empty = report.empty_unknown;
+			const bloated = report.bloated_tables;
+			const toggleTable = async (name) => {
+				if (openTable === name) {
+					setOpenTable(null);
+					return;
+				}
+				setOpenTable(name);
+				if (tables[name] !== void 0) return;
+				setTableBusy(name);
+				try {
+					const info = await loadTableInfo(name);
+					setTables((prev) => ({
+						...prev,
+						[name]: info
+					}));
+				} catch (e) {
+					setTables((prev) => ({
+						...prev,
+						[name]: {
+							ok: false,
+							error: reasonOf(e)
+						}
+					}));
+				} finally {
+					setTableBusy(null);
+				}
+			};
+			const toggleUsage = async (name) => {
+				if (openUsage === name) {
+					setOpenUsage(null);
+					return;
+				}
+				setOpenUsage(name);
+				if (usage[name] !== void 0) return;
+				setUsageBusy(name);
+				try {
+					const info = await loadTableUsage(name);
+					setUsage((prev) => ({
+						...prev,
+						[name]: info
+					}));
+				} catch (e) {
+					setUsage((prev) => ({
+						...prev,
+						[name]: {
+							ok: false,
+							error: reasonOf(e)
+						}
+					}));
+				} finally {
+					setUsageBusy(null);
+				}
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				orphans.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-checkup-section",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "孤儿表（空 + 无写路径，可 DROP）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-tags",
+						children: orphans.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-checkup-tag",
+							"data-tone": "bad",
+							children: table
+						}, table))
+					})]
+				}),
+				empty.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-checkup-section",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "待核实空表（空 + 有写路径，点击看源码引用）" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "bc-checkup-tags",
+							children: empty.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "bc-checkup-tag bc-checkup-tag-btn",
+								"data-tone": "warn",
+								"aria-expanded": openUsage === table,
+								onClick: () => void toggleUsage(table),
+								children: table
+							}, table))
+						}),
+						openUsage !== null && empty.includes(openUsage) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-checkup-usage",
+							children: [
+								usageBusy === openUsage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-index-note",
+									children: "扫描源码引用…"
+								}),
+								usageBusy !== openUsage && usage[openUsage]?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-backup-error",
+									children: usage[openUsage]?.error ?? "扫描失败"
+								}),
+								usageBusy !== openUsage && usage[openUsage]?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-index-note",
+										children: [
+											openUsage,
+											" · 扫描 ",
+											usage[openUsage]?.scanned,
+											" 个文件 · ",
+											(usage[openUsage]?.matches ?? []).length,
+											" 处引用"
+										]
+									}),
+									(usage[openUsage]?.matches ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-index-note",
+										children: "没有找到引用"
+									}),
+									(usage[openUsage]?.matches ?? []).map((match) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-checkup-usage-row",
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: "bc-checkup-use-file",
+											children: [
+												match.file,
+												":",
+												match.line
+											]
+										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: match.text })]
+									}, `${match.file}:${match.line}`))
+								] })
+							]
+						})
+					]
+				}),
+				bloated.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-checkup-section",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "膨胀表（行数超过 10 万，点开看列结构）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-list",
+						children: bloated.map(([table, count]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BloatRow, {
+							name: String(table),
+							count: count ?? "—",
+							info: tables[String(table)],
+							open: openTable === String(table),
+							busy: tableBusy === String(table),
+							onToggle: () => void toggleTable(String(table))
+						}, String(table)))
+					})]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-index-sample",
+					children: [
+						"已知事件驱动空表 ",
+						report.known_event_driven,
+						" 个（列在 system_checkup.py 的白名单里，属正常）"
+					]
+				})
+			] });
+		}
+		//#endregion
 		//#region src/ui/download.ts
 		/**
 		* 浏览器下载工具：统一 Blob / 直链两种下载，避免各对话框重复写 anchor 逻辑。
@@ -1799,25 +2180,8 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/SystemCheckupDialog.tsx
-		/**
-		* 系统体检：跑 `tools/system_checkup.py --json` 的四类只读检查。
-		*
-		* 空表 / 孤儿表 / 膨胀表来自 sqlite 统计与源码 grep，约 2 秒；结果只读展示，
-		* 不提供任何清理动作（DROP 表这类操作留给命令行）。每次体检会留一行摘要，
-		* 本对话框展示「较上次」对比与最近几次历史；膨胀表可下钻看列结构与行数。
-		*/
-		/** 把毫秒格式化成一位小数的秒。 */
-		function seconds(ms) {
-			return ms === void 0 ? "—" : `${(ms / 1e3).toFixed(1)}s`;
-		}
-		/** 数字变化：上涨用 +，下降用 −，不变返回空。 */
-		function diff(before, after) {
-			if (before === null || before === void 0 || after === null || after === void 0) return "";
-			const delta = after - before;
-			if (delta === 0) return "";
-			return delta > 0 ? `（+${delta}）` : `（${delta}）`;
-		}
+		//#region src/ui/checkup/CheckupHistory.tsx
+		/** 体检历史：按天聚合、趋势、导出与清空。 */
 		/** 一条历史记录的摘要行。 */
 		function HistoryRow({ item }) {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -1834,228 +2198,22 @@ window.__ModuleLoader__.load({
 				]
 			});
 		}
-		/** 一个可展开的膨胀表行：点开列结构。 */
-		function BloatRow({ name, count, info, open, busy, onToggle }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				className: "bc-checkup-bloat",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "bc-checkup-row bc-checkup-row-btn",
-					"aria-expanded": open,
-					onClick: onToggle,
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: "bc-cron-name",
-						children: name
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [typeof count === "number" ? count.toLocaleString("zh-CN") : String(count), " 行"] })]
-				}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: "bc-checkup-columns",
-					children: [
-						busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-index-note",
-							children: "读取列结构…"
-						}),
-						!busy && info?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-backup-error",
-							children: info.error ?? "读取失败"
-						}),
-						!busy && info?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-								className: "bc-index-note",
-								children: [
-									"共 ",
-									info.columns?.length ?? 0,
-									" 列 · ",
-									info.rows?.toLocaleString("zh-CN"),
-									" 行"
-								]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-checkup-tags",
-								children: (info.columns ?? []).map((column) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: "bc-checkup-tag",
-									title: `${column.type || "ANY"}${column.notnull ? " NOT NULL" : ""}${column.pk ? " PRIMARY KEY" : ""}`,
-									children: [column.name, /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-checkup-tag-type",
-										children: [column.type || "—", column.pk ? " · pk" : ""]
-									})]
-								}, column.name))
-							}),
-							((info.indexes ?? []).length > 0 || (info.triggers ?? []).length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-checkup-index",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-index-note",
-										children: [
-											"索引 ",
-											info.indexes?.length ?? 0,
-											" 个",
-											(info.triggers ?? []).length > 0 ? ` · 触发器 ${info.triggers?.length}` : ""
-										]
-									}),
-									(info.indexes ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-checkup-tag",
-										"data-tone": "warn",
-										children: "无索引，可考虑补"
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-checkup-tags",
-										children: (info.indexes ?? []).map((index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: "bc-checkup-tag",
-											children: [
-												index.name,
-												index.unique ? " · unique" : "",
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-checkup-tag-type",
-													children: index.columns.join(", ")
-												})
-											]
-										}, index.name))
-									})
-								]
-							})
-						] })
-					]
-				})]
-			});
-		}
 		/**
-		* 渲染系统体检对话框。
-		* @param props - 关闭回调
-		* @returns 对话框元素（挂载即跑一次，可重跑）
+		* 渲染历史体检区。
+		* @param props - 历史记录、清空回调与错误上报
+		* @returns 历史区元素
 		*/
-		function SystemCheckupDialog({ onClose }) {
-			const [result, setResult] = (0, react.useState)(null);
-			const [running, setRunning] = (0, react.useState)(false);
-			const [error, setError] = (0, react.useState)(null);
-			const [tables, setTables] = (0, react.useState)({});
-			const [openTable, setOpenTable] = (0, react.useState)(null);
-			const [tableBusy, setTableBusy] = (0, react.useState)(null);
-			const [usage, setUsage] = (0, react.useState)({});
-			const [openUsage, setOpenUsage] = (0, react.useState)(null);
-			const [usageBusy, setUsageBusy] = (0, react.useState)(null);
-			const { copied, copy } = useCopy();
+		function CheckupHistory({ history, report, clearing, onClear, onError }) {
 			const [armedClear, setArmedClear] = (0, react.useState)(false);
-			const [clearing, setClearing] = (0, react.useState)(false);
-			const run = async () => {
-				setRunning(true);
-				setError(null);
+			const daily = aggregateDaily(history);
+			const trendRows = buildTrendRows(daily, report);
+			if (history.length === 0) return null;
+			const clear = async () => {
 				try {
-					setResult(await loadSystemCheckup());
-				} catch (e) {
-					setError(reasonOf(e));
-					setResult(null);
-				} finally {
-					setRunning(false);
-				}
-			};
-			(0, react.useEffect)(() => {
-				run();
-			}, []);
-			const toggleTable = async (name) => {
-				if (openTable === name) {
-					setOpenTable(null);
-					return;
-				}
-				setOpenTable(name);
-				if (tables[name] !== void 0) return;
-				setTableBusy(name);
-				try {
-					const info = await loadTableInfo(name);
-					setTables((prev) => ({
-						...prev,
-						[name]: info
-					}));
-				} catch (e) {
-					setTables((prev) => ({
-						...prev,
-						[name]: {
-							ok: false,
-							error: reasonOf(e)
-						}
-					}));
-				} finally {
-					setTableBusy(null);
-				}
-			};
-			const toggleUsage = async (name) => {
-				if (openUsage === name) {
-					setOpenUsage(null);
-					return;
-				}
-				setOpenUsage(name);
-				if (usage[name] !== void 0) return;
-				setUsageBusy(name);
-				try {
-					const info = await loadTableUsage(name);
-					setUsage((prev) => ({
-						...prev,
-						[name]: info
-					}));
-				} catch (e) {
-					setUsage((prev) => ({
-						...prev,
-						[name]: {
-							ok: false,
-							error: reasonOf(e)
-						}
-					}));
-				} finally {
-					setUsageBusy(null);
-				}
-			};
-			const report = result?.ok ? result.report : void 0;
-			const orphans = report?.orphan_tables ?? [];
-			const empty = report?.empty_unknown ?? [];
-			const bloated = report?.bloated_tables ?? [];
-			const previous = result?.previous ?? null;
-			const history = result?.history ?? [];
-			const dailyHistory = (() => {
-				const byDay = /* @__PURE__ */ new Map();
-				for (const item of history) {
-					const day = item.at.slice(0, 10);
-					const existing = byDay.get(day);
-					if (existing === void 0 || item.at > existing.at) byDay.set(day, item);
-				}
-				return [...byDay.values()].sort((left, right) => left.at.localeCompare(right.at));
-			})();
-			const trendRows = [
-				{
-					label: "总表",
-					values: dailyHistory.map((item) => item.total_tables).filter((value) => value !== null),
-					current: report?.total_tables ?? null
-				},
-				{
-					label: "待核实空表",
-					values: dailyHistory.map((item) => item.empty),
-					current: empty.length
-				},
-				{
-					label: "膨胀表",
-					values: dailyHistory.map((item) => item.bloated),
-					current: bloated.length
-				}
-			];
-			const buildSummary = () => {
-				const lines = [`## 系统体检 ${result?.at ?? ""}`.trim(), ""];
-				lines.push(`- 总表：${report?.total_tables ?? "—"}`);
-				lines.push(`- 孤儿表：${orphans.length}`);
-				lines.push(`- 待核实空表：${empty.length}${empty.length > 0 ? `（${empty.join("、")}）` : ""}`);
-				const bloatText = bloated.map(([table, count]) => `${table} ${typeof count === "number" ? count.toLocaleString("zh-CN") : String(count)} 行`).join("、");
-				lines.push(`- 膨胀表：${bloated.length}${bloatText === "" ? "" : `（${bloatText}）`}`);
-				lines.push(`- 耗时：${seconds(result?.elapsed_ms)}`);
-				if (previous !== null) lines.push(`- 较上次（${previous.at}）：总表 ${previous.total_tables ?? "—"} · 空表 ${previous.empty} · 膨胀 ${previous.bloated}`);
-				return lines.join("\n");
-			};
-			const clearHistory = async () => {
-				setClearing(true);
-				try {
-					await clearCheckupHistory();
+					await onClear();
 					setArmedClear(false);
-					await run();
 				} catch (e) {
-					setError(`清空失败：${reasonOf(e)}`);
-				} finally {
-					setClearing(false);
+					onError(e instanceof Error ? e.message : String(e));
 				}
 			};
 			const exportCsv = () => {
@@ -2080,8 +2238,162 @@ window.__ModuleLoader__.load({
 					history
 				});
 			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
+				className: "bc-checkup-history",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", { children: [
+						"历史体检（",
+						history.length,
+						" 条 / ",
+						daily.length,
+						" 天）"
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-history-actions",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: history.length === 0,
+								onClick: exportCsv,
+								children: "导出 CSV"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: history.length === 0,
+								onClick: exportJson,
+								children: "导出 JSON"
+							}),
+							armedClear ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: clearing,
+								onClick: () => void clear(),
+								children: "确认清空"
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: clearing,
+								onClick: () => setArmedClear(false),
+								children: "取消"
+							})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: clearing,
+								onClick: () => setArmedClear(true),
+								children: "清空历史"
+							})
+						]
+					}),
+					daily.length >= 2 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-trend",
+						children: trendRows.map((row) => {
+							const min = row.values.length > 0 ? Math.min(...row.values) : null;
+							const max = row.values.length > 0 ? Math.max(...row.values) : null;
+							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-checkup-trend-row",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: row.label }),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Sparkline, {
+										values: row.values,
+										height: 18,
+										className: "bc-checkup-spark"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-checkup-trend-range",
+										children: min === null ? "—" : `${min}–${max}`
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: row.current ?? "—" })
+								]
+							}, row.label);
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-history-list",
+						children: [...daily].reverse().map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(HistoryRow, { item }, `day-${item.at}`))
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-index-note",
+						children: [
+							history.length,
+							" 条记录按天聚合为 ",
+							daily.length,
+							" 天（列表与趋势都显示每天最后一次）"
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/checkup/useSystemCheckup.ts
+		/** 体检数据：跑检查、清空历史并重跑。 */
+		/**
+		* 管理体检结果。
+		* @returns 结果、运行状态与动作
+		*/
+		function useSystemCheckup() {
+			const [result, setResult] = (0, react.useState)(null);
+			const [running, setRunning] = (0, react.useState)(false);
+			const [error, setError] = (0, react.useState)(null);
+			const [clearing, setClearing] = (0, react.useState)(false);
+			const run = (0, react.useCallback)(async () => {
+				setRunning(true);
+				setError(null);
+				try {
+					setResult(await loadSystemCheckup());
+				} catch (e) {
+					setError(reasonOf(e));
+					setResult(null);
+				} finally {
+					setRunning(false);
+				}
+			}, []);
+			(0, react.useEffect)(() => {
+				run();
+			}, [run]);
+			return {
+				result,
+				running,
+				error,
+				clearing,
+				setError,
+				run,
+				clearHistory: (0, react.useCallback)(async () => {
+					setClearing(true);
+					try {
+						await clearCheckupHistory();
+						await run();
+					} catch (e) {
+						setError(`清空失败：${reasonOf(e)}`);
+					} finally {
+						setClearing(false);
+					}
+				}, [run])
+			};
+		}
+		//#endregion
+		//#region src/ui/SystemCheckupDialog.tsx
+		/**
+		* 系统体检：跑 `tools/system_checkup.py --json` 的四类只读检查。
+		*
+		* 空表 / 孤儿表 / 膨胀表来自 sqlite 统计与源码 grep，约 2 秒；结果只读展示，
+		* 不提供任何清理动作（DROP 表这类操作留给命令行）。每次体检会留一行摘要，
+		* 本对话框展示「较上次」对比与最近几次历史；膨胀表可下钻看列结构与行数。
+		*/
+		/**
+		* 渲染系统体检对话框。
+		* @param props - 关闭回调
+		* @returns 对话框元素（挂载即跑一次，可重跑）
+		*/
+		function SystemCheckupDialog({ onClose }) {
+			const { result, running, error, clearing, setError, run, clearHistory } = useSystemCheckup();
+			const { copied, copy } = useCopy();
+			const report = result?.ok ? result.report : void 0;
+			const history = result?.history ?? [];
+			const problemCount = report === void 0 ? 0 : report.orphan_tables.length + report.empty_unknown.length + report.bloated_tables.length;
 			const copySummary = async () => {
-				if (!await copy(buildSummary())) setError("复制失败：浏览器拒绝了剪贴板写入");
+				if (!await copy(buildSummary(result))) setError("复制失败：浏览器拒绝了剪贴板写入");
 			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
 				open: true,
@@ -2127,245 +2439,19 @@ window.__ModuleLoader__.load({
 					report !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-checkup",
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-checkup-grid",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-cell",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "总表数" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: report.total_tables })]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-cell",
-										"data-tone": orphans.length > 0 ? "bad" : void 0,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "孤儿表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: orphans.length })]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-cell",
-										"data-tone": empty.length > 0 ? "warn" : void 0,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "待核实空表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: empty.length })]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-cell",
-										"data-tone": bloated.length > 0 ? "warn" : void 0,
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "膨胀表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: bloated.length })]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-cell",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "耗时" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: seconds(result?.elapsed_ms) })]
-									})
-								]
-							}),
-							previous !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-checkup-delta",
-								children: [
-									"较上次（",
-									previous.at,
-									"）：总表 ",
-									previous.total_tables ?? "—",
-									" → ",
-									report.total_tables,
-									diff(previous.total_tables, report.total_tables),
-									" · ",
-									"孤儿 ",
-									previous.orphan,
-									" → ",
-									orphans.length,
-									diff(previous.orphan, orphans.length),
-									" · ",
-									"空表 ",
-									previous.empty,
-									" → ",
-									empty.length,
-									diff(previous.empty, empty.length),
-									" · ",
-									"膨胀 ",
-									previous.bloated,
-									" → ",
-									bloated.length,
-									diff(previous.bloated, bloated.length)
-								]
-							}),
-							orphans.length === 0 && empty.length === 0 && bloated.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupSummary, { result }),
+							problemCount === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: "bc-backup-done",
 								role: "status",
 								children: "没有发现需要处理的问题。"
 							}),
-							orphans.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-								className: "bc-checkup-section",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "孤儿表（空 + 无写路径，可 DROP）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-checkup-tags",
-									children: orphans.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-checkup-tag",
-										"data-tone": "bad",
-										children: table
-									}, table))
-								})]
-							}),
-							empty.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-								className: "bc-checkup-section",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "待核实空表（空 + 有写路径，点击看源码引用）" }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-checkup-tags",
-										children: empty.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-											type: "button",
-											className: "bc-checkup-tag bc-checkup-tag-btn",
-											"data-tone": "warn",
-											"aria-expanded": openUsage === table,
-											onClick: () => void toggleUsage(table),
-											children: table
-										}, table))
-									}),
-									openUsage !== null && empty.includes(openUsage) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-usage",
-										children: [
-											usageBusy === openUsage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-index-note",
-												children: "扫描源码引用…"
-											}),
-											usageBusy !== openUsage && usage[openUsage]?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-												className: "bc-backup-error",
-												children: usage[openUsage]?.error ?? "扫描失败"
-											}),
-											usageBusy !== openUsage && usage[openUsage]?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-index-note",
-													children: [
-														openUsage,
-														" · 扫描 ",
-														usage[openUsage]?.scanned,
-														" 个文件 · ",
-														(usage[openUsage]?.matches ?? []).length,
-														" 处引用"
-													]
-												}),
-												(usage[openUsage]?.matches ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-index-note",
-													children: "没有找到引用"
-												}),
-												(usage[openUsage]?.matches ?? []).map((match) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-													className: "bc-checkup-usage-row",
-													children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-														className: "bc-checkup-use-file",
-														children: [
-															match.file,
-															":",
-															match.line
-														]
-													}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: match.text })]
-												}, `${match.file}:${match.line}`))
-											] })
-										]
-									})
-								]
-							}),
-							bloated.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-								className: "bc-checkup-section",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "膨胀表（行数超过 10 万，点开看列结构）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-checkup-list",
-									children: bloated.map(([table, count]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BloatRow, {
-										name: String(table),
-										count: count ?? "—",
-										info: tables[String(table)],
-										open: openTable === String(table),
-										busy: tableBusy === String(table),
-										onToggle: () => void toggleTable(String(table))
-									}, String(table)))
-								})]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-index-sample",
-								children: [
-									"已知事件驱动空表 ",
-									report.known_event_driven,
-									" 个（列在 system_checkup.py 的白名单里，属正常）"
-								]
-							}),
-							history.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
-								className: "bc-checkup-history",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", { children: [
-										"历史体检（",
-										history.length,
-										" 条 / ",
-										dailyHistory.length,
-										" 天）"
-									] }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-history-actions",
-										children: [
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												disabled: history.length === 0,
-												onClick: () => exportCsv(),
-												children: "导出 CSV"
-											}),
-											/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												disabled: history.length === 0,
-												onClick: () => exportJson(),
-												children: "导出 JSON"
-											}),
-											armedClear ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												disabled: clearing,
-												onClick: () => void clearHistory(),
-												children: "确认清空"
-											}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												disabled: clearing,
-												onClick: () => setArmedClear(false),
-												children: "取消"
-											})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-												size: "sm",
-												variant: "ghost",
-												disabled: clearing,
-												onClick: () => setArmedClear(true),
-												children: "清空历史"
-											})
-										]
-									}),
-									dailyHistory.length >= 2 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-checkup-trend",
-										children: trendRows.map((row) => {
-											const min = row.values.length > 0 ? Math.min(...row.values) : null;
-											const max = row.values.length > 0 ? Math.max(...row.values) : null;
-											return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-												className: "bc-checkup-trend-row",
-												children: [
-													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: row.label }),
-													/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Sparkline, {
-														values: row.values,
-														height: 18,
-														className: "bc-checkup-spark"
-													}),
-													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-														className: "bc-checkup-trend-range",
-														children: min === null ? "—" : `${min}–${max}`
-													}),
-													/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: row.current ?? "—" })
-												]
-											}, row.label);
-										})
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-checkup-history-list",
-										children: [...dailyHistory].reverse().map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(HistoryRow, { item }, `day-${item.at}`))
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-index-note",
-										children: [
-											history.length,
-											" 条记录按天聚合为 ",
-											dailyHistory.length,
-											" 天（列表与趋势都显示每天最后一次）"
-										]
-									})
-								]
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupTables, { report }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupHistory, {
+								history,
+								report,
+								clearing,
+								onClear: clearHistory,
+								onError: setError
 							})
 						]
 					})
