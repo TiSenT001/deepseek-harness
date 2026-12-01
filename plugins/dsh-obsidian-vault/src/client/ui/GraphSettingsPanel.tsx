@@ -250,6 +250,7 @@ function NumberControl({ control, value, label, onChange }: {
       <input
         type="number"
         className={css.graphText}
+        aria-label={label}
         min={control.min}
         step={control.step}
         value={draft}
