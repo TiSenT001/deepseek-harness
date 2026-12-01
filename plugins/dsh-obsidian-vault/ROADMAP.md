@@ -1,3 +1,9 @@
+## 第一百五十六轮：Pūr 懒加载边界收口（2026-11-13）
+
+- **发现**：拆分后 `FileView` 直接 import `pur/lazy.tsx`，违反 `docs/BOUNDARIES.md` 的“工作区只能走 integration.ts”规则，`check-boundaries` 失败。
+- **修复**：`integration.ts` 公开 `PurStudioLazy`，FileView 改从 integration 导入；边界检查重新通过。
+- **文档**：更新 README 的测试数与节点缩放描述，更新 BOUNDARIES 的公开入口说明。
+- **验证**：`tsc` 0、780/780、`node scripts/check-boundaries.mjs` 通过。
 ## 第一百五十五轮：Pūr 懒加载与插件包验证（2026-11-13）
 
 - **实测**：浏览器点「打开 Pur Studio」只触发一次 `client.pur.js?rev=...` 请求，无页面错误，画布正常渲染（状态栏「已选中 0 个元素，缩放 100%」）。
