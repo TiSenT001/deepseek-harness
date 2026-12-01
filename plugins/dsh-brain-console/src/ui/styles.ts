@@ -522,11 +522,25 @@ const STYLES = `
 }
 .bc-graph-toolbar {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+.bc-graph-toolbar-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.bc-graph-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
   font-size: 11px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
 }
 .bc-graph-toolbar label {
   display: inline-flex;

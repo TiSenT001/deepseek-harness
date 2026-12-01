@@ -666,6 +666,8 @@ try {
 
   await soft('磁盘低余量时顶部出现告警', async () => {
     const mock = async (totalGb, freeGb) => {
+      // 先移除旧 handler 再注册新的，避免第二次 mock 未生效时仍命中旧数据
+      await page.unroute('**/storage/summary*')
       await page.route('**/storage/summary*', (route) => route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -678,16 +680,23 @@ try {
           thresholds: { warn_gb: 10, critical_percent: 2 },
         }),
       }))
-      // route 注册是异步的；给 mock 一点时间生效，避免第二次刷新仍命中旧 handler
+      // route 注册是异步的；给 mock 一点时间生效
       await page.waitForTimeout(250)
     }
     const refresh = async () => {
       await page.locator('.bc-header').getByRole('button', { name: '刷新' }).first().click()
       await page.waitForTimeout(2200)
     }
+    const waitFree = async (gb) => {
+      await page.waitForFunction((value) => {
+        const chip = document.querySelector('.bc-header-alert')
+        return chip !== null && (chip.textContent ?? '').includes(`${value} GB`)
+      }, gb, { timeout: 6000 }).catch(() => {})
+    }
     // 红档：可用 2GB / 总量 653GB → 占比 0.3% < 2%
     await mock(653, 2)
     await refresh()
+    await waitFree('2.0')
     const redChip = page.locator('.bc-header-alert', { hasText: '磁盘可用' })
     const redCount = await redChip.count()
     const redTone = redCount > 0 ? await redChip.first().getAttribute('data-tone') : null
@@ -695,6 +704,7 @@ try {
     // 黄档：可用 8GB / 总量 200GB → 占比 4% ≥ 2%，但 8GB < 10GB
     await mock(200, 8)
     await refresh()
+    await waitFree('8.0')
     const yellowTone = (await redChip.count()) > 0 ? await redChip.first().getAttribute('data-tone') : null
     let opened = 0
     if ((await redChip.count()) > 0) {
