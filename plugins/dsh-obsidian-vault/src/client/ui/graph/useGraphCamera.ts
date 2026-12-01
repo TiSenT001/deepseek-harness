@@ -70,8 +70,6 @@ export function useGraphCamera({ positionsRef, loopRef, settledRef }: GraphCamer
   const panTargetRef = useRef<{ x: number; y: number } | null>(null)
   /** While true the camera continuously frames the whole graph. */
   const fitRef = useRef(false)
-  /** When the current fit started, so continuous animation cannot chase forever. */
-  const fitStartedAtRef = useRef(0)
   /** Never zoom out past the last full-graph fit; below it the dots merge. */
   const zoomFloorRef = useRef(ZOOM_MIN)
   /** Node the camera centres on while fitting; null centres the bounding box. */
@@ -89,7 +87,6 @@ export function useGraphCamera({ positionsRef, loopRef, settledRef }: GraphCamer
   const fit = useCallback((focus: string | null) => {
     focusRef.current = focus
     fitRef.current = true
-    fitStartedAtRef.current = performance.now()
   }, [])
 
   const glideTo = useCallback((x: number, y: number) => {
@@ -235,13 +232,12 @@ export function useGraphCamera({ positionsRef, loopRef, settledRef }: GraphCamer
       // End zoom-to-fit once the settled camera has reached its target. A cool
       // notification that fired before the fit request would otherwise leave
       // the loop chasing a still image forever.
-      const fitAge = performance.now() - fitStartedAtRef.current
-      if (fitRef.current && (settledRef.current || fitAge > 1500)) {
+      if (fitRef.current && settledRef.current) {
         const camera = cameraRef.current
         const target = panTargetRef.current
         const panDone = target === null
           || Math.hypot(target.x - camera.panX, target.y - camera.panY) < 0.5
-        if ((panDone && Math.abs(zoomTargetRef.current - camera.zoom) <= 0.002) || fitAge > 2500) {
+        if (panDone && Math.abs(zoomTargetRef.current - camera.zoom) <= 0.002) {
           fitRef.current = false
           panTargetRef.current = null
         }
