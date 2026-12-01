@@ -21,27 +21,16 @@ import { useLogDock } from './hooks/useLogDock.ts'
 import { useDiskAlert } from './hooks/useDiskAlert.ts'
 import { useConsoleShortcuts } from './hooks/useConsoleShortcuts.ts'
 import { loadPrefs, savePrefs, subscribePrefs } from './prefs.ts'
-import { BackupDialog } from './ui/BackupDialog.tsx'
-import { CacheDialog } from './ui/CacheDialog.tsx'
-import { ConfirmDialog } from './ui/ConfirmDialog.tsx'
 import { reasonOf } from './ui/errors.ts'
-import { FailedEdgesDialog } from './ui/FailedEdgesDialog.tsx'
-import { AutoRecoverDialog } from './ui/AutoRecoverDialog.tsx'
-import { SystemCheckupDialog } from './ui/SystemCheckupDialog.tsx'
-import { StorageDialog } from './ui/StorageDialog.tsx'
-import { DependencyDialog } from './ui/DependencyDialog.tsx'
 import { SettingsPage } from './ui/SettingsPage.tsx'
 import { downloadUrl } from './ui/download.ts'
 import { GraphView } from './ui/GraphView.tsx'
 import { IndexHealthDialog } from './ui/IndexHealthDialog.tsx'
-import { GroupActionDialog } from './ui/GroupActionDialog.tsx'
-import { LogDock } from './ui/LogDock.tsx'
 import { Button, StateDot } from './ui/primitives.ts'
 import { OverviewTiles } from './ui/StatTiles.tsx'
-import { TrendDialog } from './ui/TrendDialog.tsx'
-import { UnitDetailDialog } from './ui/UnitDetailDialog.tsx'
 import { UnitSection } from './ui/UnitSection.tsx'
 import { PanelHeader } from './ui/PanelHeader.tsx'
+import { ConsoleDialogs, type PanelDialogKey } from './ui/ConsoleDialogs.tsx'
 import { ConsoleNotices } from './ui/ConsoleNotices.tsx'
 import { metricSpec, type MetricKey } from './ui/metrics.ts'
 import { ensureConsoleStyles } from './ui/styles.ts'
@@ -158,6 +147,21 @@ export function ConsolePage(): JSX.Element {
       actions.setActionError(`${logDock.logName ?? '日志'} 清空失败：${reasonOf(error)}`)
     } finally {
       setClearLogOpen(false)
+    }
+  }
+
+  const closeDialog = (key: PanelDialogKey): void => {
+    switch (key) {
+      case 'backup': setBackupOpen(false); break
+      case 'cache': setCacheOpen(false); break
+      case 'failed': setFailedOpen(false); break
+      case 'index': setIndexOpen(false); break
+      case 'autoRecover': setAutoRecoverOpen(false); break
+      case 'checkup': setCheckupOpen(false); break
+      case 'storage': setStorageOpen(false); break
+      case 'dependency': setDependencyOpen(false); break
+      case 'clearLog': setClearLogOpen(false); break
+      case 'shutdown': setShutdownOpen(false); break
     }
   }
 
@@ -330,140 +334,45 @@ export function ConsolePage(): JSX.Element {
         </div>
       </div>
 
-      {backupOpen && (
-        <BackupDialog
-          load={loadBackups}
-          prune={pruneBackups}
-            restore={restoreBackup}
-          onChanged={() => { void feed.load() }}
-          onClose={() => setBackupOpen(false)}
-        />
-      )}
+      <ConsoleDialogs
+        open={{
+          backup: backupOpen,
+          cache: cacheOpen,
+          failed: failedOpen,
+          index: indexOpen,
+          autoRecover: autoRecoverOpen,
+          checkup: checkupOpen,
+          storage: storageOpen,
+          dependency: dependencyOpen,
+          clearLog: clearLogOpen,
+          shutdown: shutdownOpen,
+        }}
+        trend={trend}
+        detailUnit={detailUnit}
+        stopGroup={stopGroup}
+        restartGroup={restartGroup}
+        stopUnit={stopUnit}
+        units={feed.units}
+        dependentsByUnit={dependentsByUnit}
+        history={history}
+        now={now}
+        running={running}
+        busy={busy}
+        actions={actions}
+        logDock={logDock}
+        onClose={closeDialog}
+        onCloseTrend={() => setTrend(null)}
+        onCloseDetail={() => setDetailName(null)}
+        onCloseStopGroup={() => setStopGroup(null)}
+        onCloseRestartGroup={() => setRestartGroup(null)}
+        onCloseStopUnit={() => setStopUnit(null)}
+        onOpenFailed={() => { setTrend(null); setFailedOpen(true) }}
+        onOpenUnit={(name) => { setDependencyOpen(false); setDetailName(name) }}
+        onChanged={() => void feed.load()}
+        onShutdown={() => void shutdownManager()}
+        onClearLog={() => void confirmClearLog()}
+      />
 
-      {trend !== null && (
-        <TrendDialog
-          metric={metricSpec(trend)}
-          points={history?.points ?? []}
-          onOpenFailed={trend === 'failure_edges' ? () => { setTrend(null); setFailedOpen(true) } : undefined}
-          onClose={() => setTrend(null)}
-        />
-      )}
-
-      {failedOpen && (
-        <FailedEdgesDialog load={loadFailedEdges} onClose={() => setFailedOpen(false)} />
-      )}
-
-      {indexOpen && <IndexHealthDialog onClose={() => setIndexOpen(false)} />}
-  {autoRecoverOpen && <AutoRecoverDialog onClose={() => setAutoRecoverOpen(false)} />}
-  {checkupOpen && <SystemCheckupDialog onClose={() => setCheckupOpen(false)} />}
-  {storageOpen && <StorageDialog onClose={() => setStorageOpen(false)} />}
-  {dependencyOpen && (
-    <DependencyDialog
-      units={feed.units}
-      onOpenUnit={(name) => { setDependencyOpen(false); setDetailName(name) }}
-      onClose={() => setDependencyOpen(false)}
-    />
-  )}
-
-      {cacheOpen && (
-        <CacheDialog
-          load={loadCaches}
-          prune={pruneCaches}
-          onClose={() => setCacheOpen(false)}
-        />
-      )}
-
-      {stopGroup !== null && (
-        <GroupActionDialog
-          title={`停止「${stopGroup.group}」`}
-          description={`将停止 ${stopGroup.names.length} 个正在运行的单元，并写入抑制清单`}
-          names={stopGroup.names}
-          note="停止后它们不会随管理器启动自动恢复，需要手动再点启动"
-          confirmLabel={`停止 ${stopGroup.names.length} 个`}
-          busyLabel="停止中…"
-          busy={busy === `stop-group:${stopGroup.group}`}
-          onCancel={() => setStopGroup(null)}
-          onConfirm={() => { void actions.stopGroupNow(stopGroup.group, stopGroup.names).finally(() => setStopGroup(null)) }}
-        />
-      )}
-
-      {restartGroup !== null && (
-        <GroupActionDialog
-          title={`重启「${restartGroup.group}」`}
-          description={`将重启 ${restartGroup.names.length} 个正在运行的单元`}
-          names={restartGroup.names}
-          note="重启会中断它们几秒到十几秒；期间依赖它们的调用可能失败"
-          confirmLabel={`重启 ${restartGroup.names.length} 个`}
-          busyLabel="重启中…"
-          busy={busy === `restart-group:${restartGroup.group}`}
-          onCancel={() => setRestartGroup(null)}
-          onConfirm={() => { void actions.restartGroupNow(restartGroup.group, restartGroup.names).finally(() => setRestartGroup(null)) }}
-        />
-      )}
-
-      {openLog !== null && (
-        <LogDock
-          name={openLog.name}
-          text={openLog.text}
-          loading={openLog.loading}
-          readAt={openLog.at}
-          paused={logDock.paused}
-          lines={logDock.lines}
-          onRefresh={() => void logDock.readLog(openLog.name)}
-          onTogglePause={() => logDock.setPaused(!logDock.paused)}
-          onCycleLines={logDock.cycleLines}
-          onClear={() => setClearLogOpen(true)}
-          onClose={logDock.closeLog}
-        />
-      )}
-
-      {detailUnit !== undefined && (
-        <UnitDetailDialog
-          unit={detailUnit}
-          now={now}
-          dependents={dependentsByUnit[detailUnit.name] ?? []}
-          onClose={() => setDetailName(null)}
-        />
-      )}
-
-      {stopUnit !== null && (
-        <ConfirmDialog
-          title={`停止「${stopUnit.name}」`}
-          description={`${stopUnit.dependents.join('、')} 依赖它，停止后这些单元会失去后端`}
-          note="停止会写抑制清单并把持久意愿置为 False，不会随管理器启动自动恢复"
-          confirmLabel="停止"
-          busyLabel="停止中…"
-          busy={busy === `${stopUnit.name}:stop`}
-          onCancel={() => setStopUnit(null)}
-          onConfirm={() => { const target = stopUnit.name; setStopUnit(null); void actions.act(target, 'stop') }}
-        />
-      )}
-
-      {shutdownOpen && (
-        <ConfirmDialog
-          title="关闭启动器"
-          description={`将停止全部 ${running} 个正在运行的单元，并结束 brain_manager 进程`}
-          note="之后面板无法启停任何单元；需要时可用连接提示里的「启动管理器」重新拉起（或运行 start_manager.cmd）"
-          confirmLabel="关闭"
-          busyLabel="关闭中…"
-          busy={busy === 'manager-stop'}
-          onCancel={() => setShutdownOpen(false)}
-          onConfirm={() => void shutdownManager()}
-        />
-      )}
-
-      {clearLogOpen && openLog !== null && (
-        <ConfirmDialog
-          title={`清空「${openLog.name}」日志`}
-          description="把该单元的日志文件截断为空"
-          note="旧内容不可恢复；正在运行的服务会从空文件继续写入"
-          confirmLabel="清空"
-          busyLabel="清空中…"
-          busy={logDock.clearing}
-          onCancel={() => setClearLogOpen(false)}
-          onConfirm={() => void confirmClearLog()}
-        />
-      )}
     </div>
   )
 }

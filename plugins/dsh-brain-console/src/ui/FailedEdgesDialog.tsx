@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { ignoreFailedEdge } from '../api.ts'
 import { reasonOf } from './errors.ts'
+import { useAsyncResource } from '../hooks/useAsyncResource.ts'
 import { Button } from './primitives.ts'
 import { Dialog } from './Dialog.tsx'
 import type { FailedEdgesListing } from './types.ts'
@@ -31,18 +32,9 @@ function shortName(id: string): string {
  * @returns 对话框元素（挂载即打开并读取）
  */
 export function FailedEdgesDialog({ load, onClose }: FailedEdgesDialogProps): JSX.Element {
-  const [listing, setListing] = useState<FailedEdgesListing | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data: listing, error, setError, reload } = useAsyncResource(load)
   const [copied, setCopied] = useState(false)
   const [ignoring, setIgnoring] = useState<string | null>(null)
-
-  const reload = async (): Promise<void> => {
-    try {
-      setListing(await load())
-    } catch (e) {
-      setError(reasonOf(e))
-    }
-  }
 
   // 忽略：写忽略表后重拉清单，行消失但边本身不删（趋势与明细口径一致）。
   const ignoreOne = async (source: string, target: string): Promise<void> => {
@@ -57,16 +49,6 @@ export function FailedEdgesDialog({ load, onClose }: FailedEdgesDialogProps): JS
       setIgnoring(null)
     }
   }
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        setListing(await load())
-      } catch (e) {
-        setError(reasonOf(e))
-      }
-    })()
-  }, [load])
 
   // 复制成 TSV（贴进表格/Excel 就能用）：表头 + 每条边一行
   const copyList = async (): Promise<void> => {

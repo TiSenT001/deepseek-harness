@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { diagnosticsFileUrl, loadAutoRecover, pruneAutoRecoverBundles, pruneAutoRecoverEvents } from '../api.ts'
 import { reasonOf } from './errors.ts'
+import { useAsyncResource } from '../hooks/useAsyncResource.ts'
 import { useCopy } from './useCopy.ts'
 import { Button } from './primitives.ts'
 import { Dialog } from './Dialog.tsx'
@@ -30,22 +31,10 @@ function when(at: number): string {
  * @returns 对话框元素（挂载即拉一次，可手动刷新）
  */
 export function AutoRecoverDialog({ onClose }: AutoRecoverDialogProps): JSX.Element {
-  const [status, setStatus] = useState<AutoRecoverStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data: status, error, setError, reload } = useAsyncResource(loadAutoRecover)
   const { copied, copy } = useCopy(1500)
   const [armed, setArmed] = useState<'bundles' | 'events' | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const load = async (): Promise<void> => {
-    try {
-      setStatus(await loadAutoRecover())
-      setError(null)
-    } catch (e) {
-      setError(reasonOf(e))
-    }
-  }
-
-  useEffect(() => { void load() }, [])
 
   const events = [...(status?.events ?? [])].reverse()
   const missingCount = events.filter((event) => event.bundle && event.bundle_exists === false).length
@@ -60,7 +49,7 @@ export function AutoRecoverDialog({ onClose }: AutoRecoverDialogProps): JSX.Elem
       if (kind === 'bundles') await pruneAutoRecoverBundles()
       else await pruneAutoRecoverEvents()
       setArmed(null)
-      await load()
+      await reload()
     } catch (e) {
       setError(`清理失败：${reasonOf(e)}`)
     } finally {
@@ -109,7 +98,7 @@ export function AutoRecoverDialog({ onClose }: AutoRecoverDialogProps): JSX.Elem
               {copied ? '已复制' : '复制诊断包路径'}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => void load()}>刷新</Button>
+          <Button size="sm" variant="ghost" onClick={() => void reload()}>刷新</Button>
           <Button size="sm" variant="ghost" onClick={onClose}>关闭</Button>
         </>
       )}

@@ -827,2092 +827,6 @@ window.__ModuleLoader__.load({
 		/** 垃圾桶图标：清空日志。 */
 		const IconTrash = primitives.IconTrashOutlineRegular;
 		//#endregion
-		//#region src/ui/Dialog.tsx
-		/**
-		* 渲染一个限高、内容可滚动的对话框。
-		* @param props - 与共享 Modal 相同的字段
-		* @returns 对话框元素
-		*/
-		function Dialog({ children, ...rest }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Modal, {
-				...rest,
-				className: "bc-dialog-capped",
-				contentClassName: "bc-dialog-content",
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-					className: "bc-dialog-scroll",
-					children
-				})
-			});
-		}
-		//#endregion
-		//#region src/ui/BackupDialog.tsx
-		/**
-		* 备份清理对话框：**先列出、再确认**，不做静默删除。
-		*
-		* 清理是不可逆操作，所以这里刻意多一步：
-		*   1) 打开即拉 `/actions/backups`，把每个快照标成「保留 / 将删除」；
-		*   2) 保留数可调，但下限是 1 —— 永远留一个回滚点；
-		*   3) 只有点确认才调用 `/actions/prune-backups`，删完重新列一遍并显示释放了多少。
-		*
-		* 删除永远由管理器执行（它才是唯一执行器），本组件只下发 keep 值。
-		*/
-		/** 默认保留数，与管理器 `prune_backups` 的默认值一致。 */
-		const DEFAULT_KEEP = 2;
-		/**
-		* 渲染备份清理对话框。
-		* @param props - 读写回调与关闭命令
-		* @returns 对话框元素（挂载即打开，由父组件条件渲染）
-		*/
-		function BackupDialog({ load, prune, restore, onChanged, onClose }) {
-			const [listing, setListing] = (0, react.useState)(null);
-			const [keep, setKeep] = (0, react.useState)(DEFAULT_KEEP);
-			const [busy, setBusy] = (0, react.useState)(false);
-			const [error, setError] = (0, react.useState)(null);
-			const [result, setResult] = (0, react.useState)(null);
-			const [armed, setArmed] = (0, react.useState)(null);
-			const [restoring, setRestoring] = (0, react.useState)(null);
-			const [restoreNote, setRestoreNote] = (0, react.useState)(null);
-			/** 重新拉列表；保留数收进 [1, 快照数] 区间，避免列表变短后停在上一次的大值。 */
-			const refresh = (0, react.useCallback)(async () => {
-				try {
-					const answer = await load();
-					setListing(answer);
-					setKeep((current) => Math.min(Math.max(1, current), Math.max(1, answer.files.length)));
-					setError(null);
-				} catch (e) {
-					setError(reasonOf(e));
-				}
-			}, [load]);
-			(0, react.useEffect)(() => {
-				refresh();
-			}, [refresh]);
-			const files = listing?.files ?? [];
-			const totalMb = listing?.total_mb ?? 0;
-			const doomed = files.slice(keep);
-			const keptMb = files.slice(0, keep).reduce((sum, file) => sum + file.size_mb, 0);
-			const doomedMb = files.slice(keep).reduce((sum, file) => sum + file.size_mb, 0);
-			const canPrune = !busy && doomed.length > 0;
-			const confirm = async () => {
-				setBusy(true);
-				setError(null);
-				setResult(null);
-				try {
-					const answer = await prune(keep);
-					if (!answer.ok) {
-						setError(answer.error ?? "清理失败");
-						return;
-					}
-					setResult(answer);
-					onChanged();
-					await refresh();
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setBusy(false);
-				}
-			};
-			const runRestore = async (name) => {
-				setRestoring(name);
-				setError(null);
-				setRestoreNote(null);
-				try {
-					const answer = await restore(name);
-					if (!answer.ok) {
-						setError(answer.error ?? "恢复失败");
-						return;
-					}
-					const failed = answer.failed ?? [];
-					setRestoreNote(`已用 ${answer.restored} 恢复；当前库已备份为 ${answer.safety}` + (failed.length > 0 ? `；未能重启：${failed.join("、")}` : ""));
-					onChanged();
-					await refresh();
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setRestoring(null);
-					setArmed(null);
-				}
-			};
-			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "ghost",
-				disabled: busy,
-				onClick: onClose,
-				children: "取消"
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "primary",
-				disabled: !canPrune,
-				onClick: () => void confirm(),
-				children: busy ? "清理中…" : doomed.length === 0 ? "没有可删的" : `删除 ${doomed.length} 个 · 释放 ${formatMegabytes(doomedMb)}`
-			})] });
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose: busy ? () => {} : onClose,
-				title: "清理备份",
-				closeLabel: "关闭",
-				description: listing === null ? "读取快照列表…" : `${files.length} 个快照 · 共 ${formatMegabytes(totalMb)} · 保留 ${keep} 个后剩 ${formatMegabytes(keptMb)}`,
-				footer,
-				children: [
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: error
-					}),
-					listing === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "读取中…"
-					}),
-					listing !== null && files.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "还没有快照——点标题行的「立即备份」生成第一个。"
-					}),
-					files.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-backup-keep",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "保留最近" }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-stepper",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "bc-stepper-btn",
-										"aria-label": "少保留一个",
-										disabled: busy || keep <= 1,
-										onClick: () => setKeep((current) => Math.max(1, current - 1)),
-										children: "−"
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-stepper-value",
-										"aria-live": "polite",
-										children: keep
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "bc-stepper-btn",
-										"aria-label": "多保留一个",
-										disabled: busy || keep >= files.length,
-										onClick: () => setKeep((current) => Math.min(files.length, current + 1)),
-										children: "+"
-									})
-								]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "个（至少 1 个，保住回滚点）" })
-						]
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-						className: "bc-backup-list",
-						children: files.map((file, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
-							className: "bc-backup-row",
-							"data-doomed": index >= keep || void 0,
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-backup-main",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-backup-name",
-										title: file.name,
-										children: file.name
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-backup-tag",
-										children: index < keep ? "保留" : "将删除"
-									})]
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-backup-sub",
-									children: [
-										file.at,
-										" · ",
-										formatMegabytes(file.size_mb)
-									]
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-backup-actions",
-									children: armed === file.name ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "bc-backup-restore bc-backup-restore-danger",
-										disabled: restoring !== null || busy,
-										onClick: () => void runRestore(file.name),
-										children: restoring === file.name ? "恢复中…" : "确认覆盖（先备份当前库）"
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "bc-backup-cancel",
-										disabled: restoring !== null,
-										onClick: () => setArmed(null),
-										children: "取消"
-									})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "bc-backup-restore",
-										disabled: restoring !== null || busy,
-										title: "停止所有服务，用此快照覆盖 brain.db（当前库会先另存）",
-										onClick: () => setArmed(file.name),
-										children: "恢复…"
-									})
-								})
-							]
-						}, file.name))
-					})] }),
-					restoreNote !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-done",
-						role: "status",
-						children: restoreNote
-					}),
-					result !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-done",
-						role: "status",
-						children: result.removed.length === 0 ? "没有删除任何文件（已经只剩保留数）" : `已删除 ${result.removed.length} 个快照，释放 ${formatMegabytes(result.freed_mb)}`
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/CacheDialog.tsx
-		/**
-		* 缓存清理对话框：只清**大脑自己的**缓存，先列出、再勾选、最后确认。
-		*
-		* 范围边界：Python 字节码 / ruff / 临时文件 / 图谱与联网缓存。
-		* 外部工具的缓存（HF 下载、Codex 运行时、DSH 临时目录）归各自工具所有，这里不碰。
-		*
-		* 三条安全规则：
-		*   1) 受保护条目（图像向量库等）展示但不可选——让人看到「为什么不能删」；
-		*   2) 「需确认」条目默认不勾（可疑孤儿、大件）；
-		*   3) 只有点确认才下发，删完重新统计并显示释放多少。
-		*/
-		/** 风险标签的文案。 */
-		const RISK_LABEL = {
-			safe: "可删",
-			confirm: "需确认",
-			protected: "受保护"
-		};
-		/**
-		* 渲染缓存清理对话框。
-		* @param props - 读写回调与关闭命令
-		* @returns 对话框元素（挂载即打开）
-		*/
-		function CacheDialog({ load, prune, onClose }) {
-			const [listing, setListing] = (0, react.useState)(null);
-			const [selected, setSelected] = (0, react.useState)({});
-			const [busy, setBusy] = (0, react.useState)(false);
-			const [error, setError] = (0, react.useState)(null);
-			const [result, setResult] = (0, react.useState)(null);
-			const refresh = (0, react.useCallback)(async () => {
-				try {
-					const answer = await load();
-					setListing(answer);
-					const defaults = {};
-					for (const item of answer.items) if (item.default_on && !item.protected && item.available) defaults[item.id] = true;
-					setSelected(defaults);
-					setError(null);
-				} catch (e) {
-					setError(reasonOf(e));
-				}
-			}, [load]);
-			(0, react.useEffect)(() => {
-				refresh();
-			}, [refresh]);
-			const items = listing?.items ?? [];
-			const selectable = items.filter((item) => !item.protected && item.available);
-			const protectedItems = items.filter((item) => item.protected);
-			const chosen = selectable.filter((item) => selected[item.id] === true);
-			const chosenMb = chosen.reduce((sum, item) => sum + item.size_mb, 0);
-			const canPrune = !busy && chosen.length > 0;
-			const toggle = (id) => {
-				setSelected((current) => ({
-					...current,
-					[id]: current[id] !== true
-				}));
-			};
-			const confirm = async () => {
-				setBusy(true);
-				setError(null);
-				setResult(null);
-				try {
-					const answer = await prune(chosen.map((item) => item.id));
-					if (!answer.ok) {
-						setError(answer.error ?? "清理失败");
-						return;
-					}
-					setResult(answer);
-					await refresh();
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setBusy(false);
-				}
-			};
-			const failed = result === null ? [] : result.items.flatMap((entry) => entry.failed.map((reason) => `${entry.label}：${reason}`));
-			const notice = error ?? listing?.error ?? null;
-			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "ghost",
-				disabled: busy,
-				onClick: onClose,
-				children: "取消"
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "primary",
-				disabled: !canPrune,
-				onClick: () => void confirm(),
-				children: busy ? "清理中…" : chosen.length === 0 ? "未选择" : `清理 ${chosen.length} 项 · 释放 ${formatMegabytes(chosenMb)}`
-			})] });
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose: busy ? () => {} : onClose,
-				title: "清理缓存",
-				closeLabel: "关闭",
-				description: listing === null ? "统计中…" : `大脑自己的缓存 · 共 ${formatMegabytes(listing.total_mb)}，其中可清 ${formatMegabytes(listing.reclaimable_mb)}`,
-				footer,
-				children: [
-					notice !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: notice
-					}),
-					listing === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "统计中…"
-					}),
-					selectable.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-						className: "bc-cache-list",
-						children: selectable.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
-							className: "bc-cache-row",
-							"data-risk": item.risk,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-								className: "bc-cache-main",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-										type: "checkbox",
-										className: "bc-cache-check",
-										checked: selected[item.id] === true,
-										disabled: busy,
-										onChange: () => toggle(item.id)
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-label",
-										children: item.label
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-size",
-										children: formatMegabytes(item.size_mb)
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-tag",
-										children: RISK_LABEL[item.risk]
-									})
-								]
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-cache-note",
-								children: item.note
-							})]
-						}, item.id))
-					}),
-					selectable.length === 0 && listing !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "没有可清理的缓存"
-					}),
-					protectedItems.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-cache-section",
-						children: "受保护（不是缓存或在用，不可清理）"
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-						className: "bc-cache-list",
-						children: protectedItems.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
-							className: "bc-cache-row",
-							"data-risk": "protected",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-cache-main",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-lock",
-										"aria-hidden": "true",
-										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconShield, { size: 14 })
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-label",
-										children: item.label
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-size",
-										children: formatMegabytes(item.size_mb)
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-cache-tag",
-										children: RISK_LABEL.protected
-									})
-								]
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-cache-note",
-								children: item.note
-							})]
-						}, item.id))
-					})] }),
-					listing !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-cache-dir",
-						children: ["统一位置：", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: listing.cache_dir })]
-					}),
-					result !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-backup-done",
-						role: "status",
-						children: [result.items.length === 0 ? "没有清理任何条目" : `已清理 ${result.items.length} 项，释放 ${formatMegabytes(result.freed_mb)}`, failed.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bc-cache-failed",
-							children: [
-								"（",
-								failed.length,
-								" 项失败：",
-								failed.slice(0, 2).join("；"),
-								"）"
-							]
-						})]
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/ConfirmDialog.tsx
-		/**
-		* 通用确认框：不可撤销的动作（清空日志等）先讲清后果再执行。
-		*/
-		/**
-		* 渲染确认框。
-		* @param props - 文案与回调
-		* @returns 对话框元素（挂载即打开）
-		*/
-		function ConfirmDialog({ title, description, note, confirmLabel, busyLabel = "处理中…", busy, onCancel, onConfirm }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
-				open: true,
-				onClose: busy ? () => {} : onCancel,
-				title,
-				closeLabel: "关闭",
-				description,
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					disabled: busy,
-					onClick: onCancel,
-					children: "取消"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "primary",
-					disabled: busy,
-					onClick: onConfirm,
-					children: busy ? busyLabel : confirmLabel
-				})] }),
-				children: note !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-					className: "bc-stop-note",
-					children: note
-				})
-			});
-		}
-		//#endregion
-		//#region src/ui/FailedEdgesDialog.tsx
-		/**
-		* 失败边明细：指标带里「失败边」数字点开后的只读清单。
-		*
-		* 数据来自管理器 `/quality/failed-edges`（读 brain.db 的 neural_edges.failure_count）。
-		* 只读——降权/清理策略由 edge_reinforcer 与指标快照的阈值机制负责，面板不在这里改库。
-		*/
-		/** 把 `note:目录/文件.md` 压成文件名，长路径靠 title 查看。 */
-		function shortName(id) {
-			const withoutScheme = id.startsWith("note:") ? id.slice(5) : id;
-			const parts = withoutScheme.split("/");
-			return parts[parts.length - 1] ?? withoutScheme;
-		}
-		/**
-		* 渲染失败边明细。
-		* @param props - 读取回调与关闭命令
-		* @returns 对话框元素（挂载即打开并读取）
-		*/
-		function FailedEdgesDialog({ load, onClose }) {
-			const [listing, setListing] = (0, react.useState)(null);
-			const [error, setError] = (0, react.useState)(null);
-			const [copied, setCopied] = (0, react.useState)(false);
-			const [ignoring, setIgnoring] = (0, react.useState)(null);
-			const reload = async () => {
-				try {
-					setListing(await load());
-				} catch (e) {
-					setError(reasonOf(e));
-				}
-			};
-			const ignoreOne = async (source, target) => {
-				setIgnoring(`${source}\n${target}`);
-				try {
-					await ignoreFailedEdge(source, target);
-					await reload();
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setIgnoring(null);
-				}
-			};
-			(0, react.useEffect)(() => {
-				(async () => {
-					try {
-						setListing(await load());
-					} catch (e) {
-						setError(reasonOf(e));
-					}
-				})();
-			}, [load]);
-			const copyList = async () => {
-				if (listing === null || listing.edges.length === 0) return;
-				const header = "source	target	failures	weight	confidence	origin	last_seen";
-				const rows = listing.edges.map((edge) => [
-					edge.source,
-					edge.target,
-					String(edge.failures),
-					String(edge.weight),
-					String(edge.confidence),
-					edge.origin ?? "",
-					edge.last_seen ?? ""
-				].join("	"));
-				try {
-					await navigator.clipboard.writeText([header, ...rows].join("\n"));
-					setCopied(true);
-					window.setTimeout(() => setCopied(false), 1500);
-				} catch {}
-			};
-			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [listing !== null && listing.edges.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "ghost",
-				onClick: () => void copyList(),
-				children: copied ? "已复制" : `复制清单（${listing.edges.length} 条）`
-			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "ghost",
-				onClick: onClose,
-				children: "关闭"
-			})] });
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose,
-				title: "失败边",
-				closeLabel: "关闭",
-				description: listing === null ? "读取中…" : `failure_count > 0 的边 · 实时 ${listing.total ?? "—"} 条`,
-				footer,
-				children: [
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: error
-					}),
-					listing === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "读取中…"
-					}),
-					listing !== null && listing.edges.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "没有失败边"
-					}),
-					listing !== null && listing.edges.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-						className: "bc-failed-list",
-						children: listing.edges.map((edge) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
-							className: "bc-failed-row",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-failed-main",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-failed-name",
-										title: `${edge.source}\n→ ${edge.target}`,
-										children: [
-											shortName(edge.source),
-											" → ",
-											shortName(edge.target)
-										]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-failed-count",
-										children: ["失败 ", edge.failures]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "bc-failed-ignore",
-										disabled: ignoring !== null,
-										title: "加入忽略名单：不删除边，只从待消解清单隐藏",
-										onClick: () => void ignoreOne(edge.source, edge.target),
-										children: ignoring === `${edge.source}\n${edge.target}` ? "处理中…" : "忽略"
-									})
-								]
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-failed-sub",
-								children: [
-									edge.origin ?? "未知来源",
-									" · 权重 ",
-									edge.weight.toFixed(3),
-									" · ",
-									"置信 ",
-									edge.confidence.toFixed(2),
-									" · ",
-									edge.last_seen ?? "—"
-								]
-							})]
-						}, `${edge.source}→${edge.target}`))
-					}),
-					listing !== null && listing.total !== null && listing.edges.length < listing.total && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-failed-more",
-						children: [
-							"只显示前 ",
-							listing.edges.length,
-							" 条，共 ",
-							listing.total,
-							" 条"
-						]
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/clipboard.ts
-		/**
-		* 剪贴板工具：优先 navigator.clipboard，失败时回退 textarea + execCommand。
-		*/
-		/**
-		* 复制一段文本。
-		* @param value - 待复制内容
-		* @returns 是否复制成功
-		*/
-		async function copyText(value) {
-			try {
-				await navigator.clipboard.writeText(value);
-				return true;
-			} catch {}
-			const area = document.createElement("textarea");
-			area.value = value;
-			area.setAttribute("readonly", "");
-			area.style.position = "fixed";
-			area.style.opacity = "0";
-			document.body.appendChild(area);
-			area.select();
-			let copied = false;
-			try {
-				copied = document.execCommand("copy");
-			} catch {
-				copied = false;
-			}
-			area.remove();
-			return copied;
-		}
-		//#endregion
-		//#region src/ui/useCopy.ts
-		/**
-		* 复制反馈状态：成功后在 timeout 毫秒内返回 copied=true，供按钮显示「已复制」。
-		*/
-		/**
-		* 渲染复制反馈状态。
-		* @param timeout - 「已复制」保持的毫秒数
-		* @returns copied 状态与 copy 函数
-		*/
-		function useCopy(timeout = 1600) {
-			const [copied, setCopied] = (0, react.useState)(false);
-			const timer = (0, react.useRef)(null);
-			(0, react.useEffect)(() => () => {
-				if (timer.current !== null) window.clearTimeout(timer.current);
-			}, []);
-			const copy = async (value) => {
-				if (!await copyText(value)) return false;
-				setCopied(true);
-				if (timer.current !== null) window.clearTimeout(timer.current);
-				timer.current = window.setTimeout(() => setCopied(false), timeout);
-				return true;
-			};
-			return {
-				copied,
-				copy
-			};
-		}
-		//#endregion
-		//#region src/ui/AutoRecoverDialog.tsx
-		/**
-		* 自动恢复记录：崩溃自愈线程最近 20 次尝试的时间线。
-		*
-		* 数据来自管理器 `/auto-recover`（自愈线程每 20 秒巡视一次）；只读展示，
-		* 不做任何操作。每条记录带单元名、尝试序号、结果、退出码与诊断包路径。
-		*/
-		/** 秒级时间戳 → 本地可读时间。 */
-		function when(at) {
-			const stamp = /* @__PURE__ */ new Date(at * 1e3);
-			if (Number.isNaN(stamp.getTime())) return "—";
-			return stamp.toLocaleString("zh-CN", { hour12: false });
-		}
-		/**
-		* 渲染自愈记录对话框。
-		* @param props - 关闭回调
-		* @returns 对话框元素（挂载即拉一次，可手动刷新）
-		*/
-		function AutoRecoverDialog({ onClose }) {
-			const [status, setStatus] = (0, react.useState)(null);
-			const [error, setError] = (0, react.useState)(null);
-			const { copied, copy } = useCopy(1500);
-			const [armed, setArmed] = (0, react.useState)(null);
-			const [busy, setBusy] = (0, react.useState)(false);
-			const load = async () => {
-				try {
-					setStatus(await loadAutoRecover());
-					setError(null);
-				} catch (e) {
-					setError(reasonOf(e));
-				}
-			};
-			(0, react.useEffect)(() => {
-				load();
-			}, []);
-			const events = [...status?.events ?? []].reverse();
-			const missingCount = events.filter((event) => event.bundle && event.bundle_exists === false).length;
-			const counters = Object.entries(status?.counters ?? {}).filter(([, n]) => n > 0);
-			const summary = counters.length === 0 ? "还没有发生过自动恢复" : counters.map(([unit, n]) => `${unit} × ${n}`).join(" · ");
-			const runPrune = async (kind) => {
-				setBusy(true);
-				try {
-					if (kind === "bundles") await pruneAutoRecoverBundles();
-					else await pruneAutoRecoverEvents();
-					setArmed(null);
-					await load();
-				} catch (e) {
-					setError(`清理失败：${reasonOf(e)}`);
-				} finally {
-					setBusy(false);
-				}
-			};
-			const copyBundles = async () => {
-				const paths = events.map((event) => event.bundle).filter((path) => Boolean(path));
-				if (paths.length === 0) return;
-				await copy(paths.join("\n"));
-			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose,
-				title: "自动恢复记录",
-				closeLabel: "关闭",
-				description: `每小时最多 ${status?.max_per_hour ?? 3} 次 · 退避 ${(status?.backoff_s ?? [
-					30,
-					120,
-					600
-				]).join(" / ")} 秒`,
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					armed !== null ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: busy,
-						onClick: () => void runPrune(armed),
-						children: armed === "bundles" ? "确认清理旧包" : `确认清理 ${missingCount} 条`
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: busy,
-						onClick: () => setArmed(null),
-						children: "取消"
-					})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: busy,
-						onClick: () => setArmed("bundles"),
-						children: "清理旧诊断包…"
-					}), missingCount > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: busy,
-						onClick: () => setArmed("events"),
-						children: [
-							"清理失效记录（",
-							missingCount,
-							"）"
-						]
-					})] }),
-					events.some((event) => event.bundle) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						onClick: () => void copyBundles(),
-						children: copied ? "已复制" : "复制诊断包路径"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						onClick: () => void load(),
-						children: "刷新"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						onClick: onClose,
-						children: "关闭"
-					})
-				] }),
-				children: [
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: error
-					}),
-					status === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "读取中…"
-					}),
-					status !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-auto",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-auto-summary",
-								children: summary
-							}),
-							events.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-backup-empty",
-								children: "没有恢复记录——进程都在正常运行。"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-								className: "bc-auto-list",
-								children: events.map((event, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
-									className: "bc-auto-row",
-									"data-ok": event.ok ? "true" : "false",
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-auto-main",
-											children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-auto-dot",
-													"aria-hidden": "true"
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-auto-unit",
-													children: event.unit
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-auto-attempt",
-													children: [
-														"第 ",
-														event.attempt,
-														" 次"
-													]
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-auto-ok",
-													children: event.ok ? "已重启" : "重启失败"
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-auto-time",
-													children: when(event.at)
-												})
-											]
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-auto-sub",
-											children: [
-												"退出码 ",
-												event.exit_code ?? "—",
-												event.error !== null && event.error !== void 0 ? ` · ${event.error}` : ""
-											]
-										}),
-										event.bundle !== null && event.bundle !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: "bc-auto-bundle",
-											title: event.bundle,
-											children: event.bundle_exists === false ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-												className: "bc-auto-bundle-missing",
-												children: ["诊断包已清理 · ", event.bundle]
-											}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("a", {
-												className: "bc-auto-bundle-link",
-												href: diagnosticsFileUrl(event.bundle.split(/[\\/]/).pop() ?? event.bundle),
-												download: true,
-												children: event.bundle
-											})
-										})
-									]
-								}, `${event.unit}-${event.at}-${index}`))
-							})
-						]
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/checkup/format.ts
-		/** 把毫秒格式化成一位小数的秒。 */
-		function seconds(ms) {
-			return ms === void 0 ? "—" : `${(ms / 1e3).toFixed(1)}s`;
-		}
-		/** 数字变化：上涨用 +，下降用 −，不变返回空。 */
-		function diff(before, after) {
-			if (before === null || before === void 0 || after === null || after === void 0) return "";
-			const delta = after - before;
-			if (delta === 0) return "";
-			return delta > 0 ? `（+${delta}）` : `（${delta}）`;
-		}
-		/** 按天聚合历史：每天取最后一次。 */
-		function aggregateDaily(history) {
-			const byDay = /* @__PURE__ */ new Map();
-			for (const item of history) {
-				const day = item.at.slice(0, 10);
-				const existing = byDay.get(day);
-				if (existing === void 0 || item.at > existing.at) byDay.set(day, item);
-			}
-			return [...byDay.values()].sort((left, right) => left.at.localeCompare(right.at));
-		}
-		/** 生成三行趋势数据。 */
-		function buildTrendRows(daily, report) {
-			return [
-				{
-					label: "总表",
-					values: daily.map((item) => item.total_tables).filter((value) => value !== null),
-					current: report?.total_tables ?? null
-				},
-				{
-					label: "待核实空表",
-					values: daily.map((item) => item.empty),
-					current: report?.empty_unknown.length ?? null
-				},
-				{
-					label: "膨胀表",
-					values: daily.map((item) => item.bloated),
-					current: report?.bloated_tables.length ?? null
-				}
-			];
-		}
-		/** 复制摘要用的 Markdown。 */
-		function buildSummary(result) {
-			const report = result?.ok ? result.report : void 0;
-			const orphans = report?.orphan_tables ?? [];
-			const empty = report?.empty_unknown ?? [];
-			const bloated = report?.bloated_tables ?? [];
-			const previous = result?.previous ?? null;
-			const lines = [`## 系统体检 ${result?.at ?? ""}`.trim(), ""];
-			lines.push(`- 总表：${report?.total_tables ?? "—"}`);
-			lines.push(`- 孤儿表：${orphans.length}`);
-			lines.push(`- 待核实空表：${empty.length}${empty.length > 0 ? `（${empty.join("、")}）` : ""}`);
-			const bloatText = bloated.map(([table, count]) => `${table} ${typeof count === "number" ? count.toLocaleString("zh-CN") : String(count)} 行`).join("、");
-			lines.push(`- 膨胀表：${bloated.length}${bloatText === "" ? "" : `（${bloatText}）`}`);
-			lines.push(`- 耗时：${seconds(result?.elapsed_ms)}`);
-			if (previous !== null) lines.push(`- 较上次（${previous.at}）：总表 ${previous.total_tables ?? "—"} · 空表 ${previous.empty} · 膨胀 ${previous.bloated}`);
-			return lines.join("\n");
-		}
-		//#endregion
-		//#region src/ui/checkup/CheckupSummary.tsx
-		/** 体检指标卡与「较上次」对比。 */
-		/**
-		* 渲染指标网格与对比行。
-		* @param props - 体检结果
-		* @returns 指标区元素
-		*/
-		function CheckupSummary({ result }) {
-			const report = result?.ok ? result.report : void 0;
-			if (report === void 0 || result === null) return null;
-			const orphans = report.orphan_tables;
-			const empty = report.empty_unknown;
-			const bloated = report.bloated_tables;
-			const previous = result.previous ?? null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				className: "bc-checkup-grid",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup-cell",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "总表数" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: report.total_tables })]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup-cell",
-						"data-tone": orphans.length > 0 ? "bad" : void 0,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "孤儿表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: orphans.length })]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup-cell",
-						"data-tone": empty.length > 0 ? "warn" : void 0,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "待核实空表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: empty.length })]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup-cell",
-						"data-tone": bloated.length > 0 ? "warn" : void 0,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "膨胀表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: bloated.length })]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup-cell",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "耗时" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: seconds(result.elapsed_ms) })]
-					})
-				]
-			}), previous !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				className: "bc-checkup-delta",
-				children: [
-					"较上次（",
-					previous.at,
-					"）：总表 ",
-					previous.total_tables ?? "—",
-					" → ",
-					report.total_tables,
-					diff(previous.total_tables, report.total_tables),
-					" · ",
-					"孤儿 ",
-					previous.orphan,
-					" → ",
-					orphans.length,
-					diff(previous.orphan, orphans.length),
-					" · ",
-					"空表 ",
-					previous.empty,
-					" → ",
-					empty.length,
-					diff(previous.empty, empty.length),
-					" · ",
-					"膨胀 ",
-					previous.bloated,
-					" → ",
-					bloated.length,
-					diff(previous.bloated, bloated.length)
-				]
-			})] });
-		}
-		//#endregion
-		//#region src/ui/checkup/CheckupTables.tsx
-		/** 体检问题清单：孤儿表、待核实空表（源码引用）、膨胀表（列结构）。 */
-		/** 一个可展开的膨胀表行：点开列结构。 */
-		function BloatRow({ name, count, info, open, busy, onToggle }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				className: "bc-checkup-bloat",
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "bc-checkup-row bc-checkup-row-btn",
-					"aria-expanded": open,
-					onClick: onToggle,
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: "bc-cron-name",
-						children: name
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [typeof count === "number" ? count.toLocaleString("zh-CN") : String(count), " 行"] })]
-				}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: "bc-checkup-columns",
-					children: [
-						busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-index-note",
-							children: "读取列结构…"
-						}),
-						!busy && info?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-backup-error",
-							children: info.error ?? "读取失败"
-						}),
-						!busy && info?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-								className: "bc-index-note",
-								children: [
-									"共 ",
-									info.columns?.length ?? 0,
-									" 列 · ",
-									info.rows?.toLocaleString("zh-CN"),
-									" 行"
-								]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-checkup-tags",
-								children: (info.columns ?? []).map((column) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: "bc-checkup-tag",
-									title: `${column.type || "ANY"}${column.notnull ? " NOT NULL" : ""}${column.pk ? " PRIMARY KEY" : ""}`,
-									children: [column.name, /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-checkup-tag-type",
-										children: [column.type || "—", column.pk ? " · pk" : ""]
-									})]
-								}, column.name))
-							}),
-							((info.indexes ?? []).length > 0 || (info.triggers ?? []).length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-checkup-index",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-index-note",
-										children: [
-											"索引 ",
-											info.indexes?.length ?? 0,
-											" 个",
-											(info.triggers ?? []).length > 0 ? ` · 触发器 ${info.triggers?.length}` : ""
-										]
-									}),
-									(info.indexes ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-checkup-tag",
-										"data-tone": "warn",
-										children: "无索引，可考虑补"
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-										className: "bc-checkup-tags",
-										children: (info.indexes ?? []).map((index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: "bc-checkup-tag",
-											children: [
-												index.name,
-												index.unique ? " · unique" : "",
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-checkup-tag-type",
-													children: index.columns.join(", ")
-												})
-											]
-										}, index.name))
-									})
-								]
-							})
-						] })
-					]
-				})]
-			});
-		}
-		/**
-		* 渲染问题清单。
-		* @param props - 体检报告
-		* @returns 问题清单元素
-		*/
-		function CheckupTables({ report }) {
-			const [tables, setTables] = (0, react.useState)({});
-			const [openTable, setOpenTable] = (0, react.useState)(null);
-			const [tableBusy, setTableBusy] = (0, react.useState)(null);
-			const [usage, setUsage] = (0, react.useState)({});
-			const [openUsage, setOpenUsage] = (0, react.useState)(null);
-			const [usageBusy, setUsageBusy] = (0, react.useState)(null);
-			const orphans = report.orphan_tables;
-			const empty = report.empty_unknown;
-			const bloated = report.bloated_tables;
-			const toggleTable = async (name) => {
-				if (openTable === name) {
-					setOpenTable(null);
-					return;
-				}
-				setOpenTable(name);
-				if (tables[name] !== void 0) return;
-				setTableBusy(name);
-				try {
-					const info = await loadTableInfo(name);
-					setTables((prev) => ({
-						...prev,
-						[name]: info
-					}));
-				} catch (e) {
-					setTables((prev) => ({
-						...prev,
-						[name]: {
-							ok: false,
-							error: reasonOf(e)
-						}
-					}));
-				} finally {
-					setTableBusy(null);
-				}
-			};
-			const toggleUsage = async (name) => {
-				if (openUsage === name) {
-					setOpenUsage(null);
-					return;
-				}
-				setOpenUsage(name);
-				if (usage[name] !== void 0) return;
-				setUsageBusy(name);
-				try {
-					const info = await loadTableUsage(name);
-					setUsage((prev) => ({
-						...prev,
-						[name]: info
-					}));
-				} catch (e) {
-					setUsage((prev) => ({
-						...prev,
-						[name]: {
-							ok: false,
-							error: reasonOf(e)
-						}
-					}));
-				} finally {
-					setUsageBusy(null);
-				}
-			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				orphans.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-					className: "bc-checkup-section",
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "孤儿表（空 + 无写路径，可 DROP）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-checkup-tags",
-						children: orphans.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-checkup-tag",
-							"data-tone": "bad",
-							children: table
-						}, table))
-					})]
-				}),
-				empty.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-					className: "bc-checkup-section",
-					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "待核实空表（空 + 有写路径，点击看源码引用）" }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-							className: "bc-checkup-tags",
-							children: empty.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "bc-checkup-tag bc-checkup-tag-btn",
-								"data-tone": "warn",
-								"aria-expanded": openUsage === table,
-								onClick: () => void toggleUsage(table),
-								children: table
-							}, table))
-						}),
-						openUsage !== null && empty.includes(openUsage) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-checkup-usage",
-							children: [
-								usageBusy === openUsage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-index-note",
-									children: "扫描源码引用…"
-								}),
-								usageBusy !== openUsage && usage[openUsage]?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-backup-error",
-									children: usage[openUsage]?.error ?? "扫描失败"
-								}),
-								usageBusy !== openUsage && usage[openUsage]?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-index-note",
-										children: [
-											openUsage,
-											" · 扫描 ",
-											usage[openUsage]?.scanned,
-											" 个文件 · ",
-											(usage[openUsage]?.matches ?? []).length,
-											" 处引用"
-										]
-									}),
-									(usage[openUsage]?.matches ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-index-note",
-										children: "没有找到引用"
-									}),
-									(usage[openUsage]?.matches ?? []).map((match) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-checkup-usage-row",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: "bc-checkup-use-file",
-											children: [
-												match.file,
-												":",
-												match.line
-											]
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: match.text })]
-									}, `${match.file}:${match.line}`))
-								] })
-							]
-						})
-					]
-				}),
-				bloated.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-					className: "bc-checkup-section",
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "膨胀表（行数超过 10 万，点开看列结构）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-checkup-list",
-						children: bloated.map(([table, count]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BloatRow, {
-							name: String(table),
-							count: count ?? "—",
-							info: tables[String(table)],
-							open: openTable === String(table),
-							busy: tableBusy === String(table),
-							onToggle: () => void toggleTable(String(table))
-						}, String(table)))
-					})]
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: "bc-index-sample",
-					children: [
-						"已知事件驱动空表 ",
-						report.known_event_driven,
-						" 个（列在 system_checkup.py 的白名单里，属正常）"
-					]
-				})
-			] });
-		}
-		//#endregion
-		//#region src/ui/download.ts
-		/**
-		* 浏览器下载工具：统一 Blob / 直链两种下载，避免各对话框重复写 anchor 逻辑。
-		*/
-		/** 触发一次文本文件下载。 */
-		function downloadText(filename, text, mime) {
-			const blob = new Blob([text], { type: `${mime};charset=utf-8` });
-			const url = URL.createObjectURL(blob);
-			try {
-				downloadUrl(url, filename);
-			} finally {
-				URL.revokeObjectURL(url);
-			}
-		}
-		/** 触发一次 CSV 下载（自动拼接表头与行）。 */
-		function downloadCsv(filename, header, rows) {
-			downloadText(filename, `${[header.join(","), ...rows.map((row) => row.map((cell) => String(cell)).join(","))].join("\n")}\n`, "text/csv");
-		}
-		/** 触发一次 JSON 下载（两空格缩进，便于阅读）。 */
-		function downloadJson(filename, value) {
-			downloadText(filename, `${JSON.stringify(value, null, 2)}\n`, "application/json");
-		}
-		/** 用 anchor 触发下载一个 URL（blob: 或 http(s):）。 */
-		function downloadUrl(url, filename) {
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = filename;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
-		}
-		/** 当前日期，格式 YYYY-MM-DD（用于文件名）。 */
-		function todayStamp() {
-			return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-		}
-		//#endregion
-		//#region src/ui/smooth.ts
-		/** 统一保留一位小数，减小 path 体积。 */
-		function fmt(value) {
-			return value.toFixed(1);
-		}
-		/**
-		* 生成平滑折线的 SVG path。
-		* @param points - 按 x 升序的采样点（至少 1 个）
-		* @returns `M … C …` 形式的 path；点不足时退化成直线段
-		*/
-		function smoothPath(points) {
-			const count = points.length;
-			if (count === 0) return "";
-			const first = points[0];
-			if (count === 1) return `M ${fmt(first.x)} ${fmt(first.y)}`;
-			const second = points[1];
-			if (count === 2) return `M ${fmt(first.x)} ${fmt(first.y)} L ${fmt(second.x)} ${fmt(second.y)}`;
-			const dx = [];
-			const slope = [];
-			for (let index = 0; index < count - 1; index += 1) {
-				const left = points[index];
-				const right = points[index + 1];
-				const width = right.x - left.x;
-				dx.push(width);
-				slope.push(width === 0 ? 0 : (right.y - left.y) / width);
-			}
-			const tangent = new Array(count).fill(0);
-			tangent[0] = slope[0] ?? 0;
-			tangent[count - 1] = slope[count - 2] ?? 0;
-			for (let index = 1; index < count - 1; index += 1) {
-				const previous = slope[index - 1] ?? 0;
-				const next = slope[index] ?? 0;
-				if (previous * next <= 0) {
-					tangent[index] = 0;
-					continue;
-				}
-				const w1 = 2 * (dx[index] ?? 0) + (dx[index - 1] ?? 0);
-				const w2 = (dx[index] ?? 0) + 2 * (dx[index - 1] ?? 0);
-				tangent[index] = (w1 + w2) / (w1 / previous + w2 / next);
-			}
-			let path = `M ${fmt(first.x)} ${fmt(first.y)}`;
-			for (let index = 0; index < count - 1; index += 1) {
-				const left = points[index];
-				const right = points[index + 1];
-				const width = dx[index] ?? 0;
-				const c1x = left.x + width / 3;
-				const c1y = left.y + (tangent[index] ?? 0) * width / 3;
-				const c2x = right.x - width / 3;
-				const c2y = right.y - (tangent[index + 1] ?? 0) * width / 3;
-				path += ` C ${fmt(c1x)} ${fmt(c1y)}, ${fmt(c2x)} ${fmt(c2y)}, ${fmt(right.x)} ${fmt(right.y)}`;
-			}
-			return path;
-		}
-		/**
-		* 面积填充路径：平滑曲线 + 回落到基线闭合。
-		* @param points - 采样点（按 x 升序）
-		* @param baseline - 基线 y（通常图表底部）
-		* @returns 闭合的 SVG path
-		*/
-		function smoothAreaPath(points, baseline) {
-			if (points.length === 0) return "";
-			const first = points[0];
-			const last = points[points.length - 1];
-			return `${smoothPath(points)} L ${fmt(last.x)} ${fmt(baseline)} L ${fmt(first.x)} ${fmt(baseline)} Z`;
-		}
-		//#endregion
-		//#region src/ui/Sparkline.tsx
-		/**
-		* 迷你趋势线：指标卡里那根 20px 高的曲线（单调三次贝塞尔平滑）。
-		*
-		* 只在至少两个有效采样点时渲染（一个点画不出趋势）；
-		* 用 viewBox + width="100%" 自适应卡片宽度。
-		*/
-		const VIEW_WIDTH = 100;
-		/**
-		* 渲染一条迷你折线。
-		* @param props - 数值序列与尺寸
-		* @returns SVG 元素；点数不足时返回 null
-		*/
-		function Sparkline({ values, height = 20, className }) {
-			if (values.length < 2) return null;
-			const padding = 2;
-			const min = Math.min(...values);
-			const span = Math.max(...values) - min || 1;
-			const step = VIEW_WIDTH / (values.length - 1);
-			const path = smoothPath(values.map((value, index) => ({
-				x: index * step,
-				y: height - padding - (value - min) / span * (height - padding * 2)
-			})));
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
-				className: className === void 0 ? "bc-spark" : `bc-spark ${className}`,
-				viewBox: `0 0 ${VIEW_WIDTH} ${height}`,
-				width: "100%",
-				height,
-				preserveAspectRatio: "none",
-				role: "img",
-				"aria-label": "趋势",
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-					d: path,
-					fill: "none",
-					stroke: "currentColor",
-					strokeWidth: "1.5",
-					strokeLinejoin: "round",
-					strokeLinecap: "round",
-					vectorEffect: "non-scaling-stroke"
-				})
-			});
-		}
-		//#endregion
-		//#region src/ui/checkup/CheckupHistory.tsx
-		/** 体检历史：按天聚合、趋势、导出与清空。 */
-		/** 一条历史记录的摘要行。 */
-		function HistoryRow({ item }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				className: "bc-checkup-history-row",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: "bc-checkup-history-at",
-						children: item.at
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["总表 ", item.total_tables ?? "—"] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["孤儿 ", item.orphan] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["空表 ", item.empty] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["膨胀 ", item.bloated] })
-				]
-			});
-		}
-		/**
-		* 渲染历史体检区。
-		* @param props - 历史记录、清空回调与错误上报
-		* @returns 历史区元素
-		*/
-		function CheckupHistory({ history, report, clearing, onClear, onError }) {
-			const [armedClear, setArmedClear] = (0, react.useState)(false);
-			const daily = aggregateDaily(history);
-			const trendRows = buildTrendRows(daily, report);
-			if (history.length === 0) return null;
-			const clear = async () => {
-				try {
-					await onClear();
-					setArmedClear(false);
-				} catch (e) {
-					onError(e instanceof Error ? e.message : String(e));
-				}
-			};
-			const exportCsv = () => {
-				downloadCsv(`brain-checkup-${todayStamp()}.csv`, [
-					"at",
-					"total_tables",
-					"orphan",
-					"empty",
-					"bloated"
-				], history.map((item) => [
-					item.at,
-					item.total_tables ?? "",
-					item.orphan,
-					item.empty,
-					item.bloated
-				]));
-			};
-			const exportJson = () => {
-				downloadJson(`brain-checkup-history-${todayStamp()}.json`, {
-					exported_at: (/* @__PURE__ */ new Date()).toISOString(),
-					count: history.length,
-					history
-				});
-			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
-				className: "bc-checkup-history",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", { children: [
-						"历史体检（",
-						history.length,
-						" 条 / ",
-						daily.length,
-						" 天）"
-					] }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup-history-actions",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								disabled: history.length === 0,
-								onClick: exportCsv,
-								children: "导出 CSV"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								disabled: history.length === 0,
-								onClick: exportJson,
-								children: "导出 JSON"
-							}),
-							armedClear ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								disabled: clearing,
-								onClick: () => void clear(),
-								children: "确认清空"
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								disabled: clearing,
-								onClick: () => setArmedClear(false),
-								children: "取消"
-							})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-								size: "sm",
-								variant: "ghost",
-								disabled: clearing,
-								onClick: () => setArmedClear(true),
-								children: "清空历史"
-							})
-						]
-					}),
-					daily.length >= 2 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-checkup-trend",
-						children: trendRows.map((row) => {
-							const min = row.values.length > 0 ? Math.min(...row.values) : null;
-							const max = row.values.length > 0 ? Math.max(...row.values) : null;
-							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-checkup-trend-row",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: row.label }),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Sparkline, {
-										values: row.values,
-										height: 18,
-										className: "bc-checkup-spark"
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-checkup-trend-range",
-										children: min === null ? "—" : `${min}–${max}`
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: row.current ?? "—" })
-								]
-							}, row.label);
-						})
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-checkup-history-list",
-						children: [...daily].reverse().map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(HistoryRow, { item }, `day-${item.at}`))
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-index-note",
-						children: [
-							history.length,
-							" 条记录按天聚合为 ",
-							daily.length,
-							" 天（列表与趋势都显示每天最后一次）"
-						]
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/checkup/useSystemCheckup.ts
-		/** 体检数据：跑检查、清空历史并重跑。 */
-		/**
-		* 管理体检结果。
-		* @returns 结果、运行状态与动作
-		*/
-		function useSystemCheckup() {
-			const [result, setResult] = (0, react.useState)(null);
-			const [running, setRunning] = (0, react.useState)(false);
-			const [error, setError] = (0, react.useState)(null);
-			const [clearing, setClearing] = (0, react.useState)(false);
-			const run = (0, react.useCallback)(async () => {
-				setRunning(true);
-				setError(null);
-				try {
-					setResult(await loadSystemCheckup());
-				} catch (e) {
-					setError(reasonOf(e));
-					setResult(null);
-				} finally {
-					setRunning(false);
-				}
-			}, []);
-			(0, react.useEffect)(() => {
-				run();
-			}, [run]);
-			return {
-				result,
-				running,
-				error,
-				clearing,
-				setError,
-				run,
-				clearHistory: (0, react.useCallback)(async () => {
-					setClearing(true);
-					try {
-						await clearCheckupHistory();
-						await run();
-					} catch (e) {
-						setError(`清空失败：${reasonOf(e)}`);
-					} finally {
-						setClearing(false);
-					}
-				}, [run])
-			};
-		}
-		//#endregion
-		//#region src/ui/SystemCheckupDialog.tsx
-		/**
-		* 系统体检：跑 `tools/system_checkup.py --json` 的四类只读检查。
-		*
-		* 空表 / 孤儿表 / 膨胀表来自 sqlite 统计与源码 grep，约 2 秒；结果只读展示，
-		* 不提供任何清理动作（DROP 表这类操作留给命令行）。每次体检会留一行摘要，
-		* 本对话框展示「较上次」对比与最近几次历史；膨胀表可下钻看列结构与行数。
-		*/
-		/**
-		* 渲染系统体检对话框。
-		* @param props - 关闭回调
-		* @returns 对话框元素（挂载即跑一次，可重跑）
-		*/
-		function SystemCheckupDialog({ onClose }) {
-			const { result, running, error, clearing, setError, run, clearHistory } = useSystemCheckup();
-			const { copied, copy } = useCopy();
-			const report = result?.ok ? result.report : void 0;
-			const history = result?.history ?? [];
-			const problemCount = report === void 0 ? 0 : report.orphan_tables.length + report.empty_unknown.length + report.bloated_tables.length;
-			const copySummary = async () => {
-				if (!await copy(buildSummary(result))) setError("复制失败：浏览器拒绝了剪贴板写入");
-			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose,
-				title: "系统体检",
-				closeLabel: "关闭",
-				description: "只读检查：空表 / 孤儿表 / 膨胀表；不会修改任何数据",
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: running,
-						onClick: () => void copySummary(),
-						children: copied ? "已复制" : "复制摘要"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						disabled: running,
-						onClick: () => void run(),
-						children: running ? "体检中…" : "重新体检"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "ghost",
-						onClick: onClose,
-						children: "关闭"
-					})
-				] }),
-				children: [
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: error
-					}),
-					result !== null && !result.ok && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: result.error ?? "体检失败"
-					}),
-					running && result === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "体检中…（约 2 秒）"
-					}),
-					report !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-checkup",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupSummary, { result }),
-							problemCount === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-backup-done",
-								role: "status",
-								children: "没有发现需要处理的问题。"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupTables, { report }),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupHistory, {
-								history,
-								report,
-								clearing,
-								onClear: clearHistory,
-								onError: setError
-							})
-						]
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/StorageDialog.tsx
-		/**
-		* 存储概览：回答「磁盘被谁吃了」。
-		*
-		* 数据来自管理器 `/storage/summary`（纯只读 stat 统计）；按大小降序展示
-		* 各目录/数据库文件的占用、文件数与最近修改时间，并给出磁盘剩余。
-		* 不提供删除动作——清理入口仍在 ⋯ 菜单的「清理备份…」「清理缓存…」。
-		*/
-		/** 字节数格式化成 B/KB/MB/GB/TB。 */
-		function human(bytes) {
-			if (bytes === null || bytes === void 0) return "—";
-			const units = [
-				"B",
-				"KB",
-				"MB",
-				"GB",
-				"TB"
-			];
-			let value = bytes;
-			let index = 0;
-			while (value >= 1024 && index < units.length - 1) {
-				value /= 1024;
-				index += 1;
-			}
-			const digits = index === 0 || value >= 100 ? 0 : 1;
-			return `${value.toFixed(digits)} ${units[index]}`;
-		}
-		/**
-		* 渲染存储概览对话框。
-		* @param props - 关闭回调
-		* @returns 对话框元素（挂载即拉一次，可刷新）
-		*/
-		function StorageDialog({ onClose }) {
-			const [summary, setSummary] = (0, react.useState)(null);
-			const [error, setError] = (0, react.useState)(null);
-			const [busy, setBusy] = (0, react.useState)(false);
-			const load = async () => {
-				setBusy(true);
-				try {
-					setSummary(await loadStorageSummary());
-					setError(null);
-				} catch (e) {
-					setError(reasonOf(e));
-				} finally {
-					setBusy(false);
-				}
-			};
-			(0, react.useEffect)(() => {
-				load();
-			}, []);
-			const items = summary?.items ?? [];
-			const largest = items.reduce((max, item) => Math.max(max, item.bytes), 0);
-			const total = summary?.total_bytes ?? 0;
-			const free = summary?.disk?.free_bytes ?? null;
-			const diskTotal = summary?.disk?.total_bytes ?? null;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose,
-				title: "存储概览",
-				closeLabel: "关闭",
-				description: "只读统计：目录大小、文件数与磁盘剩余；不会删除任何文件",
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					disabled: busy,
-					onClick: () => void load(),
-					children: busy ? "统计中…" : "刷新"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					onClick: onClose,
-					children: "关闭"
-				})] }),
-				children: [
-					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-error",
-						children: error
-					}),
-					summary === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "统计中…"
-					}),
-					summary !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-storage",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-storage-summary",
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-storage-total",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "合计占用" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: human(total) })]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-storage-total",
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "磁盘可用 / 总容量" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
-											className: free !== null && free < 10 * 1024 ** 3 ? "bc-index-warn" : "",
-											children: [human(free), diskTotal !== null ? ` / ${human(diskTotal)}` : ""]
-										})]
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-										className: "bc-storage-time",
-										children: ["统计于 ", summary.generated_at]
-									})
-								]
-							}),
-							items.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-backup-empty",
-								children: "没有可统计的目录。"
-							}),
-							items.map((item) => {
-								const share = total > 0 ? item.bytes / total * 100 : 0;
-								const width = largest > 0 ? item.bytes / largest * 100 : 0;
-								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-storage-row",
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-storage-head",
-											children: [
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-													className: "bc-storage-label",
-													title: item.path,
-													children: item.label
-												}),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: human(item.bytes) }),
-												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-													className: "bc-storage-share",
-													children: [share.toFixed(share >= 10 ? 0 : 1), "%"]
-												})
-											]
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-											className: "bc-storage-bar",
-											role: "img",
-											"aria-label": `${item.label} 占最大项的 ${width.toFixed(0)}%`,
-											children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-												className: "bc-storage-fill",
-												style: { width: `${width}%` }
-											})
-										}),
-										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-											className: "bc-storage-meta",
-											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [item.files, " 个文件"] }), item.modified_at !== null && item.modified_at !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["最近修改 ", item.modified_at] })]
-										})
-									]
-								}, item.key);
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-storage-hint",
-								children: [
-									"阈值（当前 可用 < ",
-									summary.thresholds?.warn_gb ?? "—",
-									" GB / 占比 < ",
-									summary.thresholds?.critical_percent ?? "—",
-									"%）在顶部「设置」页调整。 清理入口在 ⋯ 菜单：「清理备份…」「清理缓存…」「自动恢复记录… → 清理旧诊断包」。"
-								]
-							})
-						]
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/DependencyDialog.tsx
-		/**
-		* 依赖关系拓扑：把 `/units` 里的 depends 画成图。
-		*
-		* 按分组纵向排列节点，箭头从「被依赖的单元」指向「依赖它的单元」；
-		* 悬停边或底部依赖行会高亮对应边与两端节点；支持放大/缩小/重置（viewBox）。
-		* 点击节点打开该单元的详情。
-		*/
-		const NODE_W = 150;
-		const NODE_H = 30;
-		const COL_W = 190;
-		const ROW_H = 44;
-		const PAD$1 = 20;
-		const ZOOM_MIN = .6;
-		const ZOOM_MAX = 3;
-		const ZOOM_STEP = .25;
-		/** 把缩放值夹在允许范围内。 */
-		function clampZoom(value) {
-			return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
-		}
-		/**
-		* 渲染依赖关系对话框。
-		* @param props - 单元列表、节点点击回调与关闭回调
-		* @returns 对话框元素
-		*/
-		function DependencyDialog({ units, onOpenUnit, onClose }) {
-			const [zoom, setZoom] = (0, react.useState)(1);
-			const [activeEdge, setActiveEdge] = (0, react.useState)(null);
-			const [hoverNode, setHoverNode] = (0, react.useState)(null);
-			const groups = Array.from(new Set(units.map((unit) => unit.group)));
-			const layouts = /* @__PURE__ */ new Map();
-			for (const [column, group] of groups.entries()) units.filter((unit) => unit.group === group).forEach((unit, row) => layouts.set(unit.name, {
-				x: PAD$1 + column * COL_W,
-				y: PAD$1 + row * ROW_H
-			}));
-			const edges = units.flatMap((unit) => (unit.depends ?? []).filter((dependency) => layouts.has(dependency)).map((dependency) => ({
-				from: dependency,
-				to: unit.name
-			})));
-			const rows = Math.max(1, ...groups.map((group) => units.filter((unit) => unit.group === group).length));
-			const width = PAD$1 * 2 + Math.max(1, groups.length) * COL_W;
-			const height = PAD$1 * 2 + rows * ROW_H;
-			const nodeEdgeIndexes = hoverNode === null ? [] : edges.map((edge, index) => edge.from === hoverNode || edge.to === hoverNode ? index : -1).filter((index) => index >= 0);
-			const isEdgeActive = (index) => activeEdge === index || nodeEdgeIndexes.includes(index);
-			const activeNodeNames = /* @__PURE__ */ new Set();
-			if (activeEdge !== null) {
-				const edge = edges[activeEdge];
-				if (edge !== void 0) {
-					activeNodeNames.add(edge.from);
-					activeNodeNames.add(edge.to);
-				}
-			}
-			const vbWidth = width / zoom;
-			const vbHeight = height / zoom;
-			const viewBox = `${(width - vbWidth) / 2} ${(height - vbHeight) / 2} ${vbWidth} ${vbHeight}`;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
-				open: true,
-				onClose,
-				title: "依赖关系",
-				closeLabel: "关闭",
-				description: "箭头指向依赖方（A 依赖 B 时画 B → A）；悬停边/下方清单可高亮，点击节点查看详情",
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					onClick: onClose,
-					children: "关闭"
-				}),
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-					className: "bc-dependency",
-					children: units.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-backup-empty",
-						children: "没有单元数据。"
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-dep-zoom",
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									"aria-label": "缩小",
-									onClick: () => setZoom((value) => clampZoom(value - ZOOM_STEP)),
-									children: "缩小"
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: "bc-dep-zoom-value",
-									children: [zoom.toFixed(2), "×"]
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									"aria-label": "放大",
-									onClick: () => setZoom((value) => clampZoom(value + ZOOM_STEP)),
-									children: "放大"
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									onClick: () => setZoom(1),
-									children: "重置"
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-							className: "bc-dep-graph",
-							viewBox,
-							width: "100%",
-							role: "img",
-							"aria-label": "服务依赖图",
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("defs", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("marker", {
-									id: "bc-dep-arrow",
-									markerWidth: "8",
-									markerHeight: "8",
-									refX: "6",
-									refY: "3",
-									orient: "auto",
-									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-										d: "M0,0 L6,3 L0,6 Z",
-										fill: "currentColor"
-									})
-								}) }),
-								edges.map((edge, index) => {
-									const from = layouts.get(edge.from);
-									const to = layouts.get(edge.to);
-									if (from === void 0 || to === void 0) return null;
-									const x1 = from.x + NODE_W;
-									const y1 = from.y + NODE_H / 2;
-									const x2 = to.x;
-									const y2 = to.y + NODE_H / 2;
-									const bend = Math.max(24, Math.abs(x2 - x1) / 2);
-									const d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
-									return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-										className: "bc-dep-edge",
-										"data-active": isEdgeActive(index) || void 0,
-										d,
-										markerEnd: "url(#bc-dep-arrow)"
-									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-										className: "bc-dep-edge-hit",
-										"data-index": index,
-										d,
-										onMouseEnter: () => setActiveEdge(index),
-										onMouseLeave: () => setActiveEdge(null)
-									})] }, `${edge.from}-${edge.to}-${index}`);
-								}),
-								groups.map((group, column) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("text", {
-									className: "bc-dep-group",
-									x: PAD$1 + column * COL_W,
-									y: 12,
-									children: group
-								}, group)),
-								units.map((unit) => {
-									const position = layouts.get(unit.name);
-									if (position === void 0) return null;
-									const label = unit.name.length > 18 ? `${unit.name.slice(0, 17)}…` : unit.name;
-									const active = activeNodeNames.has(unit.name) || hoverNode === unit.name;
-									return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("g", {
-										className: "bc-dep-node",
-										"data-running": unit.running ? "true" : "false",
-										"data-active": active || void 0,
-										transform: `translate(${position.x},${position.y})`,
-										role: "button",
-										tabIndex: 0,
-										onMouseEnter: () => setHoverNode(unit.name),
-										onMouseLeave: () => setHoverNode(null),
-										onClick: () => onOpenUnit(unit.name),
-										onKeyDown: (event) => {
-											if (event.key === "Enter" || event.key === " ") onOpenUnit(unit.name);
-										},
-										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("rect", {
-											width: NODE_W,
-											height: NODE_H,
-											rx: "7"
-										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("text", {
-											x: "10",
-											y: "19",
-											children: label
-										})]
-									}, unit.name);
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-dep-list",
-							children: [edges.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-index-note",
-								children: "这些单元没有声明 depends。"
-							}), edges.slice(0, 60).map((edge, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-								className: "bc-dep-row",
-								"data-active": activeEdge === index || void 0,
-								onMouseEnter: () => setActiveEdge(index),
-								onMouseLeave: () => setActiveEdge(null),
-								children: [
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-dep-from",
-										children: edge.from
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-dep-arrow",
-										children: "→"
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: "bc-dep-to",
-										children: edge.to
-									}),
-									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-										className: "bc-dep-note",
-										children: [
-											edge.to,
-											" 依赖 ",
-											edge.from
-										]
-									})
-								]
-							}, `${edge.from}-${edge.to}-row-${index}`))]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-index-note",
-							children: [
-								units.length,
-								" 个单元 · ",
-								edges.length,
-								" 条依赖 · ",
-								groups.length,
-								" 个分组"
-							]
-						})
-					] })
-				})
-			});
-		}
-		//#endregion
 		//#region src/ui/settings/SettingsSection.tsx
 		/**
 		* 渲染设置分组。
@@ -3495,6 +1409,42 @@ window.__ModuleLoader__.load({
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GroupOrderSettings, { onNotice: notify })
 				]
 			});
+		}
+		//#endregion
+		//#region src/ui/download.ts
+		/**
+		* 浏览器下载工具：统一 Blob / 直链两种下载，避免各对话框重复写 anchor 逻辑。
+		*/
+		/** 触发一次文本文件下载。 */
+		function downloadText(filename, text, mime) {
+			const blob = new Blob([text], { type: `${mime};charset=utf-8` });
+			const url = URL.createObjectURL(blob);
+			try {
+				downloadUrl(url, filename);
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		}
+		/** 触发一次 CSV 下载（自动拼接表头与行）。 */
+		function downloadCsv(filename, header, rows) {
+			downloadText(filename, `${[header.join(","), ...rows.map((row) => row.map((cell) => String(cell)).join(","))].join("\n")}\n`, "text/csv");
+		}
+		/** 触发一次 JSON 下载（两空格缩进，便于阅读）。 */
+		function downloadJson(filename, value) {
+			downloadText(filename, `${JSON.stringify(value, null, 2)}\n`, "application/json");
+		}
+		/** 用 anchor 触发下载一个 URL（blob: 或 http(s):）。 */
+		function downloadUrl(url, filename) {
+			const anchor = document.createElement("a");
+			anchor.href = url;
+			anchor.download = filename;
+			document.body.appendChild(anchor);
+			anchor.click();
+			anchor.remove();
+		}
+		/** 当前日期，格式 YYYY-MM-DD（用于文件名）。 */
+		function todayStamp() {
+			return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 		}
 		//#endregion
 		//#region src/ui/graph/api.ts
@@ -4635,6 +2585,24 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/Dialog.tsx
+		/**
+		* 渲染一个限高、内容可滚动的对话框。
+		* @param props - 与共享 Modal 相同的字段
+		* @returns 对话框元素
+		*/
+		function Dialog({ children, ...rest }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Modal, {
+				...rest,
+				className: "bc-dialog-capped",
+				contentClassName: "bc-dialog-content",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-dialog-scroll",
+					children
+				})
+			});
+		}
+		//#endregion
 		//#region src/ui/index/constants.ts
 		/** 索引对话框的标签常量与数字格式化。 */
 		/** 四个标签页的稳定键。 */
@@ -5396,238 +3364,112 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/GroupActionDialog.tsx
+		//#region src/ui/smooth.ts
+		/** 统一保留一位小数，减小 path 体积。 */
+		function fmt(value) {
+			return value.toFixed(1);
+		}
 		/**
-		* 分组动作确认框：批量停止 / 批量重启共用。
-		* 先把会被影响的单元列清楚、说清后果，确认后才下发。
+		* 生成平滑折线的 SVG path。
+		* @param points - 按 x 升序的采样点（至少 1 个）
+		* @returns `M … C …` 形式的 path；点不足时退化成直线段
 		*/
+		function smoothPath(points) {
+			const count = points.length;
+			if (count === 0) return "";
+			const first = points[0];
+			if (count === 1) return `M ${fmt(first.x)} ${fmt(first.y)}`;
+			const second = points[1];
+			if (count === 2) return `M ${fmt(first.x)} ${fmt(first.y)} L ${fmt(second.x)} ${fmt(second.y)}`;
+			const dx = [];
+			const slope = [];
+			for (let index = 0; index < count - 1; index += 1) {
+				const left = points[index];
+				const right = points[index + 1];
+				const width = right.x - left.x;
+				dx.push(width);
+				slope.push(width === 0 ? 0 : (right.y - left.y) / width);
+			}
+			const tangent = new Array(count).fill(0);
+			tangent[0] = slope[0] ?? 0;
+			tangent[count - 1] = slope[count - 2] ?? 0;
+			for (let index = 1; index < count - 1; index += 1) {
+				const previous = slope[index - 1] ?? 0;
+				const next = slope[index] ?? 0;
+				if (previous * next <= 0) {
+					tangent[index] = 0;
+					continue;
+				}
+				const w1 = 2 * (dx[index] ?? 0) + (dx[index - 1] ?? 0);
+				const w2 = (dx[index] ?? 0) + 2 * (dx[index - 1] ?? 0);
+				tangent[index] = (w1 + w2) / (w1 / previous + w2 / next);
+			}
+			let path = `M ${fmt(first.x)} ${fmt(first.y)}`;
+			for (let index = 0; index < count - 1; index += 1) {
+				const left = points[index];
+				const right = points[index + 1];
+				const width = dx[index] ?? 0;
+				const c1x = left.x + width / 3;
+				const c1y = left.y + (tangent[index] ?? 0) * width / 3;
+				const c2x = right.x - width / 3;
+				const c2y = right.y - (tangent[index + 1] ?? 0) * width / 3;
+				path += ` C ${fmt(c1x)} ${fmt(c1y)}, ${fmt(c2x)} ${fmt(c2y)}, ${fmt(right.x)} ${fmt(right.y)}`;
+			}
+			return path;
+		}
 		/**
-		* 渲染分组动作确认框。
-		* @param props - 标题、单元名单与回调
-		* @returns 对话框元素（挂载即打开）
+		* 面积填充路径：平滑曲线 + 回落到基线闭合。
+		* @param points - 采样点（按 x 升序）
+		* @param baseline - 基线 y（通常图表底部）
+		* @returns 闭合的 SVG path
 		*/
-		function GroupActionDialog({ title, description, names, note, confirmLabel, busyLabel, busy, onCancel, onConfirm }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
-				open: true,
-				onClose: busy ? () => {} : onCancel,
-				title,
-				closeLabel: "关闭",
-				description,
-				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					disabled: busy,
-					onClick: onCancel,
-					children: "取消"
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "primary",
-					disabled: busy,
-					onClick: onConfirm,
-					children: busy ? busyLabel : confirmLabel
-				})] }),
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
-					className: "bc-stop-list",
-					children: names.map((name) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("li", {
-						className: "bc-stop-item",
-						children: name
-					}, name))
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-					className: "bc-stop-note",
-					children: note
-				})]
-			});
+		function smoothAreaPath(points, baseline) {
+			if (points.length === 0) return "";
+			const first = points[0];
+			const last = points[points.length - 1];
+			return `${smoothPath(points)} L ${fmt(last.x)} ${fmt(baseline)} L ${fmt(first.x)} ${fmt(baseline)} Z`;
 		}
 		//#endregion
-		//#region src/ui/IconButton.tsx
+		//#region src/ui/Sparkline.tsx
 		/**
-		* 渲染一个图标按钮。
-		* @param props - 动作名、图标与回调
-		* @returns 按钮元素（包在悬停提示里）
-		*/
-		function IconButton({ label, icon: Glyph, variant = "ghost", danger = false, disabled = false, busy = false, active = false, onClick }) {
-			const text = busy ? `${label}中…` : label;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
-				label: text,
-				side: "bottom",
-				delayMs: 400,
-				portal: true,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant,
-					className: `bc-icon-btn${danger ? " bc-danger" : ""}`,
-					"aria-label": text,
-					"aria-busy": busy || void 0,
-					"aria-pressed": active || void 0,
-					disabled: disabled || busy,
-					onClick,
-					icon: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, {
-						state: "ongoing",
-						size: 12
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Glyph, { size: 16 })
-				})
-			});
-		}
-		//#endregion
-		//#region src/ui/LogDock.tsx
-		/**
-		* 底部日志控制台：显示选中单元最近的日志。
+		* 迷你趋势线：指标卡里那根 20px 高的曲线（单调三次贝塞尔平滑）。
 		*
-		* 作为页面底部的常驻面板，不覆盖卡片网格、不弹模态，切换单元只换内容。
-		* 日志由页面静默轮询刷新：停在底部时自动跟随最新一行，向上翻看时保持不动。
-		* 头部支持按关键词过滤（本地、大小写不敏感）与复制当前可见内容。
+		* 只在至少两个有效采样点时渲染（一个点画不出趋势）；
+		* 用 viewBox + width="100%" 自适应卡片宽度。
 		*/
+		const VIEW_WIDTH = 100;
 		/**
-		* 渲染日志控制台。
-		* @param props - 日志内容与回调
-		* @returns 面板元素
+		* 渲染一条迷你折线。
+		* @param props - 数值序列与尺寸
+		* @returns SVG 元素；点数不足时返回 null
 		*/
-		function LogDock({ name, text, loading, readAt, paused, lines, onRefresh, onTogglePause, onCycleLines, onClear, onClose }) {
-			const body = (0, react.useRef)(null);
-			const follow = (0, react.useRef)(true);
-			const [filter, setFilter] = (0, react.useState)("");
-			const [level, setLevel] = (0, react.useState)(loadPrefs().logLevel);
-			(0, react.useEffect)(() => subscribePrefs((prefs) => setLevel(prefs.logLevel)), []);
-			const [copied, setCopied] = (0, react.useState)(false);
-			const allLines = (0, react.useMemo)(() => text.split("\n"), [text]);
-			const shownLines = (0, react.useMemo)(() => {
-				const needle = filter.trim().toLowerCase();
-				const errorPattern = /error|错误|traceback|exception|critical|fatal|failed|失败/i;
-				const warnPattern = /warn|警告/i;
-				return allLines.filter((line) => {
-					if (level !== "all") {
-						const isError = errorPattern.test(line);
-						if (level === "error" && !isError) return false;
-						if (level === "warn" && !isError && !warnPattern.test(line)) return false;
-					}
-					return needle === "" || line.toLowerCase().includes(needle);
-				});
-			}, [
-				allLines,
-				filter,
-				level
-			]);
-			const shown = shownLines.join("\n");
-			const filtering = filter.trim() !== "" || level !== "all";
-			(0, react.useLayoutEffect)(() => {
-				follow.current = true;
-				setFilter("");
-				const element = body.current;
-				if (element !== null) element.scrollTop = element.scrollHeight;
-			}, [name]);
-			(0, react.useLayoutEffect)(() => {
-				const element = body.current;
-				if (element !== null && follow.current) element.scrollTop = element.scrollHeight;
-			}, [shown]);
-			const handleScroll = () => {
-				const element = body.current;
-				if (element === null) return;
-				follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
-			};
-			const copy = async () => {
-				try {
-					await navigator.clipboard.writeText(shown);
-					setCopied(true);
-					window.setTimeout(() => setCopied(false), 1500);
-				} catch {}
-			};
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: "bc-dock",
-				"aria-label": `${name} 日志`,
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
-					className: "bc-dock-head",
-					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-dock-title",
-							children: "日志"
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-dock-sub",
-							children: name
-						}),
-						readAt !== "" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bc-dock-sub",
-							children: [
-								"· ",
-								readAt,
-								" 刷新"
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-dock-spacer" }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-							className: "bc-dock-filter",
-							value: filter,
-							placeholder: "过滤",
-							"aria-label": "过滤日志",
-							onChange: (event) => setFilter(event.target.value),
-							onKeyDown: (event) => {
-								if (event.key === "Escape") setFilter("");
-							}
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: "bc-dock-levels",
-							role: "group",
-							"aria-label": "日志级别",
-							children: LOG_LEVELS.map(([key, label]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "bc-dock-level",
-								"data-active": level === key || void 0,
-								onClick: () => {
-									savePrefs({ logLevel: key });
-									setLevel(key);
-								},
-								children: label
-							}, key))
-						}),
-						filtering && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bc-dock-match",
-							children: [
-								shownLines.length,
-								" / ",
-								allLines.length
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-							type: "button",
-							className: "bc-dock-lines",
-							onClick: onCycleLines,
-							title: "切换读取行数",
-							children: [lines, " 行"]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: paused ? "继续刷新" : "暂停刷新",
-							icon: paused ? IconPlay : IconPause,
-							active: paused,
-							onClick: onTogglePause
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: copied ? "已复制" : "复制日志",
-							icon: copied ? IconCheck : IconCopy,
-							onClick: () => void copy()
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: "清空日志",
-							icon: IconTrash,
-							onClick: onClear
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: "立即刷新",
-							icon: IconRefresh,
-							busy: loading,
-							onClick: onRefresh
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
-							label: "收起日志",
-							icon: IconChevronDown,
-							onClick: onClose
-						})
-					]
-				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
-					ref: body,
-					className: "bc-dock-body",
-					onScroll: handleScroll,
-					children: loading && text === "" ? "读取中…" : filtering && shownLines.length === 0 ? "（没有匹配的行）" : shown
-				})]
+		function Sparkline({ values, height = 20, className }) {
+			if (values.length < 2) return null;
+			const padding = 2;
+			const min = Math.min(...values);
+			const span = Math.max(...values) - min || 1;
+			const step = VIEW_WIDTH / (values.length - 1);
+			const path = smoothPath(values.map((value, index) => ({
+				x: index * step,
+				y: height - padding - (value - min) / span * (height - padding * 2)
+			})));
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+				className: className === void 0 ? "bc-spark" : `bc-spark ${className}`,
+				viewBox: `0 0 ${VIEW_WIDTH} ${height}`,
+				width: "100%",
+				height,
+				preserveAspectRatio: "none",
+				role: "img",
+				"aria-label": "趋势",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+					d: path,
+					fill: "none",
+					stroke: "currentColor",
+					strokeWidth: "1.5",
+					strokeLinejoin: "round",
+					strokeLinecap: "round",
+					vectorEffect: "non-scaling-stroke"
+				})
 			});
 		}
 		//#endregion
@@ -5760,511 +3602,32 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
-		//#region src/ui/TrendDialog.tsx
+		//#region src/ui/IconButton.tsx
 		/**
-		* 指标趋势对话框：点指标卡打开，默认 30 天，可切 7 / 30 / 90 / 365 天。
-		*
-		* 数据来自 `/status/history`（管理器每 6 小时采一次 metrics_snapshots）。
-		* 图上支持滚轮缩放（以光标为中心）、拖拽平移、双击重置；悬停读出该采样点日期与数值。
-		* 点数不足时明确提示「数据不足」，不画一条假线。失败边指标额外给一个「查看明细」入口。
+		* 渲染一个图标按钮。
+		* @param props - 动作名、图标与回调
+		* @returns 按钮元素（包在悬停提示里）
 		*/
-		const CHART_W = 600;
-		const CHART_H = 170;
-		const PAD = 14;
-		/** 可选时间窗口（天）。 */
-		const RANGES = [
-			{
-				days: 7,
-				label: "7 天"
-			},
-			{
-				days: 30,
-				label: "30 天"
-			},
-			{
-				days: 90,
-				label: "90 天"
-			},
-			{
-				days: 365,
-				label: "365 天"
-			}
-		];
-		/** 把缩放窗口夹到合法范围；窗口至少 2 个点。 */
-		function clampView(start, end, total) {
-			const size = Math.max(2, Math.min(total, end - start + 1));
-			const safeStart = Math.max(0, Math.min(total - size, start));
-			return {
-				start: safeStart,
-				end: safeStart + size - 1
-			};
-		}
-		/**
-		* 渲染指标趋势对话框。
-		* @param props - 指标、采样点与回调
-		* @returns 对话框元素（挂载即打开）
-		*/
-		function TrendDialog({ metric, points, onOpenFailed, onClose }) {
-			const [days, setDays] = (0, react.useState)(30);
-			const [hover, setHover] = (0, react.useState)(null);
-			const [zoom, setZoom] = (0, react.useState)(null);
-			const [limits, setLimits] = (0, react.useState)(null);
-			const [limitOpen, setLimitOpen] = (0, react.useState)(false);
-			const [draft, setDraft] = (0, react.useState)("");
-			const [limitError, setLimitError] = (0, react.useState)(null);
-			const chartRef = (0, react.useRef)(null);
-			const dragRef = (0, react.useRef)(null);
-			const series = (0, react.useMemo)(() => {
-				const cutoff = Date.now() - days * 864e5;
-				return points.map((point) => ({
-					ts: point.ts,
-					value: point[metric.key]
-				})).filter((point) => point.value !== null && Number.isFinite(parseTs(point.ts)) && parseTs(point.ts) >= cutoff);
-			}, [
-				points,
-				days,
-				metric.key
-			]);
-			const total = series.length;
-			const view = zoom === null ? {
-				start: 0,
-				end: Math.max(0, total - 1)
-			} : clampView(zoom.start, zoom.end, total);
-			const visible = total === 0 ? [] : series.slice(view.start, view.end + 1);
-			const count = visible.length;
-			const values = visible.map((point) => point.value);
-			const min = count > 0 ? Math.min(...values) : 0;
-			const max = count > 0 ? Math.max(...values) : 0;
-			const span = max - min || 1;
-			const xAt = (index) => count <= 1 ? CHART_W / 2 : index / (count - 1) * CHART_W;
-			const yAt = (value) => CHART_H - PAD - (value - min) / span * (CHART_H - PAD * 2);
-			const plotPoints = visible.map((point, index) => ({
-				x: xAt(index),
-				y: yAt(point.value)
-			}));
-			const line = smoothPath(plotPoints);
-			const area = smoothAreaPath(plotPoints, CHART_H);
-			const zoomed = zoom !== null && view.end - view.start + 1 < total;
-			(0, react.useEffect)(() => {
-				const element = chartRef.current;
-				if (element === null) return;
-				const handleWheel = (event) => {
-					if (total < 3) return;
-					event.preventDefault();
-					const rect = element.getBoundingClientRect();
-					const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-					const currentCount = view.end - view.start + 1;
-					const factor = event.deltaY > 0 ? 1.3 : 1 / 1.3;
-					const nextCount = Math.max(2, Math.min(total, Math.round(currentCount * factor)));
-					if (nextCount >= total) {
-						setZoom(null);
-						return;
-					}
-					const cursorIndex = view.start + ratio * (currentCount - 1);
-					const start = Math.round(cursorIndex - ratio * (nextCount - 1));
-					setZoom(clampView(start, start + nextCount - 1, total));
-				};
-				element.addEventListener("wheel", handleWheel, { passive: false });
-				return () => element.removeEventListener("wheel", handleWheel);
-			}, [
-				total,
-				view.start,
-				view.end
-			]);
-			(0, react.useEffect)(() => {
-				(async () => {
-					try {
-						setLimits((await loadTrendThresholds()).thresholds);
-					} catch {
-						setLimits(null);
-					}
-				})();
-			}, []);
-			(0, react.useEffect)(() => {
-				setZoom(null);
-				setHover(null);
-			}, [days, metric.key]);
-			const saveLimit = async (clear) => {
-				const value = clear ? null : Number(draft);
-				if (!clear && (draft.trim() === "" || !Number.isFinite(value) || value <= 0)) {
-					setLimitError("请输入正数");
-					return;
-				}
-				try {
-					const result = await saveTrendThreshold(metric.key, value);
-					if (!result.ok) {
-						setLimitError(result.error ?? "保存失败");
-						return;
-					}
-					if (result.thresholds !== void 0) setLimits(result.thresholds);
-					setLimitOpen(false);
-					setLimitError(null);
-				} catch (e) {
-					setLimitError(reasonOf(e));
-				}
-			};
-			const handleMove = (event) => {
-				if (count === 0) return;
-				const rect = event.currentTarget.getBoundingClientRect();
-				const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-				setHover(Math.round(ratio * (count - 1)));
-			};
-			const handlePointerDown = (event) => {
-				if (total < 3) return;
-				dragRef.current = {
-					x: event.clientX,
-					start: view.start,
-					end: view.end
-				};
-				event.currentTarget.setPointerCapture(event.pointerId);
-			};
-			const handlePointerMove = (event) => {
-				const drag = dragRef.current;
-				if (drag === null) return;
-				const rect = chartRef.current?.getBoundingClientRect();
-				if (rect === void 0) return;
-				const size = drag.end - drag.start + 1;
-				const shift = Math.round((drag.x - event.clientX) / rect.width * size);
-				const start = Math.max(0, Math.min(total - size, drag.start + shift));
-				setZoom(start === 0 && size >= total ? null : clampView(start, start + size - 1, total));
-			};
-			const handlePointerUp = () => {
-				dragRef.current = null;
-			};
-			const resetZoom = () => {
-				setZoom(null);
-				setHover(null);
-			};
-			const latest = count > 0 ? visible[count - 1] ?? null : null;
-			const first = visible[0];
-			const change = (() => {
-				if (latest === null || count < 2) return null;
-				const target = Date.now() - 864e5;
-				let best = visible[0];
-				let bestDistance = Math.abs(parseTs(best.ts) - target);
-				for (const point of visible) {
-					const distance = Math.abs(parseTs(point.ts) - target);
-					if (distance < bestDistance) {
-						best = point;
-						bestDistance = distance;
-					}
-				}
-				const older = bestDistance <= 6 * 36e5;
-				const base = older ? best : visible[count - 2] ?? best;
-				const delta = latest.value - base.value;
-				return {
-					delta,
-					percent: base.value === 0 ? null : delta / base.value * 100,
-					label: older ? "24h" : "较上次"
-				};
-			})();
-			const threshold = (limits !== null && metric.key in limits ? limits[metric.key] : metric.threshold) ?? void 0;
-			const thresholdY = threshold === void 0 ? null : Math.min(CHART_H - PAD, Math.max(PAD, yAt(threshold)));
-			const tagY = thresholdY === null ? null : Math.min(CHART_H - 11, Math.max(11, thresholdY));
-			const overThreshold = threshold !== void 0 && latest !== null && latest.value > threshold;
-			const readout = hover !== null && visible[hover] !== void 0 ? `${shortDate(visible[hover].ts)} · ${metric.format(visible[hover].value)}` : latest !== null ? `最新 ${metric.format(latest.value)}` : "暂无采样";
-			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				zoomed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+		function IconButton({ label, icon: Glyph, variant = "ghost", danger = false, disabled = false, busy = false, active = false, onClick }) {
+			const text = busy ? `${label}中…` : label;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Tooltip, {
+				label: text,
+				side: "bottom",
+				delayMs: 400,
+				portal: true,
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
 					size: "sm",
-					variant: "ghost",
-					onClick: resetZoom,
-					children: "重置缩放"
-				}),
-				onOpenFailed !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					onClick: onOpenFailed,
-					children: "查看失败边明细"
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "ghost",
-					onClick: onClose,
-					children: "关闭"
-				})
-			] });
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
-				open: true,
-				onClose,
-				title: `${metric.label}趋势`,
-				closeLabel: "关闭",
-				description: `${days} 天窗口 · ${count} / ${total} 个采样点 · 单位${metric.unit}`,
-				footer,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					className: "bc-trend",
-					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-trend-head",
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-trend-ranges",
-									children: RANGES.map((range) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-										size: "sm",
-										variant: days === range.days ? "outline" : "ghost",
-										onClick: () => setDays(range.days),
-										children: range.label
-									}, range.days))
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									onClick: () => {
-										setLimitOpen((open) => !open);
-										setDraft(threshold === void 0 ? "" : String(threshold));
-										setLimitError(null);
-									},
-									children: "阈值"
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: "bc-trend-readout",
-									children: [
-										change !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-											className: `bc-trend-delta${metric.badWhen === "up" && change.delta > 0 ? " bc-trend-delta-bad" : ""}`,
-											title: change.label === "24h" ? "与 24 小时前的采样点比较" : "窗口里没有 24 小时前的点，与上一个采样点比较",
-											children: [
-												change.label,
-												" ",
-												change.delta > 0 ? "+" : "",
-												metric.format(change.delta),
-												change.percent === null ? "" : `（${change.percent > 0 ? "+" : ""}${change.percent.toFixed(1)}%）`
-											]
-										}),
-										overThreshold && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-											className: "bc-trend-delta bc-trend-delta-bad",
-											children: "超告警"
-										}),
-										readout
-									]
-								})
-							]
-						}),
-						limitOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-trend-limit-row",
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "告警线" }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-									type: "number",
-									min: "0",
-									className: "bc-trend-limit-input",
-									value: draft,
-									placeholder: metric.threshold === void 0 ? "留空 = 不画线" : String(metric.threshold),
-									onChange: (event) => setDraft(event.target.value)
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									onClick: () => void saveLimit(false),
-									children: "保存"
-								}),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-									size: "sm",
-									variant: "ghost",
-									onClick: () => void saveLimit(true),
-									children: "清除"
-								}),
-								limitError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-index-warn",
-									children: limitError
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							ref: chartRef,
-							className: "bc-trend-chart",
-							onMouseMove: handleMove,
-							onMouseLeave: () => setHover(null),
-							onPointerDown: handlePointerDown,
-							onPointerMove: handlePointerMove,
-							onPointerUp: handlePointerUp,
-							onPointerCancel: handlePointerUp,
-							onDoubleClick: resetZoom,
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-									viewBox: `0 0 ${CHART_W} ${CHART_H}`,
-									width: "100%",
-									height: "170",
-									preserveAspectRatio: "none",
-									role: "img",
-									"aria-label": `${metric.label}趋势图`,
-									children: [
-										count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-											d: area,
-											className: "bc-trend-area"
-										}),
-										threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
-											x1: 0,
-											x2: CHART_W,
-											y1: thresholdY,
-											y2: thresholdY,
-											className: "bc-trend-threshold",
-											vectorEffect: "non-scaling-stroke"
-										}),
-										count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
-											d: line,
-											className: "bc-trend-line",
-											vectorEffect: "non-scaling-stroke"
-										}),
-										hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
-											x1: xAt(hover),
-											x2: xAt(hover),
-											y1: 0,
-											y2: CHART_H,
-											className: "bc-trend-guide",
-											vectorEffect: "non-scaling-stroke"
-										})
-									]
-								}),
-								hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-trend-marker",
-									style: {
-										left: `${xAt(hover) / CHART_W * 100}%`,
-										top: `${yAt(visible[hover].value) / CHART_H * 100}%`
-									}
-								}),
-								count === 1 && visible[0] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: "bc-trend-marker",
-									style: {
-										left: "50%",
-										top: `${yAt(visible[0].value) / CHART_H * 100}%`
-									}
-								}),
-								threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: `bc-trend-threshold-tag${overThreshold ? " bc-trend-threshold-tag-over" : ""}`,
-									style: { top: `${(tagY ?? thresholdY) / CHART_H * 100}%` },
-									children: [
-										overThreshold ? "已超告警线" : "告警线",
-										" ",
-										metric.format(threshold)
-									]
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-trend-axis",
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: first !== void 0 ? shortDate(first.ts) : "—" }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: count > 0 ? `最高 ${metric.format(max)} · 最低 ${metric.format(min)}` : "" }),
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: latest !== null ? shortDate(latest.ts) : "—" })
-							]
-						}),
-						count < 2 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-trend-empty",
-							children: [
-								"数据不足：当前窗口只有 ",
-								count,
-								" 个采样点。管理器每小时采一次，攒两次就会有折线。"
-							]
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-							className: "bc-trend-hint",
-							children: "滚轮缩放 · 拖拽平移 · 双击重置"
-						})
-					]
-				})
-			});
-		}
-		//#endregion
-		//#region src/ui/UnitDetailDialog.tsx
-		/**
-		* 单元详情：把 `/units` 里这一条的所有字段摊开，排查问题不用再猜。
-		*
-		* 只读；动作仍走卡片上的按钮和 ⋯ 菜单。
-		*/
-		/**
-		* 渲染单元详情对话框。
-		* @param props - 单元快照、时间与回调
-		* @returns 对话框元素（挂载即打开）
-		*/
-		function UnitDetailDialog({ unit, now, dependents, onClose }) {
-			const uptime = unit.running ? formatUptime(unit.started_at, now) : null;
-			const rows = [
-				{
-					label: "分组",
-					value: unit.group
-				},
-				{
-					label: "描述",
-					value: unit.desc
-				},
-				{
-					label: "脚本",
-					value: unit.script,
-					mono: true
-				},
-				{
-					label: "启动参数",
-					value: (unit.args ?? []).join(" ") || "（无）",
-					mono: true
-				},
-				{
-					label: "端口",
-					value: typeof unit.port === "number" ? String(unit.port) : "（无，无端口服务）"
-				},
-				{
-					label: "状态",
-					value: unit.state
-				},
-				{
-					label: "PID",
-					value: typeof unit.pid === "number" ? String(unit.pid) : "—"
-				},
-				{
-					label: "父进程",
-					value: typeof unit.ppid === "number" ? String(unit.ppid) : "—"
-				},
-				{
-					label: "托管方式",
-					value: unit.child_of_manager ? "管理器子进程" : "外部进程"
-				},
-				{
-					label: "随管理器启动",
-					value: unit.enabled ? "是" : "否"
-				},
-				{
-					label: "运行时长",
-					value: uptime ?? "—"
-				},
-				{
-					label: "健康",
-					value: unit.health_error ?? (unit.running ? "正常" : "—")
-				},
-				{
-					label: "退出码",
-					value: typeof unit.last_exit_code === "number" ? String(unit.last_exit_code) : "—"
-				},
-				{
-					label: "依赖",
-					value: (unit.depends ?? []).join("、") || "（无）"
-				},
-				{
-					label: "被依赖",
-					value: dependents.join("、") || "（无）"
-				}
-			];
-			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "ghost",
-				onClick: onClose,
-				children: "关闭"
-			});
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
-				open: true,
-				onClose,
-				title: unit.name,
-				closeLabel: "关闭",
-				description: unit.desc,
-				footer,
-				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dl", {
-					className: "bc-detail-list",
-					children: rows.map((row) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-detail-row",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", {
-							className: "bc-detail-label",
-							children: row.label
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
-							className: row.mono === true ? "bc-detail-value bc-detail-mono" : "bc-detail-value",
-							children: row.value
-						})]
-					}, row.label))
+					variant,
+					className: `bc-icon-btn${danger ? " bc-danger" : ""}`,
+					"aria-label": text,
+					"aria-busy": busy || void 0,
+					"aria-pressed": active || void 0,
+					disabled: disabled || busy,
+					onClick,
+					icon: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, {
+						state: "ongoing",
+						size: 12
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Glyph, { size: 16 })
 				})
 			});
 		}
@@ -6856,6 +4219,2798 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/ui/metrics.ts
+		/**
+		* 指标定义：指标带和趋势图共用一份（标签、单位、格式化）。
+		*/
+		/** 指标顺序与指标带一致。 */
+		const METRICS = [
+			{
+				key: "db_size_mb",
+				label: "数据库",
+				unit: "MB",
+				format: (value) => formatMegabytes(value),
+				threshold: 800,
+				badWhen: "up"
+			},
+			{
+				key: "edges",
+				label: "知识边",
+				unit: "条",
+				format: (value) => formatCount(value)
+			},
+			{
+				key: "notes",
+				label: "笔记",
+				unit: "篇",
+				format: (value) => formatCount(value)
+			},
+			{
+				key: "sessions",
+				label: "记忆",
+				unit: "条",
+				format: (value) => formatCount(value)
+			},
+			{
+				key: "failure_edges",
+				label: "失败边",
+				unit: "条",
+				format: (value) => formatCount(value),
+				threshold: 300,
+				badWhen: "up"
+			}
+		];
+		/** 按 key 取指标定义。 */
+		function metricSpec(key) {
+			const found = METRICS.find((spec) => spec.key === key);
+			if (found === void 0) throw new Error(`unknown metric: ${key}`);
+			return found;
+		}
+		//#endregion
+		//#region src/hooks/useAsyncResource.ts
+		/** 异步资源：统一的加载/错误/刷新状态，供列表类对话框复用。 */
+		/**
+		* 管理一次异步拉取。
+		* @param fetcher - 稳定的拉取函数（import 的 api 函数或 useCallback 包装）
+		* @returns 数据、错误、加载状态与刷新函数
+		*/
+		function useAsyncResource(fetcher) {
+			const [data, setData] = (0, react.useState)(null);
+			const [error, setError] = (0, react.useState)(null);
+			const [loading, setLoading] = (0, react.useState)(true);
+			const reload = (0, react.useCallback)(async () => {
+				setLoading(true);
+				try {
+					setData(await fetcher());
+					setError(null);
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setLoading(false);
+				}
+			}, [fetcher]);
+			(0, react.useEffect)(() => {
+				reload();
+			}, [reload]);
+			return {
+				data,
+				error,
+				loading,
+				reload,
+				setData,
+				setError
+			};
+		}
+		//#endregion
+		//#region src/ui/BackupDialog.tsx
+		/**
+		* 备份清理对话框：**先列出、再确认**，不做静默删除。
+		*
+		* 清理是不可逆操作，所以这里刻意多一步：
+		*   1) 打开即拉 `/actions/backups`，把每个快照标成「保留 / 将删除」；
+		*   2) 保留数可调，但下限是 1 —— 永远留一个回滚点；
+		*   3) 只有点确认才调用 `/actions/prune-backups`，删完重新列一遍并显示释放了多少。
+		*
+		* 删除永远由管理器执行（它才是唯一执行器），本组件只下发 keep 值。
+		*/
+		/** 默认保留数，与管理器 `prune_backups` 的默认值一致。 */
+		const DEFAULT_KEEP = 2;
+		/**
+		* 渲染备份清理对话框。
+		* @param props - 读写回调与关闭命令
+		* @returns 对话框元素（挂载即打开，由父组件条件渲染）
+		*/
+		function BackupDialog({ load, prune, restore, onChanged, onClose }) {
+			const { data: listing, error, setError, reload } = useAsyncResource(load);
+			const [keep, setKeep] = (0, react.useState)(DEFAULT_KEEP);
+			const [busy, setBusy] = (0, react.useState)(false);
+			const [result, setResult] = (0, react.useState)(null);
+			const [armed, setArmed] = (0, react.useState)(null);
+			const [restoring, setRestoring] = (0, react.useState)(null);
+			const [restoreNote, setRestoreNote] = (0, react.useState)(null);
+			(0, react.useEffect)(() => {
+				if (listing === null) return;
+				setKeep((current) => Math.min(Math.max(1, current), Math.max(1, listing.files.length)));
+			}, [listing]);
+			const files = listing?.files ?? [];
+			const totalMb = listing?.total_mb ?? 0;
+			const doomed = files.slice(keep);
+			const keptMb = files.slice(0, keep).reduce((sum, file) => sum + file.size_mb, 0);
+			const doomedMb = files.slice(keep).reduce((sum, file) => sum + file.size_mb, 0);
+			const canPrune = !busy && doomed.length > 0;
+			const confirm = async () => {
+				setBusy(true);
+				setError(null);
+				setResult(null);
+				try {
+					const answer = await prune(keep);
+					if (!answer.ok) {
+						setError(answer.error ?? "清理失败");
+						return;
+					}
+					setResult(answer);
+					onChanged();
+					await reload();
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setBusy(false);
+				}
+			};
+			const runRestore = async (name) => {
+				setRestoring(name);
+				setError(null);
+				setRestoreNote(null);
+				try {
+					const answer = await restore(name);
+					if (!answer.ok) {
+						setError(answer.error ?? "恢复失败");
+						return;
+					}
+					const failed = answer.failed ?? [];
+					setRestoreNote(`已用 ${answer.restored} 恢复；当前库已备份为 ${answer.safety}` + (failed.length > 0 ? `；未能重启：${failed.join("、")}` : ""));
+					onChanged();
+					await reload();
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setRestoring(null);
+					setArmed(null);
+				}
+			};
+			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "ghost",
+				disabled: busy,
+				onClick: onClose,
+				children: "取消"
+			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "primary",
+				disabled: !canPrune,
+				onClick: () => void confirm(),
+				children: busy ? "清理中…" : doomed.length === 0 ? "没有可删的" : `删除 ${doomed.length} 个 · 释放 ${formatMegabytes(doomedMb)}`
+			})] });
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose: busy ? () => {} : onClose,
+				title: "清理备份",
+				closeLabel: "关闭",
+				description: listing === null ? "读取快照列表…" : `${files.length} 个快照 · 共 ${formatMegabytes(totalMb)} · 保留 ${keep} 个后剩 ${formatMegabytes(keptMb)}`,
+				footer,
+				children: [
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: error
+					}),
+					listing === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "读取中…"
+					}),
+					listing !== null && files.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "还没有快照——点标题行的「立即备份」生成第一个。"
+					}),
+					files.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-backup-keep",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "保留最近" }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-stepper",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "bc-stepper-btn",
+										"aria-label": "少保留一个",
+										disabled: busy || keep <= 1,
+										onClick: () => setKeep((current) => Math.max(1, current - 1)),
+										children: "−"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-stepper-value",
+										"aria-live": "polite",
+										children: keep
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "bc-stepper-btn",
+										"aria-label": "多保留一个",
+										disabled: busy || keep >= files.length,
+										onClick: () => setKeep((current) => Math.min(files.length, current + 1)),
+										children: "+"
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "个（至少 1 个，保住回滚点）" })
+						]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+						className: "bc-backup-list",
+						children: files.map((file, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							className: "bc-backup-row",
+							"data-doomed": index >= keep || void 0,
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-backup-main",
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-backup-name",
+										title: file.name,
+										children: file.name
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-backup-tag",
+										children: index < keep ? "保留" : "将删除"
+									})]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-backup-sub",
+									children: [
+										file.at,
+										" · ",
+										formatMegabytes(file.size_mb)
+									]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: "bc-backup-actions",
+									children: armed === file.name ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "bc-backup-restore bc-backup-restore-danger",
+										disabled: restoring !== null || busy,
+										onClick: () => void runRestore(file.name),
+										children: restoring === file.name ? "恢复中…" : "确认覆盖（先备份当前库）"
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "bc-backup-cancel",
+										disabled: restoring !== null,
+										onClick: () => setArmed(null),
+										children: "取消"
+									})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "bc-backup-restore",
+										disabled: restoring !== null || busy,
+										title: "停止所有服务，用此快照覆盖 brain.db（当前库会先另存）",
+										onClick: () => setArmed(file.name),
+										children: "恢复…"
+									})
+								})
+							]
+						}, file.name))
+					})] }),
+					restoreNote !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-done",
+						role: "status",
+						children: restoreNote
+					}),
+					result !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-done",
+						role: "status",
+						children: result.removed.length === 0 ? "没有删除任何文件（已经只剩保留数）" : `已删除 ${result.removed.length} 个快照，释放 ${formatMegabytes(result.freed_mb)}`
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/CacheDialog.tsx
+		/**
+		* 缓存清理对话框：只清**大脑自己的**缓存，先列出、再勾选、最后确认。
+		*
+		* 范围边界：Python 字节码 / ruff / 临时文件 / 图谱与联网缓存。
+		* 外部工具的缓存（HF 下载、Codex 运行时、DSH 临时目录）归各自工具所有，这里不碰。
+		*
+		* 三条安全规则：
+		*   1) 受保护条目（图像向量库等）展示但不可选——让人看到「为什么不能删」；
+		*   2) 「需确认」条目默认不勾（可疑孤儿、大件）；
+		*   3) 只有点确认才下发，删完重新统计并显示释放多少。
+		*/
+		/** 风险标签的文案。 */
+		const RISK_LABEL = {
+			safe: "可删",
+			confirm: "需确认",
+			protected: "受保护"
+		};
+		/**
+		* 渲染缓存清理对话框。
+		* @param props - 读写回调与关闭命令
+		* @returns 对话框元素（挂载即打开）
+		*/
+		function CacheDialog({ load, prune, onClose }) {
+			const { data: listing, error, setError, reload } = useAsyncResource(load);
+			const [selected, setSelected] = (0, react.useState)({});
+			const [busy, setBusy] = (0, react.useState)(false);
+			const [result, setResult] = (0, react.useState)(null);
+			(0, react.useEffect)(() => {
+				if (listing === null) return;
+				const defaults = {};
+				for (const item of listing.items) if (item.default_on && !item.protected && item.available) defaults[item.id] = true;
+				setSelected(defaults);
+			}, [listing]);
+			const items = listing?.items ?? [];
+			const selectable = items.filter((item) => !item.protected && item.available);
+			const protectedItems = items.filter((item) => item.protected);
+			const chosen = selectable.filter((item) => selected[item.id] === true);
+			const chosenMb = chosen.reduce((sum, item) => sum + item.size_mb, 0);
+			const canPrune = !busy && chosen.length > 0;
+			const toggle = (id) => {
+				setSelected((current) => ({
+					...current,
+					[id]: current[id] !== true
+				}));
+			};
+			const confirm = async () => {
+				setBusy(true);
+				setError(null);
+				setResult(null);
+				try {
+					const answer = await prune(chosen.map((item) => item.id));
+					if (!answer.ok) {
+						setError(answer.error ?? "清理失败");
+						return;
+					}
+					setResult(answer);
+					await reload();
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setBusy(false);
+				}
+			};
+			const failed = result === null ? [] : result.items.flatMap((entry) => entry.failed.map((reason) => `${entry.label}：${reason}`));
+			const notice = error ?? listing?.error ?? null;
+			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "ghost",
+				disabled: busy,
+				onClick: onClose,
+				children: "取消"
+			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "primary",
+				disabled: !canPrune,
+				onClick: () => void confirm(),
+				children: busy ? "清理中…" : chosen.length === 0 ? "未选择" : `清理 ${chosen.length} 项 · 释放 ${formatMegabytes(chosenMb)}`
+			})] });
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose: busy ? () => {} : onClose,
+				title: "清理缓存",
+				closeLabel: "关闭",
+				description: listing === null ? "统计中…" : `大脑自己的缓存 · 共 ${formatMegabytes(listing.total_mb)}，其中可清 ${formatMegabytes(listing.reclaimable_mb)}`,
+				footer,
+				children: [
+					notice !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: notice
+					}),
+					listing === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "统计中…"
+					}),
+					selectable.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+						className: "bc-cache-list",
+						children: selectable.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							className: "bc-cache-row",
+							"data-risk": item.risk,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+								className: "bc-cache-main",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										className: "bc-cache-check",
+										checked: selected[item.id] === true,
+										disabled: busy,
+										onChange: () => toggle(item.id)
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-label",
+										children: item.label
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-size",
+										children: formatMegabytes(item.size_mb)
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-tag",
+										children: RISK_LABEL[item.risk]
+									})
+								]
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-cache-note",
+								children: item.note
+							})]
+						}, item.id))
+					}),
+					selectable.length === 0 && listing !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "没有可清理的缓存"
+					}),
+					protectedItems.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-cache-section",
+						children: "受保护（不是缓存或在用，不可清理）"
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+						className: "bc-cache-list",
+						children: protectedItems.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							className: "bc-cache-row",
+							"data-risk": "protected",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-cache-main",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-lock",
+										"aria-hidden": "true",
+										children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconShield, { size: 14 })
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-label",
+										children: item.label
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-size",
+										children: formatMegabytes(item.size_mb)
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-cache-tag",
+										children: RISK_LABEL.protected
+									})
+								]
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-cache-note",
+								children: item.note
+							})]
+						}, item.id))
+					})] }),
+					listing !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-cache-dir",
+						children: ["统一位置：", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: listing.cache_dir })]
+					}),
+					result !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-backup-done",
+						role: "status",
+						children: [result.items.length === 0 ? "没有清理任何条目" : `已清理 ${result.items.length} 项，释放 ${formatMegabytes(result.freed_mb)}`, failed.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-cache-failed",
+							children: [
+								"（",
+								failed.length,
+								" 项失败：",
+								failed.slice(0, 2).join("；"),
+								"）"
+							]
+						})]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/FailedEdgesDialog.tsx
+		/**
+		* 失败边明细：指标带里「失败边」数字点开后的只读清单。
+		*
+		* 数据来自管理器 `/quality/failed-edges`（读 brain.db 的 neural_edges.failure_count）。
+		* 只读——降权/清理策略由 edge_reinforcer 与指标快照的阈值机制负责，面板不在这里改库。
+		*/
+		/** 把 `note:目录/文件.md` 压成文件名，长路径靠 title 查看。 */
+		function shortName(id) {
+			const withoutScheme = id.startsWith("note:") ? id.slice(5) : id;
+			const parts = withoutScheme.split("/");
+			return parts[parts.length - 1] ?? withoutScheme;
+		}
+		/**
+		* 渲染失败边明细。
+		* @param props - 读取回调与关闭命令
+		* @returns 对话框元素（挂载即打开并读取）
+		*/
+		function FailedEdgesDialog({ load, onClose }) {
+			const { data: listing, error, setError, reload } = useAsyncResource(load);
+			const [copied, setCopied] = (0, react.useState)(false);
+			const [ignoring, setIgnoring] = (0, react.useState)(null);
+			const ignoreOne = async (source, target) => {
+				setIgnoring(`${source}\n${target}`);
+				try {
+					await ignoreFailedEdge(source, target);
+					await reload();
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setIgnoring(null);
+				}
+			};
+			const copyList = async () => {
+				if (listing === null || listing.edges.length === 0) return;
+				const header = "source	target	failures	weight	confidence	origin	last_seen";
+				const rows = listing.edges.map((edge) => [
+					edge.source,
+					edge.target,
+					String(edge.failures),
+					String(edge.weight),
+					String(edge.confidence),
+					edge.origin ?? "",
+					edge.last_seen ?? ""
+				].join("	"));
+				try {
+					await navigator.clipboard.writeText([header, ...rows].join("\n"));
+					setCopied(true);
+					window.setTimeout(() => setCopied(false), 1500);
+				} catch {}
+			};
+			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [listing !== null && listing.edges.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "ghost",
+				onClick: () => void copyList(),
+				children: copied ? "已复制" : `复制清单（${listing.edges.length} 条）`
+			}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "ghost",
+				onClick: onClose,
+				children: "关闭"
+			})] });
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose,
+				title: "失败边",
+				closeLabel: "关闭",
+				description: listing === null ? "读取中…" : `failure_count > 0 的边 · 实时 ${listing.total ?? "—"} 条`,
+				footer,
+				children: [
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: error
+					}),
+					listing === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "读取中…"
+					}),
+					listing !== null && listing.edges.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "没有失败边"
+					}),
+					listing !== null && listing.edges.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+						className: "bc-failed-list",
+						children: listing.edges.map((edge) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+							className: "bc-failed-row",
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-failed-main",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-failed-name",
+										title: `${edge.source}\n→ ${edge.target}`,
+										children: [
+											shortName(edge.source),
+											" → ",
+											shortName(edge.target)
+										]
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-failed-count",
+										children: ["失败 ", edge.failures]
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "bc-failed-ignore",
+										disabled: ignoring !== null,
+										title: "加入忽略名单：不删除边，只从待消解清单隐藏",
+										onClick: () => void ignoreOne(edge.source, edge.target),
+										children: ignoring === `${edge.source}\n${edge.target}` ? "处理中…" : "忽略"
+									})
+								]
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-failed-sub",
+								children: [
+									edge.origin ?? "未知来源",
+									" · 权重 ",
+									edge.weight.toFixed(3),
+									" · ",
+									"置信 ",
+									edge.confidence.toFixed(2),
+									" · ",
+									edge.last_seen ?? "—"
+								]
+							})]
+						}, `${edge.source}→${edge.target}`))
+					}),
+					listing !== null && listing.total !== null && listing.edges.length < listing.total && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-failed-more",
+						children: [
+							"只显示前 ",
+							listing.edges.length,
+							" 条，共 ",
+							listing.total,
+							" 条"
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/clipboard.ts
+		/**
+		* 剪贴板工具：优先 navigator.clipboard，失败时回退 textarea + execCommand。
+		*/
+		/**
+		* 复制一段文本。
+		* @param value - 待复制内容
+		* @returns 是否复制成功
+		*/
+		async function copyText(value) {
+			try {
+				await navigator.clipboard.writeText(value);
+				return true;
+			} catch {}
+			const area = document.createElement("textarea");
+			area.value = value;
+			area.setAttribute("readonly", "");
+			area.style.position = "fixed";
+			area.style.opacity = "0";
+			document.body.appendChild(area);
+			area.select();
+			let copied = false;
+			try {
+				copied = document.execCommand("copy");
+			} catch {
+				copied = false;
+			}
+			area.remove();
+			return copied;
+		}
+		//#endregion
+		//#region src/ui/useCopy.ts
+		/**
+		* 复制反馈状态：成功后在 timeout 毫秒内返回 copied=true，供按钮显示「已复制」。
+		*/
+		/**
+		* 渲染复制反馈状态。
+		* @param timeout - 「已复制」保持的毫秒数
+		* @returns copied 状态与 copy 函数
+		*/
+		function useCopy(timeout = 1600) {
+			const [copied, setCopied] = (0, react.useState)(false);
+			const timer = (0, react.useRef)(null);
+			(0, react.useEffect)(() => () => {
+				if (timer.current !== null) window.clearTimeout(timer.current);
+			}, []);
+			const copy = async (value) => {
+				if (!await copyText(value)) return false;
+				setCopied(true);
+				if (timer.current !== null) window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => setCopied(false), timeout);
+				return true;
+			};
+			return {
+				copied,
+				copy
+			};
+		}
+		//#endregion
+		//#region src/ui/AutoRecoverDialog.tsx
+		/**
+		* 自动恢复记录：崩溃自愈线程最近 20 次尝试的时间线。
+		*
+		* 数据来自管理器 `/auto-recover`（自愈线程每 20 秒巡视一次）；只读展示，
+		* 不做任何操作。每条记录带单元名、尝试序号、结果、退出码与诊断包路径。
+		*/
+		/** 秒级时间戳 → 本地可读时间。 */
+		function when(at) {
+			const stamp = /* @__PURE__ */ new Date(at * 1e3);
+			if (Number.isNaN(stamp.getTime())) return "—";
+			return stamp.toLocaleString("zh-CN", { hour12: false });
+		}
+		/**
+		* 渲染自愈记录对话框。
+		* @param props - 关闭回调
+		* @returns 对话框元素（挂载即拉一次，可手动刷新）
+		*/
+		function AutoRecoverDialog({ onClose }) {
+			const { data: status, error, setError, reload } = useAsyncResource(loadAutoRecover);
+			const { copied, copy } = useCopy(1500);
+			const [armed, setArmed] = (0, react.useState)(null);
+			const [busy, setBusy] = (0, react.useState)(false);
+			const events = [...status?.events ?? []].reverse();
+			const missingCount = events.filter((event) => event.bundle && event.bundle_exists === false).length;
+			const counters = Object.entries(status?.counters ?? {}).filter(([, n]) => n > 0);
+			const summary = counters.length === 0 ? "还没有发生过自动恢复" : counters.map(([unit, n]) => `${unit} × ${n}`).join(" · ");
+			const runPrune = async (kind) => {
+				setBusy(true);
+				try {
+					if (kind === "bundles") await pruneAutoRecoverBundles();
+					else await pruneAutoRecoverEvents();
+					setArmed(null);
+					await reload();
+				} catch (e) {
+					setError(`清理失败：${reasonOf(e)}`);
+				} finally {
+					setBusy(false);
+				}
+			};
+			const copyBundles = async () => {
+				const paths = events.map((event) => event.bundle).filter((path) => Boolean(path));
+				if (paths.length === 0) return;
+				await copy(paths.join("\n"));
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose,
+				title: "自动恢复记录",
+				closeLabel: "关闭",
+				description: `每小时最多 ${status?.max_per_hour ?? 3} 次 · 退避 ${(status?.backoff_s ?? [
+					30,
+					120,
+					600
+				]).join(" / ")} 秒`,
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+					armed !== null ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						disabled: busy,
+						onClick: () => void runPrune(armed),
+						children: armed === "bundles" ? "确认清理旧包" : `确认清理 ${missingCount} 条`
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						disabled: busy,
+						onClick: () => setArmed(null),
+						children: "取消"
+					})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						disabled: busy,
+						onClick: () => setArmed("bundles"),
+						children: "清理旧诊断包…"
+					}), missingCount > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Button, {
+						size: "sm",
+						variant: "ghost",
+						disabled: busy,
+						onClick: () => setArmed("events"),
+						children: [
+							"清理失效记录（",
+							missingCount,
+							"）"
+						]
+					})] }),
+					events.some((event) => event.bundle) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: () => void copyBundles(),
+						children: copied ? "已复制" : "复制诊断包路径"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: () => void reload(),
+						children: "刷新"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: onClose,
+						children: "关闭"
+					})
+				] }),
+				children: [
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: error
+					}),
+					status === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "读取中…"
+					}),
+					status !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-auto",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-auto-summary",
+								children: summary
+							}),
+							events.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-backup-empty",
+								children: "没有恢复记录——进程都在正常运行。"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+								className: "bc-auto-list",
+								children: events.map((event, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+									className: "bc-auto-row",
+									"data-ok": event.ok ? "true" : "false",
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-auto-main",
+											children: [
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-auto-dot",
+													"aria-hidden": "true"
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-auto-unit",
+													children: event.unit
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+													className: "bc-auto-attempt",
+													children: [
+														"第 ",
+														event.attempt,
+														" 次"
+													]
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-auto-ok",
+													children: event.ok ? "已重启" : "重启失败"
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-auto-time",
+													children: when(event.at)
+												})
+											]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-auto-sub",
+											children: [
+												"退出码 ",
+												event.exit_code ?? "—",
+												event.error !== null && event.error !== void 0 ? ` · ${event.error}` : ""
+											]
+										}),
+										event.bundle !== null && event.bundle !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+											className: "bc-auto-bundle",
+											title: event.bundle,
+											children: event.bundle_exists === false ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+												className: "bc-auto-bundle-missing",
+												children: ["诊断包已清理 · ", event.bundle]
+											}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("a", {
+												className: "bc-auto-bundle-link",
+												href: diagnosticsFileUrl(event.bundle.split(/[\\/]/).pop() ?? event.bundle),
+												download: true,
+												children: event.bundle
+											})
+										})
+									]
+								}, `${event.unit}-${event.at}-${index}`))
+							})
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/checkup/format.ts
+		/** 把毫秒格式化成一位小数的秒。 */
+		function seconds(ms) {
+			return ms === void 0 ? "—" : `${(ms / 1e3).toFixed(1)}s`;
+		}
+		/** 数字变化：上涨用 +，下降用 −，不变返回空。 */
+		function diff(before, after) {
+			if (before === null || before === void 0 || after === null || after === void 0) return "";
+			const delta = after - before;
+			if (delta === 0) return "";
+			return delta > 0 ? `（+${delta}）` : `（${delta}）`;
+		}
+		/** 按天聚合历史：每天取最后一次。 */
+		function aggregateDaily(history) {
+			const byDay = /* @__PURE__ */ new Map();
+			for (const item of history) {
+				const day = item.at.slice(0, 10);
+				const existing = byDay.get(day);
+				if (existing === void 0 || item.at > existing.at) byDay.set(day, item);
+			}
+			return [...byDay.values()].sort((left, right) => left.at.localeCompare(right.at));
+		}
+		/** 生成三行趋势数据。 */
+		function buildTrendRows(daily, report) {
+			return [
+				{
+					label: "总表",
+					values: daily.map((item) => item.total_tables).filter((value) => value !== null),
+					current: report?.total_tables ?? null
+				},
+				{
+					label: "待核实空表",
+					values: daily.map((item) => item.empty),
+					current: report?.empty_unknown.length ?? null
+				},
+				{
+					label: "膨胀表",
+					values: daily.map((item) => item.bloated),
+					current: report?.bloated_tables.length ?? null
+				}
+			];
+		}
+		/** 复制摘要用的 Markdown。 */
+		function buildSummary(result) {
+			const report = result?.ok ? result.report : void 0;
+			const orphans = report?.orphan_tables ?? [];
+			const empty = report?.empty_unknown ?? [];
+			const bloated = report?.bloated_tables ?? [];
+			const previous = result?.previous ?? null;
+			const lines = [`## 系统体检 ${result?.at ?? ""}`.trim(), ""];
+			lines.push(`- 总表：${report?.total_tables ?? "—"}`);
+			lines.push(`- 孤儿表：${orphans.length}`);
+			lines.push(`- 待核实空表：${empty.length}${empty.length > 0 ? `（${empty.join("、")}）` : ""}`);
+			const bloatText = bloated.map(([table, count]) => `${table} ${typeof count === "number" ? count.toLocaleString("zh-CN") : String(count)} 行`).join("、");
+			lines.push(`- 膨胀表：${bloated.length}${bloatText === "" ? "" : `（${bloatText}）`}`);
+			lines.push(`- 耗时：${seconds(result?.elapsed_ms)}`);
+			if (previous !== null) lines.push(`- 较上次（${previous.at}）：总表 ${previous.total_tables ?? "—"} · 空表 ${previous.empty} · 膨胀 ${previous.bloated}`);
+			return lines.join("\n");
+		}
+		//#endregion
+		//#region src/ui/checkup/CheckupSummary.tsx
+		/** 体检指标卡与「较上次」对比。 */
+		/**
+		* 渲染指标网格与对比行。
+		* @param props - 体检结果
+		* @returns 指标区元素
+		*/
+		function CheckupSummary({ result }) {
+			const report = result?.ok ? result.report : void 0;
+			if (report === void 0 || result === null) return null;
+			const orphans = report.orphan_tables;
+			const empty = report.empty_unknown;
+			const bloated = report.bloated_tables;
+			const previous = result.previous ?? null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-grid",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "总表数" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: report.total_tables })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						"data-tone": orphans.length > 0 ? "bad" : void 0,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "孤儿表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: orphans.length })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						"data-tone": empty.length > 0 ? "warn" : void 0,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "待核实空表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: empty.length })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						"data-tone": bloated.length > 0 ? "warn" : void 0,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "膨胀表" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: bloated.length })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-cell",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "耗时" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: seconds(result.elapsed_ms) })]
+					})
+				]
+			}), previous !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-delta",
+				children: [
+					"较上次（",
+					previous.at,
+					"）：总表 ",
+					previous.total_tables ?? "—",
+					" → ",
+					report.total_tables,
+					diff(previous.total_tables, report.total_tables),
+					" · ",
+					"孤儿 ",
+					previous.orphan,
+					" → ",
+					orphans.length,
+					diff(previous.orphan, orphans.length),
+					" · ",
+					"空表 ",
+					previous.empty,
+					" → ",
+					empty.length,
+					diff(previous.empty, empty.length),
+					" · ",
+					"膨胀 ",
+					previous.bloated,
+					" → ",
+					bloated.length,
+					diff(previous.bloated, bloated.length)
+				]
+			})] });
+		}
+		//#endregion
+		//#region src/ui/checkup/CheckupTables.tsx
+		/** 体检问题清单：孤儿表、待核实空表（源码引用）、膨胀表（列结构）。 */
+		/** 一个可展开的膨胀表行：点开列结构。 */
+		function BloatRow({ name, count, info, open, busy, onToggle }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-bloat",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "bc-checkup-row bc-checkup-row-btn",
+					"aria-expanded": open,
+					onClick: onToggle,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bc-cron-name",
+						children: name
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [typeof count === "number" ? count.toLocaleString("zh-CN") : String(count), " 行"] })]
+				}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-checkup-columns",
+					children: [
+						busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-index-note",
+							children: "读取列结构…"
+						}),
+						!busy && info?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-backup-error",
+							children: info.error ?? "读取失败"
+						}),
+						!busy && info?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: "bc-index-note",
+								children: [
+									"共 ",
+									info.columns?.length ?? 0,
+									" 列 · ",
+									info.rows?.toLocaleString("zh-CN"),
+									" 行"
+								]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-checkup-tags",
+								children: (info.columns ?? []).map((column) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-checkup-tag",
+									title: `${column.type || "ANY"}${column.notnull ? " NOT NULL" : ""}${column.pk ? " PRIMARY KEY" : ""}`,
+									children: [column.name, /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-checkup-tag-type",
+										children: [column.type || "—", column.pk ? " · pk" : ""]
+									})]
+								}, column.name))
+							}),
+							((info.indexes ?? []).length > 0 || (info.triggers ?? []).length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-checkup-index",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-index-note",
+										children: [
+											"索引 ",
+											info.indexes?.length ?? 0,
+											" 个",
+											(info.triggers ?? []).length > 0 ? ` · 触发器 ${info.triggers?.length}` : ""
+										]
+									}),
+									(info.indexes ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-checkup-tag",
+										"data-tone": "warn",
+										children: "无索引，可考虑补"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+										className: "bc-checkup-tags",
+										children: (info.indexes ?? []).map((index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: "bc-checkup-tag",
+											children: [
+												index.name,
+												index.unique ? " · unique" : "",
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-checkup-tag-type",
+													children: index.columns.join(", ")
+												})
+											]
+										}, index.name))
+									})
+								]
+							})
+						] })
+					]
+				})]
+			});
+		}
+		/**
+		* 渲染问题清单。
+		* @param props - 体检报告
+		* @returns 问题清单元素
+		*/
+		function CheckupTables({ report }) {
+			const [tables, setTables] = (0, react.useState)({});
+			const [openTable, setOpenTable] = (0, react.useState)(null);
+			const [tableBusy, setTableBusy] = (0, react.useState)(null);
+			const [usage, setUsage] = (0, react.useState)({});
+			const [openUsage, setOpenUsage] = (0, react.useState)(null);
+			const [usageBusy, setUsageBusy] = (0, react.useState)(null);
+			const orphans = report.orphan_tables;
+			const empty = report.empty_unknown;
+			const bloated = report.bloated_tables;
+			const toggleTable = async (name) => {
+				if (openTable === name) {
+					setOpenTable(null);
+					return;
+				}
+				setOpenTable(name);
+				if (tables[name] !== void 0) return;
+				setTableBusy(name);
+				try {
+					const info = await loadTableInfo(name);
+					setTables((prev) => ({
+						...prev,
+						[name]: info
+					}));
+				} catch (e) {
+					setTables((prev) => ({
+						...prev,
+						[name]: {
+							ok: false,
+							error: reasonOf(e)
+						}
+					}));
+				} finally {
+					setTableBusy(null);
+				}
+			};
+			const toggleUsage = async (name) => {
+				if (openUsage === name) {
+					setOpenUsage(null);
+					return;
+				}
+				setOpenUsage(name);
+				if (usage[name] !== void 0) return;
+				setUsageBusy(name);
+				try {
+					const info = await loadTableUsage(name);
+					setUsage((prev) => ({
+						...prev,
+						[name]: info
+					}));
+				} catch (e) {
+					setUsage((prev) => ({
+						...prev,
+						[name]: {
+							ok: false,
+							error: reasonOf(e)
+						}
+					}));
+				} finally {
+					setUsageBusy(null);
+				}
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				orphans.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-checkup-section",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "孤儿表（空 + 无写路径，可 DROP）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-tags",
+						children: orphans.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-checkup-tag",
+							"data-tone": "bad",
+							children: table
+						}, table))
+					})]
+				}),
+				empty.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-checkup-section",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "待核实空表（空 + 有写路径，点击看源码引用）" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "bc-checkup-tags",
+							children: empty.map((table) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "bc-checkup-tag bc-checkup-tag-btn",
+								"data-tone": "warn",
+								"aria-expanded": openUsage === table,
+								onClick: () => void toggleUsage(table),
+								children: table
+							}, table))
+						}),
+						openUsage !== null && empty.includes(openUsage) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-checkup-usage",
+							children: [
+								usageBusy === openUsage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-index-note",
+									children: "扫描源码引用…"
+								}),
+								usageBusy !== openUsage && usage[openUsage]?.ok === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-backup-error",
+									children: usage[openUsage]?.error ?? "扫描失败"
+								}),
+								usageBusy !== openUsage && usage[openUsage]?.ok === true && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-index-note",
+										children: [
+											openUsage,
+											" · 扫描 ",
+											usage[openUsage]?.scanned,
+											" 个文件 · ",
+											(usage[openUsage]?.matches ?? []).length,
+											" 处引用"
+										]
+									}),
+									(usage[openUsage]?.matches ?? []).length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-index-note",
+										children: "没有找到引用"
+									}),
+									(usage[openUsage]?.matches ?? []).map((match) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-checkup-usage-row",
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: "bc-checkup-use-file",
+											children: [
+												match.file,
+												":",
+												match.line
+											]
+										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: match.text })]
+									}, `${match.file}:${match.line}`))
+								] })
+							]
+						})
+					]
+				}),
+				bloated.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: "bc-checkup-section",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h4", { children: "膨胀表（行数超过 10 万，点开看列结构）" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-list",
+						children: bloated.map(([table, count]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BloatRow, {
+							name: String(table),
+							count: count ?? "—",
+							info: tables[String(table)],
+							open: openTable === String(table),
+							busy: tableBusy === String(table),
+							onToggle: () => void toggleTable(String(table))
+						}, String(table)))
+					})]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-index-sample",
+					children: [
+						"已知事件驱动空表 ",
+						report.known_event_driven,
+						" 个（列在 system_checkup.py 的白名单里，属正常）"
+					]
+				})
+			] });
+		}
+		//#endregion
+		//#region src/ui/checkup/CheckupHistory.tsx
+		/** 体检历史：按天聚合、趋势、导出与清空。 */
+		/** 一条历史记录的摘要行。 */
+		function HistoryRow({ item }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "bc-checkup-history-row",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: "bc-checkup-history-at",
+						children: item.at
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["总表 ", item.total_tables ?? "—"] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["孤儿 ", item.orphan] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["空表 ", item.empty] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["膨胀 ", item.bloated] })
+				]
+			});
+		}
+		/**
+		* 渲染历史体检区。
+		* @param props - 历史记录、清空回调与错误上报
+		* @returns 历史区元素
+		*/
+		function CheckupHistory({ history, report, clearing, onClear, onError }) {
+			const [armedClear, setArmedClear] = (0, react.useState)(false);
+			const daily = aggregateDaily(history);
+			const trendRows = buildTrendRows(daily, report);
+			if (history.length === 0) return null;
+			const clear = async () => {
+				try {
+					await onClear();
+					setArmedClear(false);
+				} catch (e) {
+					onError(e instanceof Error ? e.message : String(e));
+				}
+			};
+			const exportCsv = () => {
+				downloadCsv(`brain-checkup-${todayStamp()}.csv`, [
+					"at",
+					"total_tables",
+					"orphan",
+					"empty",
+					"bloated"
+				], history.map((item) => [
+					item.at,
+					item.total_tables ?? "",
+					item.orphan,
+					item.empty,
+					item.bloated
+				]));
+			};
+			const exportJson = () => {
+				downloadJson(`brain-checkup-history-${todayStamp()}.json`, {
+					exported_at: (/* @__PURE__ */ new Date()).toISOString(),
+					count: history.length,
+					history
+				});
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
+				className: "bc-checkup-history",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("summary", { children: [
+						"历史体检（",
+						history.length,
+						" 条 / ",
+						daily.length,
+						" 天）"
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup-history-actions",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: history.length === 0,
+								onClick: exportCsv,
+								children: "导出 CSV"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: history.length === 0,
+								onClick: exportJson,
+								children: "导出 JSON"
+							}),
+							armedClear ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: clearing,
+								onClick: () => void clear(),
+								children: "确认清空"
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: clearing,
+								onClick: () => setArmedClear(false),
+								children: "取消"
+							})] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "ghost",
+								disabled: clearing,
+								onClick: () => setArmedClear(true),
+								children: "清空历史"
+							})
+						]
+					}),
+					daily.length >= 2 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-trend",
+						children: trendRows.map((row) => {
+							const min = row.values.length > 0 ? Math.min(...row.values) : null;
+							const max = row.values.length > 0 ? Math.max(...row.values) : null;
+							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-checkup-trend-row",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: row.label }),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Sparkline, {
+										values: row.values,
+										height: 18,
+										className: "bc-checkup-spark"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-checkup-trend-range",
+										children: min === null ? "—" : `${min}–${max}`
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: row.current ?? "—" })
+								]
+							}, row.label);
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-checkup-history-list",
+						children: [...daily].reverse().map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(HistoryRow, { item }, `day-${item.at}`))
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-index-note",
+						children: [
+							history.length,
+							" 条记录按天聚合为 ",
+							daily.length,
+							" 天（列表与趋势都显示每天最后一次）"
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/checkup/useSystemCheckup.ts
+		/** 体检数据：跑检查、清空历史并重跑。 */
+		/**
+		* 管理体检结果。
+		* @returns 结果、运行状态与动作
+		*/
+		function useSystemCheckup() {
+			const [result, setResult] = (0, react.useState)(null);
+			const [running, setRunning] = (0, react.useState)(false);
+			const [error, setError] = (0, react.useState)(null);
+			const [clearing, setClearing] = (0, react.useState)(false);
+			const run = (0, react.useCallback)(async () => {
+				setRunning(true);
+				setError(null);
+				try {
+					setResult(await loadSystemCheckup());
+				} catch (e) {
+					setError(reasonOf(e));
+					setResult(null);
+				} finally {
+					setRunning(false);
+				}
+			}, []);
+			(0, react.useEffect)(() => {
+				run();
+			}, [run]);
+			return {
+				result,
+				running,
+				error,
+				clearing,
+				setError,
+				run,
+				clearHistory: (0, react.useCallback)(async () => {
+					setClearing(true);
+					try {
+						await clearCheckupHistory();
+						await run();
+					} catch (e) {
+						setError(`清空失败：${reasonOf(e)}`);
+					} finally {
+						setClearing(false);
+					}
+				}, [run])
+			};
+		}
+		//#endregion
+		//#region src/ui/SystemCheckupDialog.tsx
+		/**
+		* 系统体检：跑 `tools/system_checkup.py --json` 的四类只读检查。
+		*
+		* 空表 / 孤儿表 / 膨胀表来自 sqlite 统计与源码 grep，约 2 秒；结果只读展示，
+		* 不提供任何清理动作（DROP 表这类操作留给命令行）。每次体检会留一行摘要，
+		* 本对话框展示「较上次」对比与最近几次历史；膨胀表可下钻看列结构与行数。
+		*/
+		/**
+		* 渲染系统体检对话框。
+		* @param props - 关闭回调
+		* @returns 对话框元素（挂载即跑一次，可重跑）
+		*/
+		function SystemCheckupDialog({ onClose }) {
+			const { result, running, error, clearing, setError, run, clearHistory } = useSystemCheckup();
+			const { copied, copy } = useCopy();
+			const report = result?.ok ? result.report : void 0;
+			const history = result?.history ?? [];
+			const problemCount = report === void 0 ? 0 : report.orphan_tables.length + report.empty_unknown.length + report.bloated_tables.length;
+			const copySummary = async () => {
+				if (!await copy(buildSummary(result))) setError("复制失败：浏览器拒绝了剪贴板写入");
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose,
+				title: "系统体检",
+				closeLabel: "关闭",
+				description: "只读检查：空表 / 孤儿表 / 膨胀表；不会修改任何数据",
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						disabled: running,
+						onClick: () => void copySummary(),
+						children: copied ? "已复制" : "复制摘要"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						disabled: running,
+						onClick: () => void run(),
+						children: running ? "体检中…" : "重新体检"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: onClose,
+						children: "关闭"
+					})
+				] }),
+				children: [
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: error
+					}),
+					result !== null && !result.ok && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: result.error ?? "体检失败"
+					}),
+					running && result === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "体检中…（约 2 秒）"
+					}),
+					report !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-checkup",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupSummary, { result }),
+							problemCount === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-backup-done",
+								role: "status",
+								children: "没有发现需要处理的问题。"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupTables, { report }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CheckupHistory, {
+								history,
+								report,
+								clearing,
+								onClear: clearHistory,
+								onError: setError
+							})
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/StorageDialog.tsx
+		/**
+		* 存储概览：回答「磁盘被谁吃了」。
+		*
+		* 数据来自管理器 `/storage/summary`（纯只读 stat 统计）；按大小降序展示
+		* 各目录/数据库文件的占用、文件数与最近修改时间，并给出磁盘剩余。
+		* 不提供删除动作——清理入口仍在 ⋯ 菜单的「清理备份…」「清理缓存…」。
+		*/
+		/** 字节数格式化成 B/KB/MB/GB/TB。 */
+		function human(bytes) {
+			if (bytes === null || bytes === void 0) return "—";
+			const units = [
+				"B",
+				"KB",
+				"MB",
+				"GB",
+				"TB"
+			];
+			let value = bytes;
+			let index = 0;
+			while (value >= 1024 && index < units.length - 1) {
+				value /= 1024;
+				index += 1;
+			}
+			const digits = index === 0 || value >= 100 ? 0 : 1;
+			return `${value.toFixed(digits)} ${units[index]}`;
+		}
+		/**
+		* 渲染存储概览对话框。
+		* @param props - 关闭回调
+		* @returns 对话框元素（挂载即拉一次，可刷新）
+		*/
+		function StorageDialog({ onClose }) {
+			const [summary, setSummary] = (0, react.useState)(null);
+			const [error, setError] = (0, react.useState)(null);
+			const [busy, setBusy] = (0, react.useState)(false);
+			const load = async () => {
+				setBusy(true);
+				try {
+					setSummary(await loadStorageSummary());
+					setError(null);
+				} catch (e) {
+					setError(reasonOf(e));
+				} finally {
+					setBusy(false);
+				}
+			};
+			(0, react.useEffect)(() => {
+				load();
+			}, []);
+			const items = summary?.items ?? [];
+			const largest = items.reduce((max, item) => Math.max(max, item.bytes), 0);
+			const total = summary?.total_bytes ?? 0;
+			const free = summary?.disk?.free_bytes ?? null;
+			const diskTotal = summary?.disk?.total_bytes ?? null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose,
+				title: "存储概览",
+				closeLabel: "关闭",
+				description: "只读统计：目录大小、文件数与磁盘剩余；不会删除任何文件",
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					disabled: busy,
+					onClick: () => void load(),
+					children: busy ? "统计中…" : "刷新"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					onClick: onClose,
+					children: "关闭"
+				})] }),
+				children: [
+					error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-error",
+						children: error
+					}),
+					summary === null && error === null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "统计中…"
+					}),
+					summary !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-storage",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-storage-summary",
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-storage-total",
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "合计占用" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: human(total) })]
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-storage-total",
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "磁盘可用 / 总容量" }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
+											className: free !== null && free < 10 * 1024 ** 3 ? "bc-index-warn" : "",
+											children: [human(free), diskTotal !== null ? ` / ${human(diskTotal)}` : ""]
+										})]
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+										className: "bc-storage-time",
+										children: ["统计于 ", summary.generated_at]
+									})
+								]
+							}),
+							items.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-backup-empty",
+								children: "没有可统计的目录。"
+							}),
+							items.map((item) => {
+								const share = total > 0 ? item.bytes / total * 100 : 0;
+								const width = largest > 0 ? item.bytes / largest * 100 : 0;
+								return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: "bc-storage-row",
+									children: [
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-storage-head",
+											children: [
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+													className: "bc-storage-label",
+													title: item.path,
+													children: item.label
+												}),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: human(item.bytes) }),
+												/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+													className: "bc-storage-share",
+													children: [share.toFixed(share >= 10 ? 0 : 1), "%"]
+												})
+											]
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+											className: "bc-storage-bar",
+											role: "img",
+											"aria-label": `${item.label} 占最大项的 ${width.toFixed(0)}%`,
+											children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+												className: "bc-storage-fill",
+												style: { width: `${width}%` }
+											})
+										}),
+										/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+											className: "bc-storage-meta",
+											children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [item.files, " 个文件"] }), item.modified_at !== null && item.modified_at !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["最近修改 ", item.modified_at] })]
+										})
+									]
+								}, item.key);
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-storage-hint",
+								children: [
+									"阈值（当前 可用 < ",
+									summary.thresholds?.warn_gb ?? "—",
+									" GB / 占比 < ",
+									summary.thresholds?.critical_percent ?? "—",
+									"%）在顶部「设置」页调整。 清理入口在 ⋯ 菜单：「清理备份…」「清理缓存…」「自动恢复记录… → 清理旧诊断包」。"
+								]
+							})
+						]
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/ui/DependencyDialog.tsx
+		/**
+		* 依赖关系拓扑：把 `/units` 里的 depends 画成图。
+		*
+		* 按分组纵向排列节点，箭头从「被依赖的单元」指向「依赖它的单元」；
+		* 悬停边或底部依赖行会高亮对应边与两端节点；支持放大/缩小/重置（viewBox）。
+		* 点击节点打开该单元的详情。
+		*/
+		const NODE_W = 150;
+		const NODE_H = 30;
+		const COL_W = 190;
+		const ROW_H = 44;
+		const PAD$1 = 20;
+		const ZOOM_MIN = .6;
+		const ZOOM_MAX = 3;
+		const ZOOM_STEP = .25;
+		/** 把缩放值夹在允许范围内。 */
+		function clampZoom(value) {
+			return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
+		}
+		/**
+		* 渲染依赖关系对话框。
+		* @param props - 单元列表、节点点击回调与关闭回调
+		* @returns 对话框元素
+		*/
+		function DependencyDialog({ units, onOpenUnit, onClose }) {
+			const [zoom, setZoom] = (0, react.useState)(1);
+			const [activeEdge, setActiveEdge] = (0, react.useState)(null);
+			const [hoverNode, setHoverNode] = (0, react.useState)(null);
+			const groups = Array.from(new Set(units.map((unit) => unit.group)));
+			const layouts = /* @__PURE__ */ new Map();
+			for (const [column, group] of groups.entries()) units.filter((unit) => unit.group === group).forEach((unit, row) => layouts.set(unit.name, {
+				x: PAD$1 + column * COL_W,
+				y: PAD$1 + row * ROW_H
+			}));
+			const edges = units.flatMap((unit) => (unit.depends ?? []).filter((dependency) => layouts.has(dependency)).map((dependency) => ({
+				from: dependency,
+				to: unit.name
+			})));
+			const rows = Math.max(1, ...groups.map((group) => units.filter((unit) => unit.group === group).length));
+			const width = PAD$1 * 2 + Math.max(1, groups.length) * COL_W;
+			const height = PAD$1 * 2 + rows * ROW_H;
+			const nodeEdgeIndexes = hoverNode === null ? [] : edges.map((edge, index) => edge.from === hoverNode || edge.to === hoverNode ? index : -1).filter((index) => index >= 0);
+			const isEdgeActive = (index) => activeEdge === index || nodeEdgeIndexes.includes(index);
+			const activeNodeNames = /* @__PURE__ */ new Set();
+			if (activeEdge !== null) {
+				const edge = edges[activeEdge];
+				if (edge !== void 0) {
+					activeNodeNames.add(edge.from);
+					activeNodeNames.add(edge.to);
+				}
+			}
+			const vbWidth = width / zoom;
+			const vbHeight = height / zoom;
+			const viewBox = `${(width - vbWidth) / 2} ${(height - vbHeight) / 2} ${vbWidth} ${vbHeight}`;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
+				open: true,
+				onClose,
+				title: "依赖关系",
+				closeLabel: "关闭",
+				description: "箭头指向依赖方（A 依赖 B 时画 B → A）；悬停边/下方清单可高亮，点击节点查看详情",
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					onClick: onClose,
+					children: "关闭"
+				}),
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-dependency",
+					children: units.length === 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: "bc-backup-empty",
+						children: "没有单元数据。"
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-dep-zoom",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									"aria-label": "缩小",
+									onClick: () => setZoom((value) => clampZoom(value - ZOOM_STEP)),
+									children: "缩小"
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-dep-zoom-value",
+									children: [zoom.toFixed(2), "×"]
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									"aria-label": "放大",
+									onClick: () => setZoom((value) => clampZoom(value + ZOOM_STEP)),
+									children: "放大"
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: () => setZoom(1),
+									children: "重置"
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+							className: "bc-dep-graph",
+							viewBox,
+							width: "100%",
+							role: "img",
+							"aria-label": "服务依赖图",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("defs", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("marker", {
+									id: "bc-dep-arrow",
+									markerWidth: "8",
+									markerHeight: "8",
+									refX: "6",
+									refY: "3",
+									orient: "auto",
+									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+										d: "M0,0 L6,3 L0,6 Z",
+										fill: "currentColor"
+									})
+								}) }),
+								edges.map((edge, index) => {
+									const from = layouts.get(edge.from);
+									const to = layouts.get(edge.to);
+									if (from === void 0 || to === void 0) return null;
+									const x1 = from.x + NODE_W;
+									const y1 = from.y + NODE_H / 2;
+									const x2 = to.x;
+									const y2 = to.y + NODE_H / 2;
+									const bend = Math.max(24, Math.abs(x2 - x1) / 2);
+									const d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+									return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+										className: "bc-dep-edge",
+										"data-active": isEdgeActive(index) || void 0,
+										d,
+										markerEnd: "url(#bc-dep-arrow)"
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+										className: "bc-dep-edge-hit",
+										"data-index": index,
+										d,
+										onMouseEnter: () => setActiveEdge(index),
+										onMouseLeave: () => setActiveEdge(null)
+									})] }, `${edge.from}-${edge.to}-${index}`);
+								}),
+								groups.map((group, column) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("text", {
+									className: "bc-dep-group",
+									x: PAD$1 + column * COL_W,
+									y: 12,
+									children: group
+								}, group)),
+								units.map((unit) => {
+									const position = layouts.get(unit.name);
+									if (position === void 0) return null;
+									const label = unit.name.length > 18 ? `${unit.name.slice(0, 17)}…` : unit.name;
+									const active = activeNodeNames.has(unit.name) || hoverNode === unit.name;
+									return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("g", {
+										className: "bc-dep-node",
+										"data-running": unit.running ? "true" : "false",
+										"data-active": active || void 0,
+										transform: `translate(${position.x},${position.y})`,
+										role: "button",
+										tabIndex: 0,
+										onMouseEnter: () => setHoverNode(unit.name),
+										onMouseLeave: () => setHoverNode(null),
+										onClick: () => onOpenUnit(unit.name),
+										onKeyDown: (event) => {
+											if (event.key === "Enter" || event.key === " ") onOpenUnit(unit.name);
+										},
+										children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("rect", {
+											width: NODE_W,
+											height: NODE_H,
+											rx: "7"
+										}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("text", {
+											x: "10",
+											y: "19",
+											children: label
+										})]
+									}, unit.name);
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-dep-list",
+							children: [edges.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-index-note",
+								children: "这些单元没有声明 depends。"
+							}), edges.slice(0, 60).map((edge, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-dep-row",
+								"data-active": activeEdge === index || void 0,
+								onMouseEnter: () => setActiveEdge(index),
+								onMouseLeave: () => setActiveEdge(null),
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-dep-from",
+										children: edge.from
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-dep-arrow",
+										children: "→"
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: "bc-dep-to",
+										children: edge.to
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+										className: "bc-dep-note",
+										children: [
+											edge.to,
+											" 依赖 ",
+											edge.from
+										]
+									})
+								]
+							}, `${edge.from}-${edge.to}-row-${index}`))]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-index-note",
+							children: [
+								units.length,
+								" 个单元 · ",
+								edges.length,
+								" 条依赖 · ",
+								groups.length,
+								" 个分组"
+							]
+						})
+					] })
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/TrendDialog.tsx
+		/**
+		* 指标趋势对话框：点指标卡打开，默认 30 天，可切 7 / 30 / 90 / 365 天。
+		*
+		* 数据来自 `/status/history`（管理器每 6 小时采一次 metrics_snapshots）。
+		* 图上支持滚轮缩放（以光标为中心）、拖拽平移、双击重置；悬停读出该采样点日期与数值。
+		* 点数不足时明确提示「数据不足」，不画一条假线。失败边指标额外给一个「查看明细」入口。
+		*/
+		const CHART_W = 600;
+		const CHART_H = 170;
+		const PAD = 14;
+		/** 可选时间窗口（天）。 */
+		const RANGES = [
+			{
+				days: 7,
+				label: "7 天"
+			},
+			{
+				days: 30,
+				label: "30 天"
+			},
+			{
+				days: 90,
+				label: "90 天"
+			},
+			{
+				days: 365,
+				label: "365 天"
+			}
+		];
+		/** 把缩放窗口夹到合法范围；窗口至少 2 个点。 */
+		function clampView(start, end, total) {
+			const size = Math.max(2, Math.min(total, end - start + 1));
+			const safeStart = Math.max(0, Math.min(total - size, start));
+			return {
+				start: safeStart,
+				end: safeStart + size - 1
+			};
+		}
+		/**
+		* 渲染指标趋势对话框。
+		* @param props - 指标、采样点与回调
+		* @returns 对话框元素（挂载即打开）
+		*/
+		function TrendDialog({ metric, points, onOpenFailed, onClose }) {
+			const [days, setDays] = (0, react.useState)(30);
+			const [hover, setHover] = (0, react.useState)(null);
+			const [zoom, setZoom] = (0, react.useState)(null);
+			const [limits, setLimits] = (0, react.useState)(null);
+			const [limitOpen, setLimitOpen] = (0, react.useState)(false);
+			const [draft, setDraft] = (0, react.useState)("");
+			const [limitError, setLimitError] = (0, react.useState)(null);
+			const chartRef = (0, react.useRef)(null);
+			const dragRef = (0, react.useRef)(null);
+			const series = (0, react.useMemo)(() => {
+				const cutoff = Date.now() - days * 864e5;
+				return points.map((point) => ({
+					ts: point.ts,
+					value: point[metric.key]
+				})).filter((point) => point.value !== null && Number.isFinite(parseTs(point.ts)) && parseTs(point.ts) >= cutoff);
+			}, [
+				points,
+				days,
+				metric.key
+			]);
+			const total = series.length;
+			const view = zoom === null ? {
+				start: 0,
+				end: Math.max(0, total - 1)
+			} : clampView(zoom.start, zoom.end, total);
+			const visible = total === 0 ? [] : series.slice(view.start, view.end + 1);
+			const count = visible.length;
+			const values = visible.map((point) => point.value);
+			const min = count > 0 ? Math.min(...values) : 0;
+			const max = count > 0 ? Math.max(...values) : 0;
+			const span = max - min || 1;
+			const xAt = (index) => count <= 1 ? CHART_W / 2 : index / (count - 1) * CHART_W;
+			const yAt = (value) => CHART_H - PAD - (value - min) / span * (CHART_H - PAD * 2);
+			const plotPoints = visible.map((point, index) => ({
+				x: xAt(index),
+				y: yAt(point.value)
+			}));
+			const line = smoothPath(plotPoints);
+			const area = smoothAreaPath(plotPoints, CHART_H);
+			const zoomed = zoom !== null && view.end - view.start + 1 < total;
+			(0, react.useEffect)(() => {
+				const element = chartRef.current;
+				if (element === null) return;
+				const handleWheel = (event) => {
+					if (total < 3) return;
+					event.preventDefault();
+					const rect = element.getBoundingClientRect();
+					const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+					const currentCount = view.end - view.start + 1;
+					const factor = event.deltaY > 0 ? 1.3 : 1 / 1.3;
+					const nextCount = Math.max(2, Math.min(total, Math.round(currentCount * factor)));
+					if (nextCount >= total) {
+						setZoom(null);
+						return;
+					}
+					const cursorIndex = view.start + ratio * (currentCount - 1);
+					const start = Math.round(cursorIndex - ratio * (nextCount - 1));
+					setZoom(clampView(start, start + nextCount - 1, total));
+				};
+				element.addEventListener("wheel", handleWheel, { passive: false });
+				return () => element.removeEventListener("wheel", handleWheel);
+			}, [
+				total,
+				view.start,
+				view.end
+			]);
+			(0, react.useEffect)(() => {
+				(async () => {
+					try {
+						setLimits((await loadTrendThresholds()).thresholds);
+					} catch {
+						setLimits(null);
+					}
+				})();
+			}, []);
+			(0, react.useEffect)(() => {
+				setZoom(null);
+				setHover(null);
+			}, [days, metric.key]);
+			const saveLimit = async (clear) => {
+				const value = clear ? null : Number(draft);
+				if (!clear && (draft.trim() === "" || !Number.isFinite(value) || value <= 0)) {
+					setLimitError("请输入正数");
+					return;
+				}
+				try {
+					const result = await saveTrendThreshold(metric.key, value);
+					if (!result.ok) {
+						setLimitError(result.error ?? "保存失败");
+						return;
+					}
+					if (result.thresholds !== void 0) setLimits(result.thresholds);
+					setLimitOpen(false);
+					setLimitError(null);
+				} catch (e) {
+					setLimitError(reasonOf(e));
+				}
+			};
+			const handleMove = (event) => {
+				if (count === 0) return;
+				const rect = event.currentTarget.getBoundingClientRect();
+				const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+				setHover(Math.round(ratio * (count - 1)));
+			};
+			const handlePointerDown = (event) => {
+				if (total < 3) return;
+				dragRef.current = {
+					x: event.clientX,
+					start: view.start,
+					end: view.end
+				};
+				event.currentTarget.setPointerCapture(event.pointerId);
+			};
+			const handlePointerMove = (event) => {
+				const drag = dragRef.current;
+				if (drag === null) return;
+				const rect = chartRef.current?.getBoundingClientRect();
+				if (rect === void 0) return;
+				const size = drag.end - drag.start + 1;
+				const shift = Math.round((drag.x - event.clientX) / rect.width * size);
+				const start = Math.max(0, Math.min(total - size, drag.start + shift));
+				setZoom(start === 0 && size >= total ? null : clampView(start, start + size - 1, total));
+			};
+			const handlePointerUp = () => {
+				dragRef.current = null;
+			};
+			const resetZoom = () => {
+				setZoom(null);
+				setHover(null);
+			};
+			const latest = count > 0 ? visible[count - 1] ?? null : null;
+			const first = visible[0];
+			const change = (() => {
+				if (latest === null || count < 2) return null;
+				const target = Date.now() - 864e5;
+				let best = visible[0];
+				let bestDistance = Math.abs(parseTs(best.ts) - target);
+				for (const point of visible) {
+					const distance = Math.abs(parseTs(point.ts) - target);
+					if (distance < bestDistance) {
+						best = point;
+						bestDistance = distance;
+					}
+				}
+				const older = bestDistance <= 6 * 36e5;
+				const base = older ? best : visible[count - 2] ?? best;
+				const delta = latest.value - base.value;
+				return {
+					delta,
+					percent: base.value === 0 ? null : delta / base.value * 100,
+					label: older ? "24h" : "较上次"
+				};
+			})();
+			const threshold = (limits !== null && metric.key in limits ? limits[metric.key] : metric.threshold) ?? void 0;
+			const thresholdY = threshold === void 0 ? null : Math.min(CHART_H - PAD, Math.max(PAD, yAt(threshold)));
+			const tagY = thresholdY === null ? null : Math.min(CHART_H - 11, Math.max(11, thresholdY));
+			const overThreshold = threshold !== void 0 && latest !== null && latest.value > threshold;
+			const readout = hover !== null && visible[hover] !== void 0 ? `${shortDate(visible[hover].ts)} · ${metric.format(visible[hover].value)}` : latest !== null ? `最新 ${metric.format(latest.value)}` : "暂无采样";
+			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				zoomed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					onClick: resetZoom,
+					children: "重置缩放"
+				}),
+				onOpenFailed !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					onClick: onOpenFailed,
+					children: "查看失败边明细"
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					onClick: onClose,
+					children: "关闭"
+				})
+			] });
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
+				open: true,
+				onClose,
+				title: `${metric.label}趋势`,
+				closeLabel: "关闭",
+				description: `${days} 天窗口 · ${count} / ${total} 个采样点 · 单位${metric.unit}`,
+				footer,
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: "bc-trend",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-trend-head",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+									className: "bc-trend-ranges",
+									children: RANGES.map((range) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+										size: "sm",
+										variant: days === range.days ? "outline" : "ghost",
+										onClick: () => setDays(range.days),
+										children: range.label
+									}, range.days))
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: () => {
+										setLimitOpen((open) => !open);
+										setDraft(threshold === void 0 ? "" : String(threshold));
+										setLimitError(null);
+									},
+									children: "阈值"
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: "bc-trend-readout",
+									children: [
+										change !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+											className: `bc-trend-delta${metric.badWhen === "up" && change.delta > 0 ? " bc-trend-delta-bad" : ""}`,
+											title: change.label === "24h" ? "与 24 小时前的采样点比较" : "窗口里没有 24 小时前的点，与上一个采样点比较",
+											children: [
+												change.label,
+												" ",
+												change.delta > 0 ? "+" : "",
+												metric.format(change.delta),
+												change.percent === null ? "" : `（${change.percent > 0 ? "+" : ""}${change.percent.toFixed(1)}%）`
+											]
+										}),
+										overThreshold && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+											className: "bc-trend-delta bc-trend-delta-bad",
+											children: "超告警"
+										}),
+										readout
+									]
+								})
+							]
+						}),
+						limitOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-trend-limit-row",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "告警线" }),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									type: "number",
+									min: "0",
+									className: "bc-trend-limit-input",
+									value: draft,
+									placeholder: metric.threshold === void 0 ? "留空 = 不画线" : String(metric.threshold),
+									onChange: (event) => setDraft(event.target.value)
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: () => void saveLimit(false),
+									children: "保存"
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: () => void saveLimit(true),
+									children: "清除"
+								}),
+								limitError !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-index-warn",
+									children: limitError
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							ref: chartRef,
+							className: "bc-trend-chart",
+							onMouseMove: handleMove,
+							onMouseLeave: () => setHover(null),
+							onPointerDown: handlePointerDown,
+							onPointerMove: handlePointerMove,
+							onPointerUp: handlePointerUp,
+							onPointerCancel: handlePointerUp,
+							onDoubleClick: resetZoom,
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+									viewBox: `0 0 ${CHART_W} ${CHART_H}`,
+									width: "100%",
+									height: "170",
+									preserveAspectRatio: "none",
+									role: "img",
+									"aria-label": `${metric.label}趋势图`,
+									children: [
+										count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+											d: area,
+											className: "bc-trend-area"
+										}),
+										threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
+											x1: 0,
+											x2: CHART_W,
+											y1: thresholdY,
+											y2: thresholdY,
+											className: "bc-trend-threshold",
+											vectorEffect: "non-scaling-stroke"
+										}),
+										count > 1 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+											d: line,
+											className: "bc-trend-line",
+											vectorEffect: "non-scaling-stroke"
+										}),
+										hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("line", {
+											x1: xAt(hover),
+											x2: xAt(hover),
+											y1: 0,
+											y2: CHART_H,
+											className: "bc-trend-guide",
+											vectorEffect: "non-scaling-stroke"
+										})
+									]
+								}),
+								hover !== null && visible[hover] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-trend-marker",
+									style: {
+										left: `${xAt(hover) / CHART_W * 100}%`,
+										top: `${yAt(visible[hover].value) / CHART_H * 100}%`
+									}
+								}),
+								count === 1 && visible[0] !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: "bc-trend-marker",
+									style: {
+										left: "50%",
+										top: `${yAt(visible[0].value) / CHART_H * 100}%`
+									}
+								}),
+								threshold !== void 0 && thresholdY !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: `bc-trend-threshold-tag${overThreshold ? " bc-trend-threshold-tag-over" : ""}`,
+									style: { top: `${(tagY ?? thresholdY) / CHART_H * 100}%` },
+									children: [
+										overThreshold ? "已超告警线" : "告警线",
+										" ",
+										metric.format(threshold)
+									]
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-trend-axis",
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: first !== void 0 ? shortDate(first.ts) : "—" }),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: count > 0 ? `最高 ${metric.format(max)} · 最低 ${metric.format(min)}` : "" }),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: latest !== null ? shortDate(latest.ts) : "—" })
+							]
+						}),
+						count < 2 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: "bc-trend-empty",
+							children: [
+								"数据不足：当前窗口只有 ",
+								count,
+								" 个采样点。管理器每小时采一次，攒两次就会有折线。"
+							]
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "bc-trend-hint",
+							children: "滚轮缩放 · 拖拽平移 · 双击重置"
+						})
+					]
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/UnitDetailDialog.tsx
+		/**
+		* 单元详情：把 `/units` 里这一条的所有字段摊开，排查问题不用再猜。
+		*
+		* 只读；动作仍走卡片上的按钮和 ⋯ 菜单。
+		*/
+		/**
+		* 渲染单元详情对话框。
+		* @param props - 单元快照、时间与回调
+		* @returns 对话框元素（挂载即打开）
+		*/
+		function UnitDetailDialog({ unit, now, dependents, onClose }) {
+			const uptime = unit.running ? formatUptime(unit.started_at, now) : null;
+			const rows = [
+				{
+					label: "分组",
+					value: unit.group
+				},
+				{
+					label: "描述",
+					value: unit.desc
+				},
+				{
+					label: "脚本",
+					value: unit.script,
+					mono: true
+				},
+				{
+					label: "启动参数",
+					value: (unit.args ?? []).join(" ") || "（无）",
+					mono: true
+				},
+				{
+					label: "端口",
+					value: typeof unit.port === "number" ? String(unit.port) : "（无，无端口服务）"
+				},
+				{
+					label: "状态",
+					value: unit.state
+				},
+				{
+					label: "PID",
+					value: typeof unit.pid === "number" ? String(unit.pid) : "—"
+				},
+				{
+					label: "父进程",
+					value: typeof unit.ppid === "number" ? String(unit.ppid) : "—"
+				},
+				{
+					label: "托管方式",
+					value: unit.child_of_manager ? "管理器子进程" : "外部进程"
+				},
+				{
+					label: "随管理器启动",
+					value: unit.enabled ? "是" : "否"
+				},
+				{
+					label: "运行时长",
+					value: uptime ?? "—"
+				},
+				{
+					label: "健康",
+					value: unit.health_error ?? (unit.running ? "正常" : "—")
+				},
+				{
+					label: "退出码",
+					value: typeof unit.last_exit_code === "number" ? String(unit.last_exit_code) : "—"
+				},
+				{
+					label: "依赖",
+					value: (unit.depends ?? []).join("、") || "（无）"
+				},
+				{
+					label: "被依赖",
+					value: dependents.join("、") || "（无）"
+				}
+			];
+			const footer = /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "ghost",
+				onClick: onClose,
+				children: "关闭"
+			});
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
+				open: true,
+				onClose,
+				title: unit.name,
+				closeLabel: "关闭",
+				description: unit.desc,
+				footer,
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dl", {
+					className: "bc-detail-list",
+					children: rows.map((row) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-detail-row",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", {
+							className: "bc-detail-label",
+							children: row.label
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							className: row.mono === true ? "bc-detail-value bc-detail-mono" : "bc-detail-value",
+							children: row.value
+						})]
+					}, row.label))
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/GroupActionDialog.tsx
+		/**
+		* 分组动作确认框：批量停止 / 批量重启共用。
+		* 先把会被影响的单元列清楚、说清后果，确认后才下发。
+		*/
+		/**
+		* 渲染分组动作确认框。
+		* @param props - 标题、单元名单与回调
+		* @returns 对话框元素（挂载即打开）
+		*/
+		function GroupActionDialog({ title, description, names, note, confirmLabel, busyLabel, busy, onCancel, onConfirm }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(Dialog, {
+				open: true,
+				onClose: busy ? () => {} : onCancel,
+				title,
+				closeLabel: "关闭",
+				description,
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					disabled: busy,
+					onClick: onCancel,
+					children: "取消"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "primary",
+					disabled: busy,
+					onClick: onConfirm,
+					children: busy ? busyLabel : confirmLabel
+				})] }),
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+					className: "bc-stop-list",
+					children: names.map((name) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("li", {
+						className: "bc-stop-item",
+						children: name
+					}, name))
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-stop-note",
+					children: note
+				})]
+			});
+		}
+		//#endregion
+		//#region src/ui/ConfirmDialog.tsx
+		/**
+		* 通用确认框：不可撤销的动作（清空日志等）先讲清后果再执行。
+		*/
+		/**
+		* 渲染确认框。
+		* @param props - 文案与回调
+		* @returns 对话框元素（挂载即打开）
+		*/
+		function ConfirmDialog({ title, description, note, confirmLabel, busyLabel = "处理中…", busy, onCancel, onConfirm }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Dialog, {
+				open: true,
+				onClose: busy ? () => {} : onCancel,
+				title,
+				closeLabel: "关闭",
+				description,
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "ghost",
+					disabled: busy,
+					onClick: onCancel,
+					children: "取消"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "primary",
+					disabled: busy,
+					onClick: onConfirm,
+					children: busy ? busyLabel : confirmLabel
+				})] }),
+				children: note !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-stop-note",
+					children: note
+				})
+			});
+		}
+		//#endregion
+		//#region src/ui/LogDock.tsx
+		/**
+		* 底部日志控制台：显示选中单元最近的日志。
+		*
+		* 作为页面底部的常驻面板，不覆盖卡片网格、不弹模态，切换单元只换内容。
+		* 日志由页面静默轮询刷新：停在底部时自动跟随最新一行，向上翻看时保持不动。
+		* 头部支持按关键词过滤（本地、大小写不敏感）与复制当前可见内容。
+		*/
+		/**
+		* 渲染日志控制台。
+		* @param props - 日志内容与回调
+		* @returns 面板元素
+		*/
+		function LogDock({ name, text, loading, readAt, paused, lines, onRefresh, onTogglePause, onCycleLines, onClear, onClose }) {
+			const body = (0, react.useRef)(null);
+			const follow = (0, react.useRef)(true);
+			const [filter, setFilter] = (0, react.useState)("");
+			const [level, setLevel] = (0, react.useState)(loadPrefs().logLevel);
+			(0, react.useEffect)(() => subscribePrefs((prefs) => setLevel(prefs.logLevel)), []);
+			const [copied, setCopied] = (0, react.useState)(false);
+			const allLines = (0, react.useMemo)(() => text.split("\n"), [text]);
+			const shownLines = (0, react.useMemo)(() => {
+				const needle = filter.trim().toLowerCase();
+				const errorPattern = /error|错误|traceback|exception|critical|fatal|failed|失败/i;
+				const warnPattern = /warn|警告/i;
+				return allLines.filter((line) => {
+					if (level !== "all") {
+						const isError = errorPattern.test(line);
+						if (level === "error" && !isError) return false;
+						if (level === "warn" && !isError && !warnPattern.test(line)) return false;
+					}
+					return needle === "" || line.toLowerCase().includes(needle);
+				});
+			}, [
+				allLines,
+				filter,
+				level
+			]);
+			const shown = shownLines.join("\n");
+			const filtering = filter.trim() !== "" || level !== "all";
+			(0, react.useLayoutEffect)(() => {
+				follow.current = true;
+				setFilter("");
+				const element = body.current;
+				if (element !== null) element.scrollTop = element.scrollHeight;
+			}, [name]);
+			(0, react.useLayoutEffect)(() => {
+				const element = body.current;
+				if (element !== null && follow.current) element.scrollTop = element.scrollHeight;
+			}, [shown]);
+			const handleScroll = () => {
+				const element = body.current;
+				if (element === null) return;
+				follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+			};
+			const copy = async () => {
+				try {
+					await navigator.clipboard.writeText(shown);
+					setCopied(true);
+					window.setTimeout(() => setCopied(false), 1500);
+				} catch {}
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				className: "bc-dock",
+				"aria-label": `${name} 日志`,
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+					className: "bc-dock-head",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-dock-title",
+							children: "日志"
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-dock-sub",
+							children: name
+						}),
+						readAt !== "" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-dock-sub",
+							children: [
+								"· ",
+								readAt,
+								" 刷新"
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-dock-spacer" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							className: "bc-dock-filter",
+							value: filter,
+							placeholder: "过滤",
+							"aria-label": "过滤日志",
+							onChange: (event) => setFilter(event.target.value),
+							onKeyDown: (event) => {
+								if (event.key === "Escape") setFilter("");
+							}
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: "bc-dock-levels",
+							role: "group",
+							"aria-label": "日志级别",
+							children: LOG_LEVELS.map(([key, label]) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "bc-dock-level",
+								"data-active": level === key || void 0,
+								onClick: () => {
+									savePrefs({ logLevel: key });
+									setLevel(key);
+								},
+								children: label
+							}, key))
+						}),
+						filtering && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							className: "bc-dock-match",
+							children: [
+								shownLines.length,
+								" / ",
+								allLines.length
+							]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "bc-dock-lines",
+							onClick: onCycleLines,
+							title: "切换读取行数",
+							children: [lines, " 行"]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+							label: paused ? "继续刷新" : "暂停刷新",
+							icon: paused ? IconPlay : IconPause,
+							active: paused,
+							onClick: onTogglePause
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+							label: copied ? "已复制" : "复制日志",
+							icon: copied ? IconCheck : IconCopy,
+							onClick: () => void copy()
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+							label: "清空日志",
+							icon: IconTrash,
+							onClick: onClear
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+							label: "立即刷新",
+							icon: IconRefresh,
+							busy: loading,
+							onClick: onRefresh
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IconButton, {
+							label: "收起日志",
+							icon: IconChevronDown,
+							onClick: onClose
+						})
+					]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+					ref: body,
+					className: "bc-dock-body",
+					onScroll: handleScroll,
+					children: loading && text === "" ? "读取中…" : filtering && shownLines.length === 0 ? "（没有匹配的行）" : shown
+				})]
+			});
+		}
+		//#endregion
+		//#region src/ui/ConsoleDialogs.tsx
+		/**
+		* 渲染全部对话框与日志浮层。
+		* @param props - 开关状态、数据与回调
+		* @returns 对话框集合
+		*/
+		function ConsoleDialogs(props) {
+			const { open, trend, detailUnit, stopGroup, restartGroup, stopUnit, units, dependentsByUnit, history, now, running, busy, actions, logDock, onClose, onCloseTrend, onCloseDetail, onCloseStopGroup, onCloseRestartGroup, onCloseStopUnit, onOpenFailed, onOpenUnit, onChanged, onShutdown, onClearLog } = props;
+			const openLog = logDock.log;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				open.backup && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackupDialog, {
+					load: loadBackups,
+					prune: pruneBackups,
+					restore: restoreBackup,
+					onChanged,
+					onClose: () => onClose("backup")
+				}),
+				trend !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TrendDialog, {
+					metric: metricSpec(trend),
+					points: history?.points ?? [],
+					onOpenFailed: trend === "failure_edges" ? onOpenFailed : void 0,
+					onClose: onCloseTrend
+				}),
+				open.failed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FailedEdgesDialog, {
+					load: loadFailedEdges,
+					onClose: () => onClose("failed")
+				}),
+				open.index && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IndexHealthDialog, { onClose: () => onClose("index") }),
+				open.autoRecover && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(AutoRecoverDialog, { onClose: () => onClose("autoRecover") }),
+				open.checkup && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SystemCheckupDialog, { onClose: () => onClose("checkup") }),
+				open.storage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StorageDialog, { onClose: () => onClose("storage") }),
+				open.dependency && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(DependencyDialog, {
+					units,
+					onOpenUnit,
+					onClose: () => onClose("dependency")
+				}),
+				open.cache && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CacheDialog, {
+					load: loadCaches,
+					prune: pruneCaches,
+					onClose: () => onClose("cache")
+				}),
+				stopGroup !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GroupActionDialog, {
+					title: `停止「${stopGroup.group}」`,
+					description: `将停止 ${stopGroup.names.length} 个正在运行的单元，并写入抑制清单`,
+					names: stopGroup.names,
+					note: "停止后它们不会随管理器启动自动恢复，需要手动再点启动",
+					confirmLabel: `停止 ${stopGroup.names.length} 个`,
+					busyLabel: "停止中…",
+					busy: busy === `stop-group:${stopGroup.group}`,
+					onCancel: onCloseStopGroup,
+					onConfirm: () => {
+						actions.stopGroupNow(stopGroup.group, stopGroup.names).finally(onCloseStopGroup);
+					}
+				}),
+				restartGroup !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GroupActionDialog, {
+					title: `重启「${restartGroup.group}」`,
+					description: `将重启 ${restartGroup.names.length} 个正在运行的单元`,
+					names: restartGroup.names,
+					note: "重启会中断它们几秒到十几秒；期间依赖它们的调用可能失败",
+					confirmLabel: `重启 ${restartGroup.names.length} 个`,
+					busyLabel: "重启中…",
+					busy: busy === `restart-group:${restartGroup.group}`,
+					onCancel: onCloseRestartGroup,
+					onConfirm: () => {
+						actions.restartGroupNow(restartGroup.group, restartGroup.names).finally(onCloseRestartGroup);
+					}
+				}),
+				openLog !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LogDock, {
+					name: openLog.name,
+					text: openLog.text,
+					loading: openLog.loading,
+					readAt: openLog.at,
+					paused: logDock.paused,
+					lines: logDock.lines,
+					onRefresh: () => void logDock.readLog(openLog.name),
+					onTogglePause: () => logDock.setPaused(!logDock.paused),
+					onCycleLines: logDock.cycleLines,
+					onClear: onClearLog,
+					onClose: logDock.closeLog
+				}),
+				detailUnit !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(UnitDetailDialog, {
+					unit: detailUnit,
+					now,
+					dependents: dependentsByUnit[detailUnit.name] ?? [],
+					onClose: onCloseDetail
+				}),
+				stopUnit !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmDialog, {
+					title: `停止「${stopUnit.name}」`,
+					description: `${stopUnit.dependents.join("、")} 依赖它，停止后这些单元会失去后端`,
+					note: "停止会写抑制清单并把持久意愿置为 False，不会随管理器启动自动恢复",
+					confirmLabel: "停止",
+					busyLabel: "停止中…",
+					busy: busy === `${stopUnit.name}:stop`,
+					onCancel: onCloseStopUnit,
+					onConfirm: () => {
+						actions.act(stopUnit.name, "stop");
+						onCloseStopUnit();
+					}
+				}),
+				open.shutdown && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmDialog, {
+					title: "关闭启动器",
+					description: `将停止全部 ${running} 个正在运行的单元，并结束 brain_manager 进程`,
+					note: "之后面板无法启停任何单元；需要时可用连接提示里的「启动管理器」重新拉起（或运行 start_manager.cmd）",
+					confirmLabel: "关闭",
+					busyLabel: "关闭中…",
+					busy: busy === "manager-stop",
+					onCancel: () => onClose("shutdown"),
+					onConfirm: onShutdown
+				}),
+				open.clearLog && openLog !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmDialog, {
+					title: `清空「${openLog.name}」日志`,
+					description: "把该单元的日志文件截断为空",
+					note: "旧内容不可恢复；正在运行的服务会从空文件继续写入",
+					confirmLabel: "清空",
+					busyLabel: "清空中…",
+					busy: logDock.clearing,
+					onCancel: () => onClose("clearLog"),
+					onConfirm: onClearLog
+				})
+			] });
+		}
+		//#endregion
 		//#region src/ui/ConsoleNotices.tsx
 		/** 连接失败与动作错误提示。 */
 		/**
@@ -6917,54 +7072,6 @@ window.__ModuleLoader__.load({
 					})
 				})]
 			})] });
-		}
-		//#endregion
-		//#region src/ui/metrics.ts
-		/**
-		* 指标定义：指标带和趋势图共用一份（标签、单位、格式化）。
-		*/
-		/** 指标顺序与指标带一致。 */
-		const METRICS = [
-			{
-				key: "db_size_mb",
-				label: "数据库",
-				unit: "MB",
-				format: (value) => formatMegabytes(value),
-				threshold: 800,
-				badWhen: "up"
-			},
-			{
-				key: "edges",
-				label: "知识边",
-				unit: "条",
-				format: (value) => formatCount(value)
-			},
-			{
-				key: "notes",
-				label: "笔记",
-				unit: "篇",
-				format: (value) => formatCount(value)
-			},
-			{
-				key: "sessions",
-				label: "记忆",
-				unit: "条",
-				format: (value) => formatCount(value)
-			},
-			{
-				key: "failure_edges",
-				label: "失败边",
-				unit: "条",
-				format: (value) => formatCount(value),
-				threshold: 300,
-				badWhen: "up"
-			}
-		];
-		/** 按 key 取指标定义。 */
-		function metricSpec(key) {
-			const found = METRICS.find((spec) => spec.key === key);
-			if (found === void 0) throw new Error(`unknown metric: ${key}`);
-			return found;
 		}
 		//#endregion
 		//#region src/ui/styles.ts
@@ -9442,6 +9549,40 @@ window.__ModuleLoader__.load({
 					setClearLogOpen(false);
 				}
 			};
+			const closeDialog = (key) => {
+				switch (key) {
+					case "backup":
+						setBackupOpen(false);
+						break;
+					case "cache":
+						setCacheOpen(false);
+						break;
+					case "failed":
+						setFailedOpen(false);
+						break;
+					case "index":
+						setIndexOpen(false);
+						break;
+					case "autoRecover":
+						setAutoRecoverOpen(false);
+						break;
+					case "checkup":
+						setCheckupOpen(false);
+						break;
+					case "storage":
+						setStorageOpen(false);
+						break;
+					case "dependency":
+						setDependencyOpen(false);
+						break;
+					case "clearLog":
+						setClearLogOpen(false);
+						break;
+					case "shutdown":
+						setShutdownOpen(false);
+						break;
+				}
+			};
 			const running = feed.units.filter((unit) => unit.running).length;
 			const abnormalCount = feed.units.filter((unit) => unit.state !== "运行中" && unit.state !== "已停止").length;
 			const focusAbnormal = () => {
@@ -9460,7 +9601,7 @@ window.__ModuleLoader__.load({
 			for (const unit of feed.units) for (const dependency of unit.depends ?? []) dependentsByUnit[dependency] = [...dependentsByUnit[dependency] ?? [], unit.name];
 			const now = Date.now();
 			const detailUnit = detailName === null ? void 0 : feed.units.find((unit) => unit.name === detailName);
-			const openLog = logDock.log;
+			logDock.log;
 			(0, react.useEffect)(() => {
 				if (feed.overview !== null && history === null) refreshHistory();
 			}, [
@@ -9495,209 +9636,132 @@ window.__ModuleLoader__.load({
 			}, [feed.updatedAt]);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: "bc-root",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: "bc-scroll",
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							className: "bc-inner",
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(PanelHeader, {
-								unitsCount: feed.units.length,
-								runningCount: running,
-								autostart: feed.autostart,
-								abnormalCount,
-								cronAlerts,
-								diskFree: disk.diskFree,
-								diskPercent: disk.diskPercent,
-								diskThresholds: disk.diskThresholds,
-								updatedAt: feed.updatedAt,
-								refreshing: feed.refreshing,
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					className: "bc-scroll",
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-inner",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(PanelHeader, {
+							unitsCount: feed.units.length,
+							runningCount: running,
+							autostart: feed.autostart,
+							abnormalCount,
+							cronAlerts,
+							diskFree: disk.diskFree,
+							diskPercent: disk.diskPercent,
+							diskThresholds: disk.diskThresholds,
+							updatedAt: feed.updatedAt,
+							refreshing: feed.refreshing,
+							busy,
+							onFocusAbnormal: focusAbnormal,
+							onOpenIndex: () => setIndexOpen(true),
+							onOpenStorage: () => setStorageOpen(true),
+							onOpenGraph: () => setGraphOpen(true),
+							onOpenSettings: () => setSettingsOpen(true),
+							onRefresh: () => void feed.load(true),
+							onBackup: () => void actions.backup(),
+							onPrune: () => setBackupOpen(true),
+							onCaches: () => setCacheOpen(true),
+							onAutoRecover: () => setAutoRecoverOpen(true),
+							onCheckup: () => setCheckupOpen(true),
+							onDependencies: () => setDependencyOpen(true),
+							onDiagnostics: downloadDiagnostics,
+							onToggleAutostart: () => void toggleAutostart(),
+							onShutdown: () => setShutdownOpen(true)
+						}), settingsOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsPage, {
+							onBack: () => setSettingsOpen(false),
+							onDiskThresholdsChanged: disk.setDiskThresholds
+						}) : graphOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphView, { onBack: () => setGraphOpen(false) }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConsoleNotices, {
+								connectionError: feed.connectionError,
+								apiBase: apiBaseUrl(),
 								busy,
-								onFocusAbnormal: focusAbnormal,
-								onOpenIndex: () => setIndexOpen(true),
-								onOpenStorage: () => setStorageOpen(true),
-								onOpenGraph: () => setGraphOpen(true),
-								onOpenSettings: () => setSettingsOpen(true),
-								onRefresh: () => void feed.load(true),
-								onBackup: () => void actions.backup(),
-								onPrune: () => setBackupOpen(true),
-								onCaches: () => setCacheOpen(true),
-								onAutoRecover: () => setAutoRecoverOpen(true),
-								onCheckup: () => setCheckupOpen(true),
-								onDependencies: () => setDependencyOpen(true),
-								onDiagnostics: downloadDiagnostics,
-								onToggleAutostart: () => void toggleAutostart(),
-								onShutdown: () => setShutdownOpen(true)
-							}), settingsOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsPage, {
-								onBack: () => setSettingsOpen(false),
-								onDiskThresholdsChanged: disk.setDiskThresholds
-							}) : graphOpen ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphView, { onBack: () => setGraphOpen(false) }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConsoleNotices, {
-									connectionError: feed.connectionError,
-									apiBase: apiBaseUrl(),
-									busy,
-									actionError: actions.actionError,
-									onStartManager: () => void startManager(),
-									onRetry: () => void feed.load(true),
-									onDismissActionError: () => actions.setActionError(null)
-								}),
-								feed.overview !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(OverviewTiles, {
-									overview: feed.overview,
-									now,
-									history,
-									onOpenTrend: (key) => setTrend(key)
-								}),
-								!feed.loaded ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-									className: "bc-loading",
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, { state: "ongoing" }), "正在连接 brain_manager…"]
-								}) : feed.units.length === 0 ? feed.connectionError === null ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-									className: "bc-empty",
-									children: "管理器没有返回受管单元"
-								}) : null : groups.map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(UnitSection, {
+								actionError: actions.actionError,
+								onStartManager: () => void startManager(),
+								onRetry: () => void feed.load(true),
+								onDismissActionError: () => actions.setActionError(null)
+							}),
+							feed.overview !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(OverviewTiles, {
+								overview: feed.overview,
+								now,
+								history,
+								onOpenTrend: (key) => setTrend(key)
+							}),
+							!feed.loaded ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								className: "bc-loading",
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StateDot, { state: "ongoing" }), "正在连接 brain_manager…"]
+							}) : feed.units.length === 0 ? feed.connectionError === null ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: "bc-empty",
+								children: "管理器没有返回受管单元"
+							}) : null : groups.map((group) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(UnitSection, {
+								group,
+								members: feed.units.filter((unit) => unit.group === group),
+								now,
+								busy,
+								logName: logDock.logName,
+								dependents: dependentsByUnit,
+								onLog: logDock.toggleLog,
+								onAction: handleAction,
+								onStartAll: (group) => void actions.startGroup(group),
+								onStopAll: (group) => setStopGroup({
 									group,
-									members: feed.units.filter((unit) => unit.group === group),
-									now,
-									busy,
-									logName: logDock.logName,
-									dependents: dependentsByUnit,
-									onLog: logDock.toggleLog,
-									onAction: handleAction,
-									onStartAll: (group) => void actions.startGroup(group),
-									onStopAll: (group) => setStopGroup({
-										group,
-										names: feed.units.filter((unit) => unit.group === group && unit.running).map((unit) => unit.name)
-									}),
-									onRestartAll: (group) => setRestartGroup({
-										group,
-										names: feed.units.filter((unit) => unit.group === group && unit.running).map((unit) => unit.name)
-									}),
-									onToggleEnabled: (name, enabled) => void actions.setUnitEnabled(name, enabled),
-									onAdopt: (name) => void actions.adoptUnit(name),
-									onDetail: (name) => setDetailName(name),
-									collapsed: uiPrefs.collapsedGroups.includes(group),
-									onToggleCollapse: toggleGroupCollapsed
-								}, group))
-							] })]
-						})
-					}),
-					backupOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackupDialog, {
-						load: loadBackups,
-						prune: pruneBackups,
-						restore: restoreBackup,
-						onChanged: () => {
-							feed.load();
-						},
-						onClose: () => setBackupOpen(false)
-					}),
-					trend !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TrendDialog, {
-						metric: metricSpec(trend),
-						points: history?.points ?? [],
-						onOpenFailed: trend === "failure_edges" ? () => {
-							setTrend(null);
-							setFailedOpen(true);
-						} : void 0,
-						onClose: () => setTrend(null)
-					}),
-					failedOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FailedEdgesDialog, {
-						load: loadFailedEdges,
-						onClose: () => setFailedOpen(false)
-					}),
-					indexOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(IndexHealthDialog, { onClose: () => setIndexOpen(false) }),
-					autoRecoverOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(AutoRecoverDialog, { onClose: () => setAutoRecoverOpen(false) }),
-					checkupOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SystemCheckupDialog, { onClose: () => setCheckupOpen(false) }),
-					storageOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(StorageDialog, { onClose: () => setStorageOpen(false) }),
-					dependencyOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(DependencyDialog, {
-						units: feed.units,
-						onOpenUnit: (name) => {
-							setDependencyOpen(false);
-							setDetailName(name);
-						},
-						onClose: () => setDependencyOpen(false)
-					}),
-					cacheOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CacheDialog, {
-						load: loadCaches,
-						prune: pruneCaches,
-						onClose: () => setCacheOpen(false)
-					}),
-					stopGroup !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GroupActionDialog, {
-						title: `停止「${stopGroup.group}」`,
-						description: `将停止 ${stopGroup.names.length} 个正在运行的单元，并写入抑制清单`,
-						names: stopGroup.names,
-						note: "停止后它们不会随管理器启动自动恢复，需要手动再点启动",
-						confirmLabel: `停止 ${stopGroup.names.length} 个`,
-						busyLabel: "停止中…",
-						busy: busy === `stop-group:${stopGroup.group}`,
-						onCancel: () => setStopGroup(null),
-						onConfirm: () => {
-							actions.stopGroupNow(stopGroup.group, stopGroup.names).finally(() => setStopGroup(null));
-						}
-					}),
-					restartGroup !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GroupActionDialog, {
-						title: `重启「${restartGroup.group}」`,
-						description: `将重启 ${restartGroup.names.length} 个正在运行的单元`,
-						names: restartGroup.names,
-						note: "重启会中断它们几秒到十几秒；期间依赖它们的调用可能失败",
-						confirmLabel: `重启 ${restartGroup.names.length} 个`,
-						busyLabel: "重启中…",
-						busy: busy === `restart-group:${restartGroup.group}`,
-						onCancel: () => setRestartGroup(null),
-						onConfirm: () => {
-							actions.restartGroupNow(restartGroup.group, restartGroup.names).finally(() => setRestartGroup(null));
-						}
-					}),
-					openLog !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LogDock, {
-						name: openLog.name,
-						text: openLog.text,
-						loading: openLog.loading,
-						readAt: openLog.at,
-						paused: logDock.paused,
-						lines: logDock.lines,
-						onRefresh: () => void logDock.readLog(openLog.name),
-						onTogglePause: () => logDock.setPaused(!logDock.paused),
-						onCycleLines: logDock.cycleLines,
-						onClear: () => setClearLogOpen(true),
-						onClose: logDock.closeLog
-					}),
-					detailUnit !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(UnitDetailDialog, {
-						unit: detailUnit,
-						now,
-						dependents: dependentsByUnit[detailUnit.name] ?? [],
-						onClose: () => setDetailName(null)
-					}),
-					stopUnit !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmDialog, {
-						title: `停止「${stopUnit.name}」`,
-						description: `${stopUnit.dependents.join("、")} 依赖它，停止后这些单元会失去后端`,
-						note: "停止会写抑制清单并把持久意愿置为 False，不会随管理器启动自动恢复",
-						confirmLabel: "停止",
-						busyLabel: "停止中…",
-						busy: busy === `${stopUnit.name}:stop`,
-						onCancel: () => setStopUnit(null),
-						onConfirm: () => {
-							const target = stopUnit.name;
-							setStopUnit(null);
-							actions.act(target, "stop");
-						}
-					}),
-					shutdownOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmDialog, {
-						title: "关闭启动器",
-						description: `将停止全部 ${running} 个正在运行的单元，并结束 brain_manager 进程`,
-						note: "之后面板无法启停任何单元；需要时可用连接提示里的「启动管理器」重新拉起（或运行 start_manager.cmd）",
-						confirmLabel: "关闭",
-						busyLabel: "关闭中…",
-						busy: busy === "manager-stop",
-						onCancel: () => setShutdownOpen(false),
-						onConfirm: () => void shutdownManager()
-					}),
-					clearLogOpen && openLog !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConfirmDialog, {
-						title: `清空「${openLog.name}」日志`,
-						description: "把该单元的日志文件截断为空",
-						note: "旧内容不可恢复；正在运行的服务会从空文件继续写入",
-						confirmLabel: "清空",
-						busyLabel: "清空中…",
-						busy: logDock.clearing,
-						onCancel: () => setClearLogOpen(false),
-						onConfirm: () => void confirmClearLog()
+									names: feed.units.filter((unit) => unit.group === group && unit.running).map((unit) => unit.name)
+								}),
+								onRestartAll: (group) => setRestartGroup({
+									group,
+									names: feed.units.filter((unit) => unit.group === group && unit.running).map((unit) => unit.name)
+								}),
+								onToggleEnabled: (name, enabled) => void actions.setUnitEnabled(name, enabled),
+								onAdopt: (name) => void actions.adoptUnit(name),
+								onDetail: (name) => setDetailName(name),
+								collapsed: uiPrefs.collapsedGroups.includes(group),
+								onToggleCollapse: toggleGroupCollapsed
+							}, group))
+						] })]
 					})
-				]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ConsoleDialogs, {
+					open: {
+						backup: backupOpen,
+						cache: cacheOpen,
+						failed: failedOpen,
+						index: indexOpen,
+						autoRecover: autoRecoverOpen,
+						checkup: checkupOpen,
+						storage: storageOpen,
+						dependency: dependencyOpen,
+						clearLog: clearLogOpen,
+						shutdown: shutdownOpen
+					},
+					trend,
+					detailUnit,
+					stopGroup,
+					restartGroup,
+					stopUnit,
+					units: feed.units,
+					dependentsByUnit,
+					history,
+					now,
+					running,
+					busy,
+					actions,
+					logDock,
+					onClose: closeDialog,
+					onCloseTrend: () => setTrend(null),
+					onCloseDetail: () => setDetailName(null),
+					onCloseStopGroup: () => setStopGroup(null),
+					onCloseRestartGroup: () => setRestartGroup(null),
+					onCloseStopUnit: () => setStopUnit(null),
+					onOpenFailed: () => {
+						setTrend(null);
+						setFailedOpen(true);
+					},
+					onOpenUnit: (name) => {
+						setDependencyOpen(false);
+						setDetailName(name);
+					},
+					onChanged: () => void feed.load(),
+					onShutdown: () => void shutdownManager(),
+					onClearLog: () => void confirmClearLog()
+				})]
 			});
 		}
 		//#endregion
