@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractEmbeddedPictures, importNativePur, jpegLengthAt, pictureSize } from '../src/vault/pur-import.ts'
+import { extractEmbeddedPictures, gridCardSize, importNativePur, jpegLengthAt, pictureSize } from '../src/vault/pur-import.ts'
 
 /**
  * A structurally valid 2x1 JPEG: the marker walk stops only on a real end marker,
@@ -85,4 +85,16 @@ test('the native import lays the pictures out on a grid', async () => {
   assert.equal(result.elements[0]?.x, 0)
   // Cards are placed on a fixed grid with a 24 unit gutter.
   assert.equal(result.elements[1]?.x, 320 + 24)
+})
+
+test('a tall embedded picture is scaled down in both directions', () => {
+  const card = gridCardSize({ width: 200, height: 1000 })
+  assert.deepEqual(card, { width: 96, height: 480 })
+  assert.equal(card.width / card.height, 0.2)
+})
+
+test('a wide embedded picture is not given a minimum height', () => {
+  const card = gridCardSize({ width: 1200, height: 120 })
+  assert.deepEqual(card, { width: 320, height: 32 })
+  assert.equal(card.width / card.height, 10)
 })

@@ -578,12 +578,13 @@ export class PurController {
   }
 
   /**
-   * Insert a 300x200 image card.
+   * Insert an image card at the requested size, defaulting to 300x200.
    * @param worldX - x. @param worldY - y. @param original - vault path or URL. @param dataURL - inline data, when imported.
+   * @param thumb - small preview ref. @param size - card size in world units, normally the source aspect.
    * @returns the effects.
    */
-  insertImage(worldX: number, worldY: number, original: string, dataURL?: string, thumb?: string): PurControllerEffect[] {
-    this.tools.state.elements.push({ id: this.tools.env.createId(), type: 'image', x: worldX, y: worldY, w: 300, h: 200, original, dataURL, ...(thumb === undefined ? {} : { thumb }), rotation: 0, opacity: 1 })
+  insertImage(worldX: number, worldY: number, original: string, dataURL?: string, thumb?: string, size: { w: number; h: number } = { w: 300, h: 200 }): PurControllerEffect[] {
+    this.tools.state.elements.push({ id: this.tools.env.createId(), type: 'image', x: worldX, y: worldY, w: size.w, h: size.h, original, dataURL, ...(thumb === undefined ? {} : { thumb }), rotation: 0, opacity: 1 })
     pushSnapshot(this.tools)
     return [{ type: 'save' }, { type: 'render' }]
   }
