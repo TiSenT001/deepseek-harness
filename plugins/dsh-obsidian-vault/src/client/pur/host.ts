@@ -335,6 +335,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
     newCanvas: () => void writeFreshDocument(deps()),
     addNoteLink: (at) => void insertPickedNote(deps(), at),
     importLocal: (at) => pickFiles('image/*', (files) => insertPickedImages(deps(), at, files)),
+    pasteImage: (at) => void pasteClipboardImages(deps(), at),
     importPur: (at) => {
       const d = deps()
       pickFile('.pur,.purz', async (file) => {
@@ -546,4 +547,36 @@ function findImageElement(elements: readonly PurElement[], id: string): PurEleme
     }
   }
   return undefined
+}
+
+/**
+ * Read image blobs from the OS clipboard and insert them with the same aspect
+ * and grid rules as the local-file import.
+ * @param deps - pane context.
+ * @param at - world drop point.
+ */
+async function pasteClipboardImages(deps: PurMenuHostDeps, at: { x: number; y: number }): Promise<void> {
+  const clipboard = navigator.clipboard
+  if (clipboard?.read === undefined) {
+    deps.notice(deps.t('pur.pasteNoImage'))
+    return
+  }
+  try {
+    const items = await clipboard.read()
+    const files: File[] = []
+    for (const [index, item] of items.entries()) {
+      const type = item.types.find((candidate) => candidate.startsWith('image/'))
+      if (type === undefined) continue
+      const blob = await item.getType(type)
+      const extension = type.slice(type.indexOf('/') + 1).replace(/[^a-z0-9]+/gi, '') || 'png'
+      files.push(new File([blob], `clipboard-${index}.${extension}`, { type }))
+    }
+    if (files.length === 0) {
+      deps.notice(deps.t('pur.pasteNoImage'))
+      return
+    }
+    await insertPickedImages(deps, at, files)
+  } catch {
+    deps.notice(deps.t('pur.pasteNoImage'))
+  }
 }

@@ -43,6 +43,8 @@ export const PUR_ZH = {
   'pur.addCodeNodes': '添加代码节点',
   'pur.import': '导入',
   'pur.importLocal': '导入本地文件',
+  'pur.importPaste': '粘贴剪贴板图片',
+  'pur.pasteNoImage': '剪贴板里没有图片，或浏览器未授权读取剪贴板',
   'pur.importIr': '导入 UAsset IR',
   'pur.importCanvas': '导入 JSON Canvas (.canvas)',
   'pur.importNet': '导入网络数据/链接',
