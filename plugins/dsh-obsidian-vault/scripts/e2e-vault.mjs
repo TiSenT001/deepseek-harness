@@ -215,6 +215,12 @@ try {
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   assert.ok((await page.locator('canvas').count()) > 0, 'Pur canvas is missing')
   assert.match(await page.locator('body').innerText(), /已选中 0 个元素|Pur Studio/i)
+  await page.locator('canvas').first().click({ button: 'right', force: true })
+  await page.waitForTimeout(300)
+  await page.getByText('导入', { exact: true }).first().hover()
+  await page.waitForTimeout(250)
+  assert.equal(await page.getByText('粘贴剪贴板图片', { exact: true }).count(), 1, 'clipboard paste entry is missing')
+  await page.keyboard.press('Escape')
   await shot('04-pur')
 
   console.log(JSON.stringify({
