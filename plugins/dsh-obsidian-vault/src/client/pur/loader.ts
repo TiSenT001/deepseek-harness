@@ -496,6 +496,25 @@ export async function writeExportDataURL(path: string, dataURL: string): Promise
 const THUMB_MAX_EDGE = 256
 
 /**
+ * Read a picture's natural pixel size.
+ * @param source - data URL, object URL, or image URL.
+ * @returns the size, or null when the browser cannot decode the picture.
+ */
+export async function imagePixelSize(source: string): Promise<{ readonly w: number; readonly h: number } | null> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => {
+      resolve(image.naturalWidth > 0 && image.naturalHeight > 0
+        ? { w: image.naturalWidth, h: image.naturalHeight }
+        : null)
+    }
+    image.onerror = () => resolve(null)
+    image.src = source
+  })
+}
+
+/**
  * Downscale one picture for the zoomed-out view.
  * @param dataUrl - source image as a data URL.
  * @returns a PNG data URL, or null when the browser cannot decode the source.

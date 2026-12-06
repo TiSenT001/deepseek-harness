@@ -24,7 +24,8 @@ import { fetchNote, findEmbeddingNotes, purAssetUrl, saveNote, storeImage } from
 import { findElement } from '../../pur-kernel/index.ts'
 import { bridgeWriteText, deleteCodeSnippet, fetchCodeSnippets, importPurFile, openFileWith, saveCodeSnippet } from '../api.ts'
 import type { ImportedPurElement } from '../api.ts'
-import { thumbnailOf } from './loader.ts'
+import { imagePixelSize, thumbnailOf } from './loader.ts'
+import { gridBounds, imageCardSize, layoutImages } from './image-layout.ts'
 import { purReader } from './labels.ts'
 import { PurImageCache, fetchNoteSummary, resolveNoteLink } from './loader.ts'
 import { fileToDataURL, insertUrlInput } from './paste-drop.ts'
@@ -216,14 +217,23 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 function pickFile(accept: string, consume: (file: File) => Promise<void>): void {
+  pickFiles(accept, async (files) => {
+    const file = files[0]
+    if (file !== undefined) await consume(file)
+  })
+}
+
+/** Open the OS picker for one or more files. */
+function pickFiles(accept: string, consume: (files: File[]) => Promise<void>): void {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = accept
+  input.multiple = true
   input.style.display = 'none'
   input.addEventListener('change', () => {
-    const file = input.files?.[0]
+    const files = Array.from(input.files ?? [])
     input.remove()
-    if (file !== undefined) void consume(file)
+    if (files.length > 0) void consume(files)
   })
   document.body.appendChild(input)
   input.click()
@@ -236,6 +246,49 @@ async function insertPickedNote(deps: PurMenuHostDeps, at: { x: number; y: numbe
   const note = await fetchNoteSummary(picked)
   if (note === null) deps.run(deps.controller.insertNoteLink(at.x, at.y, picked, picked.replace(/\.md$/i, '')))
   else deps.run(deps.controller.insertNoteLink(at.x, at.y, note.path, note.title === '' ? picked : note.title, note.content, NOTE_RAW_PICKER))
+}
+
+/**
+ * Import one or more pictures at their source aspect ratio, packed into a grid
+ * centred on the drop point.
+ * @param deps - pane context.
+ * @param at - world drop point.
+ * @param files - picked image files.
+ */
+async function insertPickedImages(deps: PurMenuHostDeps, at: { x: number; y: number }, files: readonly File[]): Promise<void> {
+  const prepared: Array<{
+    readonly path: string
+    readonly dataURL: string
+    readonly thumb: string | undefined
+    readonly size: { readonly w: number; readonly h: number }
+  }> = []
+  for (const file of files) {
+    const dataURL = await fileToDataURL(file)
+    const pixels = await imagePixelSize(dataURL)
+    const size = imageCardSize(pixels ?? { w: 0, h: 0 })
+    const path = await storeImage(file.name, dataURL).catch(() => '')
+    // Store a small copy too: a zoomed-out board draws it instead of decoding
+    // the full picture for a few dozen pixels.
+    const thumbData = await thumbnailOf(dataURL).catch(() => null)
+    const thumbStored = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
+    prepared.push({
+      path,
+      dataURL,
+      thumb: thumbStored.length === 0 ? undefined : thumbStored,
+      size,
+    })
+  }
+  const cells = layoutImages(prepared.map((item) => item.size))
+  const bounds = gridBounds(cells)
+  const originX = at.x - bounds.w / 2
+  const originY = at.y - bounds.h / 2
+  for (const [index, item] of prepared.entries()) {
+    const cell = cells[index]
+    if (cell === undefined) continue
+    deps.run(item.path.length === 0
+      ? deps.controller.insertImage(originX + cell.x, originY + cell.y, '', item.dataURL, item.thumb, { w: cell.w, h: cell.h })
+      : deps.controller.insertImage(originX + cell.x, originY + cell.y, item.path, undefined, item.thumb, { w: cell.w, h: cell.h }))
+  }
 }
 
 /**
@@ -281,18 +334,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
     },
     newCanvas: () => void writeFreshDocument(deps()),
     addNoteLink: (at) => void insertPickedNote(deps(), at),
-    importLocal: (at) => pickFile('image/*', async (file) => {
-      const dataURL = await fileToDataURL(file)
-      const path = await storeImage(file.name, dataURL).catch(() => '')
-      // Store a small copy too: a zoomed-out board draws it instead of decoding
-      // the full picture for a few dozen pixels.
-      const thumbData = await thumbnailOf(dataURL).catch(() => null)
-      const thumbStored = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
-      const thumb = thumbStored.length === 0 ? undefined : thumbStored
-      deps().run(path.length === 0
-        ? deps().controller.insertImage(at.x, at.y, '', dataURL, thumb)
-        : deps().controller.insertImage(at.x, at.y, path, undefined, thumb))
-    }),
+    importLocal: (at) => pickFiles('image/*', (files) => insertPickedImages(deps(), at, files)),
     importPur: (at) => {
       const d = deps()
       pickFile('.pur,.purz', async (file) => {

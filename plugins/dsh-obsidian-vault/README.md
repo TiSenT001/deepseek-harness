@@ -108,7 +108,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 单击 / 框选 / `Ctrl`+单击 | 选择、框选、追加选择 |
 | 拖动卡片 | 移动；靠近其他元素时 8px 吸附并显示参考线，`Alt` 临时关闭 |
 | 拖到画布边缘 | 自动平移，速度随进入深度增长 |
-| 8 个手柄 | 缩放卡片（图片保持比例，文本自由）；拖动边缘同样吸附 |
+| 8 个手柄 | 缩放卡片（图片在所有手柄都保持原始比例，文本自由）；拖动边缘同样吸附 |
 | 双击空白 / 卡片 / 群组 / 图片 | 新建文本 / 编辑 / 编辑群组 / 预览或打开链接 |
 | 单击连线 / 双击连线 | 选中连线（Delete 删除）/ 编辑线条样式与箭头 |
 | 右键连线 → 取消连接 | 断开两端但保留线条形状，可继续拖动、删除 |
@@ -124,6 +124,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | `F` / `0` / `+` / `-` | 适应视图 / 100% / 放大 / 缩小 |
 | `Ctrl+S` | 立即保存（修改也会自动保存） |
 | 右键 | 画布菜单：新建、导入、保存/导出、适应视图、弹出独立窗口 |
+| 图片导入 | 一次可选多张，按各自原始宽高比建卡并自动网格排列；粘贴图片/图片 URL 也按原比例 |
 
 ### 导入 PureRef
 
@@ -202,7 +203,7 @@ src/vault/watch.ts   目录监听 + 去抖
 ## 开发
 
 ```sh
-node --test tests/*.test.ts     # 111 个测试文件 / 780 个用例（Node 类型剥离，无需构建）
+node --test tests/*.test.ts     # 111 个测试文件 / 789 个用例（Node 类型剥离，无需构建）
 tsc -p tsconfig.json --noEmit   # 类型检查
 tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur/tools chunk
 ```

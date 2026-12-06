@@ -92,3 +92,10 @@ test('controller undo/redo facade swaps the tree and clears the selection', () =
   assert.deepEqual(controller.state.elements, [textAt(1)])
   assert.equal(controller.state.selectedIds.size, 0)
 })
+
+test('insertImage uses the supplied source aspect instead of 300x200', () => {
+  const controller = new PurController(envOf(), LABELS, [])
+  controller.insertImage(10, 20, 'wide.png', undefined, undefined, { w: 360, h: 180 })
+  controller.insertImage(20, 30, 'tall.png', undefined, undefined, { w: 120, h: 480 })
+  assert.deepEqual(controller.state.elements.map((element) => [element.w, element.h]), [[360, 180], [120, 480]])
+})

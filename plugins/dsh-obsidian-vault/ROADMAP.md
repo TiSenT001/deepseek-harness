@@ -1,3 +1,10 @@
+## 第一百六十四轮：图片导入保持原始比例、多图自动网格（2026-11-13）
+
+- **插入**：`insertImage` 接受卡片尺寸；本地文件、剪贴板图片和图片 URL 先读 naturalWidth/naturalHeight，再按原比例建卡，不再固定 300×200。
+- **多图**：`importLocal` 改为多选文件，按每张图的比例生成卡片并自动按行排布，整体以落点为中心。
+- **旧 `.pur`**：高图不再只压高度导致拉伸，改为宽高同比缩放；宽图不再被最小高度拉高。
+- **缩放**：图片的 8 个手柄都保持原始比例，文本/卡片仍可自由缩放。
+- **测试**：新增 image-layout / 控制器尺寸 / resize 边缘比例 / 旧容器缩放用例，789/789。
 ## 第一百六十三轮：PurStudioPane 设置与保存 hook 化（2026-11-13）
 
 - **拆分**：`pane-settings.ts` 负责客户端设置加载、controller canvasOptions 同步和 render preferences；`pane-save.ts` 负责 debounce 保存、409 冲突确认和失败 notice。
