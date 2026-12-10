@@ -347,7 +347,6 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
         forces={settings.forces}
         onForces={(forces) => updateSettings({ forces })}
         onResetForces={() => updateSettings({ forces: DEFAULT_FORCES })}
-        showLayout={!overview}
         onZoomIn={() => { zoomBy(1.2); wakeRef.current() }}
         onZoomOut={() => { zoomBy(1 / 1.2); wakeRef.current() }}
         onResetView={() => { fit(); wakeRef.current() }}
@@ -376,6 +375,12 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
             : '滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段'}
           onActivate={activateNode}
           wakeRef={wakeRef}
+          onResize={() => {
+            if (overview) {
+              fit()
+              wakeRef.current()
+            }
+          }}
         />
         {sideOpen && (
           <GraphSidebar

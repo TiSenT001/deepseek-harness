@@ -36160,6 +36160,7 @@ void main() {
 					scene.resize(width, height, dpr);
 					labelCanvas.width = Math.max(1, Math.round(width * dpr));
 					labelCanvas.height = Math.max(1, Math.round(height * dpr));
+					propsRef.current.onResize?.();
 					dirty = true;
 				};
 				/** 节点或边的完整字段：能取到就一次显示，不省略维度。 */
@@ -38350,7 +38351,7 @@ void main() {
 		//#endregion
 		//#region src/ui/graph/modules.ts
 		/** 模块网格间距。 */
-		const GRID_SPACING = 1650;
+		const GRID_SPACING = 1050;
 		/** 最多保留的模块数，其余并入「其他」。 */
 		const MAX_MODULES = 11;
 		/**
@@ -39072,7 +39073,6 @@ void main() {
 						forces: settings.forces,
 						onForces: (forces) => updateSettings({ forces }),
 						onResetForces: () => updateSettings({ forces: DEFAULT_FORCES }),
-						showLayout: !overview,
 						onZoomIn: () => {
 							zoomBy(1.2);
 							wakeRef.current();
@@ -39112,7 +39112,13 @@ void main() {
 								groupLabels,
 								hint: overview ? "滚轮缩放 · 拖拽旋转 · 点击点云进入模块 · 悬停节点看详情" : "滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段",
 								onActivate: activateNode,
-								wakeRef
+								wakeRef,
+								onResize: () => {
+									if (overview) {
+										fit();
+										wakeRef.current();
+									}
+								}
 							}),
 							sideOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {
 								selected,

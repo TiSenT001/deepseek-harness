@@ -19,7 +19,7 @@ export interface GraphModules {
 }
 
 /** 模块网格间距。 */
-const GRID_SPACING = 1650
+const GRID_SPACING = 1050
 /** 最多保留的模块数，其余并入「其他」。 */
 const MAX_MODULES = 11
 

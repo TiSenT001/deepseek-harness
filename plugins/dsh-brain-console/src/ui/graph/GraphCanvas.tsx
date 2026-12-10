@@ -34,6 +34,8 @@ export interface GraphCanvasProps {
   onActivate: (id: string) => void
   /** 画布帧循环的唤醒入口，视图层在相机/选中变化后调用。 */
   wakeRef: MutableRefObject<() => void>
+  /** 画布尺寸变化（侧栏/窗口）后通知视图重新取景。 */
+  onResize?: () => void
 }
 
 /**
@@ -98,6 +100,7 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       scene.resize(width, height, dpr)
       labelCanvas.width = Math.max(1, Math.round(width * dpr))
       labelCanvas.height = Math.max(1, Math.round(height * dpr))
+      propsRef.current.onResize?.()
       dirty = true
     }
 
