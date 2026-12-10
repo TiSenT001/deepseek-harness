@@ -20,6 +20,9 @@ export const DEFAULT_CLIENT_SETTINGS = {
   exportJpgQuality: 0.9,
   gridOpacity: 1,
   snapEnabled: true,
+  showGuides: true,
+  autoSaveEnabled: true,
+  autoSaveMinutes: 1,
   snapDistance: 8,
   autoPanMaxSpeed: 12,
   lineHitTolerance: 25,
@@ -62,6 +65,7 @@ export function usePurClientSettings(
     if (controller !== null) {
       controller.canvasOptions.snapEnabled = clientSettings.snapEnabled
       controller.canvasOptions.snapDistance = clientSettings.snapDistance
+      controller.canvasOptions.showGuides = clientSettings.showGuides
       controller.canvasOptions.autoPanMaxSpeed = clientSettings.autoPanMaxSpeed
       controller.canvasOptions.lineHitTolerance = clientSettings.lineHitTolerance
       dirtyRef.current = true

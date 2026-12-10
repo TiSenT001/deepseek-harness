@@ -23,6 +23,9 @@ export const DEFAULT_SETTINGS = {
   exportJpgQuality: 0.9,
   gridOpacity: 1,
   snapEnabled: true,
+  showGuides: true,
+  autoSaveEnabled: true,
+  autoSaveMinutes: 1,
   snapDistance: 8,
   autoPanMaxSpeed: 12,
   lineHitTolerance: 25,
@@ -60,6 +63,12 @@ export interface Settings {
   gridOpacity: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled: boolean
+  /** Whether alignment guides are drawn while snapping. */
+  showGuides: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes: number
   /** Snap radius in screen pixels. */
   snapDistance: number
   /** Auto-pan speed ceiling in world units per frame. */
@@ -90,6 +99,12 @@ export interface ClientSettings {
   gridOpacity: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled: boolean
+  /** Whether alignment guides are drawn while snapping. */
+  showGuides: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes: number
   /** Snap radius in screen pixels. */
   snapDistance: number
   /** Auto-pan speed ceiling in world units per frame. */
@@ -115,6 +130,9 @@ export const Config = z.object({
   exportJpgQuality: z.number().default(DEFAULT_SETTINGS.exportJpgQuality).description('JPG 导出质量（0.4–1，步长 0.05）'),
   gridOpacity: z.number().default(DEFAULT_SETTINGS.gridOpacity).description('网格透明度（0–1）'),
   snapEnabled: z.boolean().default(DEFAULT_SETTINGS.snapEnabled).description('拖动时吸附到相邻卡片'),
+  showGuides: z.boolean().default(DEFAULT_SETTINGS.showGuides).description('吸附时显示对齐辅助线'),
+  autoSaveEnabled: z.boolean().default(DEFAULT_SETTINGS.autoSaveEnabled).description('自动保存画布修改'),
+  autoSaveMinutes: z.natural().default(DEFAULT_SETTINGS.autoSaveMinutes).description('自动保存间隔（分钟，1–60）'),
   snapDistance: z.natural().default(DEFAULT_SETTINGS.snapDistance).description('吸附半径（屏幕像素，0–40）'),
   autoPanMaxSpeed: z.natural().default(DEFAULT_SETTINGS.autoPanMaxSpeed).description('拖到边缘时每帧最大平移量（1–60）'),
   lineHitTolerance: z.natural().default(DEFAULT_SETTINGS.lineHitTolerance).description('点击连线的容差（屏幕像素，8–60）'),
@@ -169,6 +187,9 @@ export function resolveSettings(input: unknown): Settings {
     exportJpgQuality: clampFloat(raw['exportJpgQuality'], DEFAULT_SETTINGS.exportJpgQuality, 0.4, 1),
     gridOpacity: clampFloat(raw['gridOpacity'], DEFAULT_SETTINGS.gridOpacity, 0, 1),
     snapEnabled: typeof raw['snapEnabled'] === 'boolean' ? raw['snapEnabled'] : DEFAULT_SETTINGS.snapEnabled,
+    showGuides: typeof raw['showGuides'] === 'boolean' ? raw['showGuides'] : DEFAULT_SETTINGS.showGuides,
+    autoSaveEnabled: typeof raw['autoSaveEnabled'] === 'boolean' ? raw['autoSaveEnabled'] : DEFAULT_SETTINGS.autoSaveEnabled,
+    autoSaveMinutes: clamp(raw['autoSaveMinutes'], DEFAULT_SETTINGS.autoSaveMinutes, 1, 60),
     snapDistance: clamp(raw['snapDistance'], DEFAULT_SETTINGS.snapDistance, 0, 40),
     autoPanMaxSpeed: clamp(raw['autoPanMaxSpeed'], DEFAULT_SETTINGS.autoPanMaxSpeed, 1, 60),
     lineHitTolerance: clamp(raw['lineHitTolerance'], DEFAULT_SETTINGS.lineHitTolerance, 8, 60),
@@ -195,6 +216,9 @@ export function clientSettings(settings: Settings): ClientSettings {
     exportJpgQuality: settings.exportJpgQuality,
     gridOpacity: settings.gridOpacity,
     snapEnabled: settings.snapEnabled,
+    showGuides: settings.showGuides,
+    autoSaveEnabled: settings.autoSaveEnabled,
+    autoSaveMinutes: settings.autoSaveMinutes,
     snapDistance: settings.snapDistance,
     autoPanMaxSpeed: settings.autoPanMaxSpeed,
     lineHitTolerance: settings.lineHitTolerance,
