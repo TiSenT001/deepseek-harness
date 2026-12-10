@@ -203,7 +203,7 @@ icon: (size: number) => <BrainConsoleIcon size={size} />
 - **布局**：三维 Barnes-Hut 八叉树斥力 + 确定性立方体随机种子；全量图关闭碰撞消解、取权重最高的 8000 条边参与受力
   （渲染仍保留全部边），能量约 60 tick 后停止，并用平均半径的软边界把离群节点拉回主簇，避免长边飞成悬空薄片。每条边的弹力由数据驱动：
   权重越高目标距离越短、拉得越紧，层级 core/working/peripheral 依次放松，
-  关系类型中 `LEADS_TO`/`CAUSED` 收紧让链对齐、`ANALOGOUS_TO` 放宽做跨区桥接；布局菜单可切回纯度数驱动。
+  关系类型中 `LEADS_TO`/`CAUSED` 收紧让链对齐、`ANALOGOUS_TO` 放宽做跨区桥接；布局菜单可切回纯度数驱动；「连线力」单独控制弹簧强度。
 - **渲染**：three.js WebGL 绘制——所有节点合批成一个 `Points`（着色器画圆点、按深度衰减大小），
   所有连线合批成 `LineSegments2`（宽度 0.3–0.95px、低不透明度，颜色按关系类型、透明度按 core/working/peripheral 层级），
   方向性关系（`DEPENDS_ON` / `LEADS_TO` / `CAUSED` / `SUPPORTS`）在终点前画小箭头。

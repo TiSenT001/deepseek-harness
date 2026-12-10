@@ -31,6 +31,15 @@ export function GraphLayoutMenu({ forces, onChange, onReset }: GraphLayoutMenuPr
           onChange={(value) => patch({ repel: value })}
         />
         <GraphRange
+          label="连线力"
+          value={forces.link}
+          min={FORCE_RANGES.link.min}
+          max={FORCE_RANGES.link.max}
+          step={FORCE_RANGES.link.step}
+          format={(value) => value.toFixed(2)}
+          onChange={(value) => patch({ link: value })}
+        />
+        <GraphRange
           label="连线长度"
           value={forces.linkDistance}
           min={FORCE_RANGES.linkDistance.min}
@@ -69,7 +78,7 @@ export function GraphLayoutMenu({ forces, onChange, onReset }: GraphLayoutMenuPr
         <button type="button" className="bc-graph-pop-action" onClick={onReset}>
           恢复默认
         </button>
-        <span className="bc-graph-pop-note">默认 斥力 {DEFAULT_FORCES.repel} · 长度 {DEFAULT_FORCES.linkDistance}</span>
+        <span className="bc-graph-pop-note">默认 斥力 {DEFAULT_FORCES.repel} · 连线力 {DEFAULT_FORCES.link} · 长度 {DEFAULT_FORCES.linkDistance}</span>
       </div>
     </GraphPopover>
   )

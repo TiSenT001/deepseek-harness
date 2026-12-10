@@ -37303,6 +37303,15 @@ void main() {
 								onChange: (value) => patch({ repel: value })
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
+								label: "连线力",
+								value: forces.link,
+								min: FORCE_RANGES.link.min,
+								max: FORCE_RANGES.link.max,
+								step: FORCE_RANGES.link.step,
+								format: (value) => value.toFixed(2),
+								onChange: (value) => patch({ link: value })
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
 								label: "连线长度",
 								value: forces.linkDistance,
 								min: FORCE_RANGES.linkDistance.min,
@@ -37355,6 +37364,8 @@ void main() {
 							children: [
 								"默认 斥力 ",
 								DEFAULT_FORCES.repel,
+								" · 连线力 ",
+								DEFAULT_FORCES.link,
 								" · 长度 ",
 								DEFAULT_FORCES.linkDistance
 							]
