@@ -283,7 +283,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
 
   const empty = data.sample !== null && visible.nodes.length === 0
   const groupLabels = overview
-    ? modules.list.map((item) => ({ name: item.name, count: item.count, ...item.center }))
+    ? modules.list.map((item) => ({ name: item.name, count: item.count, radius: item.radius, ...item.center }))
     : []
 
   return (

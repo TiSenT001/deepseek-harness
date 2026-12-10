@@ -29,7 +29,7 @@ export interface GraphCanvasProps {
   /** 是否绘制节点标签；模块总览只画团标签。 */
   showNodeLabels?: boolean
   /** 模块总览的团标签（世界坐标）。 */
-  groupLabels?: readonly { name: string; count: number; x: number; y: number; z: number }[]
+  groupLabels?: readonly { name: string; count: number; radius: number; x: number; y: number; z: number }[]
   /** 点击节点（区分于拖拽）。 */
   onActivate: (id: string) => void
   /** 画布帧循环的唤醒入口，视图层在相机/选中变化后调用。 */
@@ -216,8 +216,14 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
           const projected = projectPoint(camera, group, view)
           if (projected === null) continue
           if (projected.x < -200 || projected.x > width + 200) continue
-          labelContext.globalAlpha = 0.9
-          labelContext.fillText(`${group.name} · ${group.count}`, projected.x, projected.y)
+          const text = `${group.name} · ${group.count}`
+          const y = Math.max(14, projected.y - group.radius * projected.scale - 10)
+          labelContext.globalAlpha = 0.95
+          labelContext.lineWidth = 3
+          labelContext.strokeStyle = current.palette.bg
+          labelContext.strokeText(text, projected.x, y)
+          labelContext.fillStyle = current.palette.labelActive
+          labelContext.fillText(text, projected.x, y)
         }
       }
       labelContext.globalAlpha = 1

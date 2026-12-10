@@ -36268,8 +36268,14 @@ void main() {
 							const projected = projectPoint(camera, group, view);
 							if (projected === null) continue;
 							if (projected.x < -200 || projected.x > width + 200) continue;
-							labelContext.globalAlpha = .9;
-							labelContext.fillText(`${group.name} · ${group.count}`, projected.x, projected.y);
+							const text = `${group.name} · ${group.count}`;
+							const y = Math.max(14, projected.y - group.radius * projected.scale - 10);
+							labelContext.globalAlpha = .95;
+							labelContext.lineWidth = 3;
+							labelContext.strokeStyle = current.palette.bg;
+							labelContext.strokeText(text, projected.x, y);
+							labelContext.fillStyle = current.palette.labelActive;
+							labelContext.fillText(text, projected.x, y);
 						}
 					}
 					labelContext.globalAlpha = 1;
@@ -38999,6 +39005,7 @@ void main() {
 			const groupLabels = overview ? modules.list.map((item) => ({
 				name: item.name,
 				count: item.count,
+				radius: item.radius,
 				...item.center
 			})) : [];
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
