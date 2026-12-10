@@ -75,6 +75,8 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
     let running = false
     let dirty = true
     let lastFrame = performance.now()
+    let lastLabelDraw = 0
+    let lastLabelKey = ''
 
     const sizeCanvas = (): void => {
       const rect = wrap.getBoundingClientRect()
@@ -211,7 +213,14 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         hoveredEdgeRef.current,
         current.display,
       )
-      drawLabels(view.width, view.height)
+      // 标签层全量投影 1.4 万节点开销大：仿真/旋转期间最多 120ms 重绘一次。
+      const labelKey = `${hoverRef.current ?? ''}|${current.selectedId ?? ''}`
+      const now = performance.now()
+      if (labelKey !== lastLabelKey || now - lastLabelDraw > 120) {
+        drawLabels(view.width, view.height)
+        lastLabelDraw = now
+        lastLabelKey = labelKey
+      }
       canvas.dataset.nodes = String(current.visibleIds.size)
       canvas.dataset.edges = String(current.edges.length)
       canvas.dataset.drawnNodes = String(stats.nodes)

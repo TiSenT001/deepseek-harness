@@ -120,10 +120,10 @@ src/
       useOrbitCamera.ts 旋转 / 平移 / 缩放的阻尼与节点跟随
       useGraphData.ts 全量图加载（/graph/all）
       usePalette.ts   跟随主题令牌的调色板
-      settings.ts     固定显示参数（节点倍率 / 连线不透明度）
+      settings.ts     力参数偏好（localStorage）与固定显示参数
       GraphCanvas.tsx WebGL 画布宿主、标签叠加层与单一帧循环
       GraphToolbar.tsx / GraphSidebar.tsx / GraphPopover.tsx
-      layout/         静态球面布局（useSphereLayout）与保留的力导向工具
+      layout/         三维八叉树斥力、球面种子与仿真生命周期
       render/         标签避让与主题调色板
       render3d/       three.js 场景（节点/细连线/方向箭头着色器）与指针输入
     TrendDialog.tsx   趋势图（状态/图表在 trend/）
@@ -200,10 +200,12 @@ icon: (size: number) => <BrainConsoleIcon size={size} />
 
 - **全量加载**：一次取回约 1.4 万节点 / 2.4 万边（视库大小），失败在顶部给原因和「重试」，
   不会清空已有图；类型/关系/网络筛选只在本地完成，不额外打请求。
-- **布局**：静态 Fibonacci 球面，按 id 排序后铺点（避免后端按度数排序导致高度数节点全挤在球顶）；
-  不做力导向、不做轴向排列，筛选不触发重排。切换筛选只改绘制集合。
+- **布局**：三维 Barnes-Hut 八叉树斥力 + 球面种子；全量图关闭碰撞消解、取权重最高的 8000 条边参与受力
+  （渲染仍保留全部边），能量约 35 tick 后停止，避免长时间占满主线程。每条边的弹力由数据驱动：
+  权重越高目标距离越短、拉得越紧，层级 core/working/peripheral 依次放松，
+  关系类型中 `LEADS_TO`/`CAUSED` 收紧让链对齐、`ANALOGOUS_TO` 放宽做跨区桥接；布局菜单可切回纯度数驱动。
 - **渲染**：three.js WebGL 绘制——所有节点合批成一个 `Points`（着色器画圆点、按深度衰减大小），
-  所有连线合批成 `LineSegments2`（宽度 0.2–0.7px、低不透明度，颜色按关系类型、透明度按 core/working/peripheral 层级），
+  所有连线合批成 `LineSegments2`（宽度 0.3–0.95px、低不透明度，颜色按关系类型、透明度按 core/working/peripheral 层级），
   方向性关系（`DEPENDS_ON` / `LEADS_TO` / `CAUSED` / `SUPPORTS`）在终点前画小箭头。
   节点按后端 13 种类型使用固定色阶，概念节点的亮核半径按 `mastery` 相对全量图最大值缩放。
   标签画在独立 2D 叠加层，按度数排序并做矩形避让。

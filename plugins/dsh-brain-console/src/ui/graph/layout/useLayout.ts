@@ -71,7 +71,8 @@ export function useGraphLayout({ nodes, edges, forces }: GraphLayoutInput): Grap
     const seed = simRef.current === null ? undefined : simRef.current.positions()
     const simulation = new Simulation(nodes, edges, forcesRef.current, seed)
     // 首次布局同步预热；沿用旧坐标的重建不需要，否则图会突然散开。
-    if (seed === undefined) simulation.warmup(WARMUP_TICKS)
+    // 全量图 (>5000) 预热会阻塞首帧，直接交给帧循环渐进收敛。
+    if (seed === undefined && nodes.length <= 5000) simulation.warmup(WARMUP_TICKS)
     simRef.current = simulation
     positionsRef.current = simulation.nodes
     appliedForces.current = forcesRef.current

@@ -10,8 +10,9 @@ import { GraphCanvas } from './graph/GraphCanvas.tsx'
 import { GraphSidebar } from './graph/GraphSidebar.tsx'
 import { GraphToolbar } from './graph/GraphToolbar.tsx'
 import { BackIcon, PanelIcon } from './graph/icons.tsx'
-import { useSphereLayout } from './graph/layout/useSphereLayout.ts'
-import { GRAPH_DISPLAY } from './graph/settings.ts'
+import { DEFAULT_FORCES } from './graph/layout/forces.ts'
+import { useGraphLayout } from './graph/layout/useLayout.ts'
+import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
 import { useOrbitCamera } from './graph/useOrbitCamera.ts'
 import { useGraphData } from './graph/useGraphData.ts'
@@ -41,6 +42,7 @@ const EMPTY_NODES: readonly GraphNode[] = []
  * @returns 图谱视图
  */
 export function GraphView({ onBack }: GraphViewProps): JSX.Element {
+  const [settings, setSettings] = useState<GraphSettings>(loadGraphSettings)
   const data = useGraphData()
   const palette = usePalette()
 
@@ -69,7 +71,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return { nodes, edges }
   }, [data.sample, types, relations, networks])
 
-  const layout = useSphereLayout(data.sample?.nodes ?? EMPTY_NODES)
+  const layout = useGraphLayout({
+    nodes: data.sample?.nodes ?? EMPTY_NODES,
+    edges: data.sample?.edges ?? [],
+    forces: settings.forces,
+  })
   const visibleIds = useMemo(
     () => new Set(visible.nodes.map((node) => node.id)),
     [visible.nodes],
@@ -126,6 +132,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   }, [data.sample])
 
   const networkTotal = networkCounts.length
+  const updateSettings = useCallback((patch: Partial<GraphSettings>): void => {
+    setSettings(saveGraphSettings(patch))
+  }, [])
 
   // 全量数据加载完成后重新取景。
   useEffect(() => {
@@ -280,6 +289,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
         onZoomIn={() => { zoomBy(1.2); wakeRef.current() }}
         onZoomOut={() => { zoomBy(1 / 1.2); wakeRef.current() }}
         onResetView={() => { fit(); wakeRef.current() }}
+        forces={settings.forces}
+        onForces={(forces) => updateSettings({ forces })}
+        onResetForces={() => updateSettings({ forces: DEFAULT_FORCES })}
       />
 
       {data.error !== null && (

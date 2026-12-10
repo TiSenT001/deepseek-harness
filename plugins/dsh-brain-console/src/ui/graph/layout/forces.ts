@@ -62,7 +62,7 @@ export const REHEAT_ALPHA = 0.3
 /** 斥力最近距离，避免两点重合时除零。 */
 export const DISTANCE_MIN = 30
 /** Barnes-Hut 张开角。 */
-export const THETA = 0.9
+export const THETA = 1.2
 /** 碰撞消解比例，只改速度不改坐标。 */
 export const COLLIDE_STRENGTH = 0.5
 /** 最大斥力下的每 tick 速度上限。 */
@@ -195,7 +195,8 @@ export function tickIntervalMs(nodeCount: number): number {
   if (nodeCount <= 600) return 1000 / 60
   if (nodeCount <= 1500) return 1000 / 40
   if (nodeCount <= 3000) return 1000 / 25
-  return 1000 / 15
+  if (nodeCount <= 8000) return 1000 / 12
+  return 1000 / 8
 }
 
 /**

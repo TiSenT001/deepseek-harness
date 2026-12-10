@@ -67,6 +67,8 @@ export class Simulation {
   private readonly byId: Map<string, SimNode>
   private readonly radiusOf: (index: number) => number
   private readonly interval: number
+  /** 大图的能量衰减更快：全量图约 70 tick 就停止，避免长时间占满主线程。 */
+  private readonly alphaDecay: number
   private forces: GraphForces
   private alphaTarget = 0
   private centerStrength = 0
@@ -101,8 +103,19 @@ export class Simulation {
     this.byId = new Map(this.nodes.map((node) => [node.id, node]))
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
     this.interval = tickIntervalMs(this.nodes.length)
+    this.alphaDecay = this.nodes.length > 5000
+      ? 1 - Math.pow(0.001, 1 / 35)
+      : this.nodes.length > 2000
+        ? 1 - Math.pow(0.001, 1 / 120)
+        : ALPHA_DECAY
     this.links = []
-    for (const edge of edges) {
+    // 全量图的边只取权重最高的一批参与受力：渲染仍保留全部边，
+    // 但 2.4 万条边逐 tick 算弹簧会把主线程拖死。
+    // 全量图边多，力计算取权重最高的一批；渲染仍保留全部边。
+    const forceEdges = edges.length > 12000
+      ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, 8000)
+      : edges
+    for (const edge of forceEdges) {
       const source = this.byId.get(edge.source)
       const target = this.byId.get(edge.target)
       if (source === undefined || target === undefined || source === target) continue
@@ -142,7 +155,7 @@ export class Simulation {
 
   /** 推进一步：先累加速度，再按预测位置消解碰撞，最后积分。 */
   step(): void {
-    this.alpha += (this.alphaTarget - this.alpha) * ALPHA_DECAY
+    this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay
     const alpha = this.alpha
     const nodes = this.nodes
 
@@ -180,7 +193,8 @@ export class Simulation {
       else repelForceNaive(nodes, alpha, this.chargeStrength)
     }
 
-    collideForce(nodes, this.radiusOf)
+    // 全量图关闭碰撞消解：1.4 万节点的网格碰撞比斥力本身还贵，视觉上球面仍分散。
+    if (nodes.length <= 4000) collideForce(nodes, this.radiusOf)
 
     const cap = speedCapOf(this.forces.repel)
     const axisAmount = this.axisAmount

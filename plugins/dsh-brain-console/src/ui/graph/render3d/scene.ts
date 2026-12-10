@@ -24,8 +24,8 @@ export interface SceneStats {
 }
 
 /** 连线最小/最大屏幕宽度（CSS 像素），按权重插值；深色背景下保持纤细可读。 */
-const EDGE_MIN_WIDTH = 0.2
-const EDGE_MAX_WIDTH = 0.7
+const EDGE_MIN_WIDTH = 0.3
+const EDGE_MAX_WIDTH = 0.95
 /** 高亮时线宽放大倍数。 */
 const EDGE_HIGHLIGHT_SCALE = 1.25
 /** `Line2` 只支持单一材质线宽，按目标宽度分桶，每桶一个对象。 */
@@ -182,6 +182,8 @@ export class GraphScene3D {
   private lastHoveredId: string | null = null
   private lastHoveredEdge: GraphEdge | null = null
   private lastLinkOpacity = Number.NaN
+  /** 上一帧写边缓冲的时刻：仿真期间最多每 140ms 重写一次，避免 2.4 万条边逐帧搬运。 */
+  private lastEdgeWrite = 0
 
   /**
    * @param canvas - 承载 WebGL 的 canvas
@@ -352,9 +354,12 @@ export class GraphScene3D {
     const styleChanged = hoveredId !== this.lastHoveredId
       || hoveredEdge !== this.lastHoveredEdge
       || display.linkOpacity !== this.lastLinkOpacity
-    if (this.edgeDirty || moved || styleChanged) {
+    const now = performance.now()
+    const edgeWriteDue = now - this.lastEdgeWrite > 140
+    if (this.edgeDirty || styleChanged || (moved && edgeWriteDue)) {
       this.writeEdgeBuffers(nodes, neighbours, hoveredEdge, display, dpr)
       this.edgeDirty = false
+      this.lastEdgeWrite = now
       this.lastHoveredId = hoveredId
       this.lastHoveredEdge = hoveredEdge
       this.lastLinkOpacity = display.linkOpacity
@@ -500,7 +505,7 @@ export class GraphScene3D {
     display: GraphDisplay,
     dpr: number,
   ): void {
-    const dim = neighbours !== null ? 0.06 : 1
+    const dim = neighbours !== null ? 0.08 : 1
     const linkAlpha = Math.min(1, display.linkOpacity * 2)
     const cursors = new Array<number>(this.edgeBuckets.length)
     for (let i = 0; i < cursors.length; i += 1) cursors[i] = 0
@@ -526,8 +531,8 @@ export class GraphScene3D {
       bucket.positions[pBase + 5] = to.z
       const source = highlighted ? this.colors.edgeActive : pair.color
       // 深色背景下保留亮度下限，但整体压低：全量边只做背景结构，不抢节点。
-      const weightLift = 0.35 + 0.15 * weight
-      const tierLift = 0.55 + 0.12 * pair.tierFactor
+      const weightLift = 0.5 + 0.2 * weight
+      const tierLift = 0.65 + 0.15 * pair.tierFactor
       const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift)
       const fade = highlighted ? 1 : dim
       const cBase = cursor * 6
