@@ -83,20 +83,53 @@ python311.dll 与标准库）；副本是构建产物，不进 git（`tools/laun
 src/
   client.tsx      客户端入口：把面板注册进 DSH
   icon.tsx        面板图标（Lucide waypoints）
-  index.ts        宿主半部：/brain-console/api/manager/start（管理器没跑时由宿主拉起）
-  page.tsx        组合层：弹窗开关、派生值、快捷键、整棵 JSX
-  api.ts          管理器 HTTP 客户端 + 稳定的列表加载函数
+  index.ts        宿主入口：注册 /brain-console/api 前缀（路由实现在 server/）
+  page.tsx        组合层：视图切换、快捷键与整棵 JSX
+  api.ts          管理器 HTTP 客户端 barrel（实现在 api/）
+  server/
+    http.ts       路由宿主类型、JSON 响应、8KB 请求体解析
+    manager.ts    管理器探活、去重启动、spawn 命名启动器
+    graphProxy.ts 图谱同源代理（10s 超时）
+    routes.ts     /brain-console/api 路由分发
+  api/
+    core.ts       地址、宿主配置、JSON 请求、动作标签
+    backups.ts    备份/恢复、缓存、自愈记录、历史
+    health.ts     体检、存储阈值、cron/趋势阈值、失败边、索引与嵌入
   hooks/
-    useConsoleFeed.ts    轮询 /units + /status + /autostart（5s）
-    useHistory.ts        趋势采样（挂载/手动刷新各取一次）
-    useLogDock.ts        日志面板：打开/静默刷新/暂停/行数/清空
-    useConsoleActions.ts 写操作：启停、分组批量、随管理器启动、接管、备份
+    useConsoleFeed.ts      轮询 /units + /status + /autostart（5s）
+    useHistory.ts          趋势采样（挂载/手动刷新各取一次）
+    useLogDock.ts          日志面板：打开/静默刷新/暂停/行数/清空
+    useConsoleActions.ts   写操作 barrel（实现在 hooks/actions/）
+    usePanelPrefs.ts       本地偏好订阅 + 分组折叠
+    useCronAlerts.ts       cron 过期/失效计数
+    useUnitGroups.ts       分组派生（纯函数在 unitGroups.ts）
+    usePanelDialogState.ts 面板弹窗开关
+    useManagerControls.ts  开机启动/宿主拉起/关闭启动器
+    actions/
+      useActionBusy.ts       共享 busy/error
+      useUnitActions.ts      启停、分组批量、接管、随管理器启动
+      useMaintenanceActions.ts 立即备份
   ui/
     UnitSection.tsx   分组标题 + 卡片网格
     ServiceCard.tsx   单元卡片
     LogDock.tsx       底部日志控制台
-    TrendDialog.tsx   趋势图（滚轮缩放/拖拽平移）
-    ...              其余对话框与共享原语（primitives 桥接、styles 注入）
+    GraphView.tsx     神经全景：采样、筛选与交互编排
+    graph/
+      api.ts          采样 / 邻居 / 搜索的同源客户端
+      orbit.ts        三维轨道相机、透视投影与取景（纯函数）
+      useOrbitCamera.ts 旋转 / 平移 / 缩放的阻尼与节点跟随
+      useGraphData.ts 去抖采样 + 点击展开合并
+      usePalette.ts   跟随主题令牌的调色板
+      settings.ts     采样与力参数偏好（localStorage）
+      GraphCanvas.tsx WebGL 画布宿主、标签叠加层与单一帧循环
+      GraphToolbar.tsx / GraphSidebar.tsx / GraphPopover.tsx / GraphRange.tsx
+      layout/         三维八叉树斥力、三维网格碰撞、球面种子与仿真生命周期
+      render/         标签避让与主题调色板
+      render3d/       three.js 场景（节点/加权连线/方向箭头着色器）与指针输入
+    TrendDialog.tsx   趋势图（状态/图表在 trend/）
+    types/            按领域拆分的类型（manager/backup/checkup/maintenance）
+    styles/           按域拆分的 CSS 片段（base/panel/trend/graph/settings/cards/dialogs/log/responsive）
+    ...              其余对话框与共享原语
 ```
 
 ## 图标
@@ -148,7 +181,8 @@ icon: (size: number) => <BrainConsoleIcon size={size} />
 - 失败边明细：底栏「复制清单（N 条）」把当前列表复制成 TSV（source/target/failures/weight/confidence/origin/last_seen）
 - 卡片 ⋯ 菜单：查看详情（脚本 / 启动参数 / PID / 父进程 / 托管方式 / 运行时长 / 健康 / 退出码 / 依赖）、
   随管理器启动、接管为子进程
-- 快捷键：`r` 立即刷新、`/` 聚焦日志过滤框、`Esc` 收起日志面板（对话框开着时 Esc 只关对话框）
+- 快捷键：`r` 立即刷新、`/` 聚焦日志过滤框、`Esc` 收起日志面板（对话框开着时 Esc 只关对话框）；
+  进入神经全景或设置页后这些快捷键让位，避免和图谱的缩放/平移抢键
 - 窄屏（≤720px）：卡片操作按钮换到第二行、单元名不截断；日志底栏过滤框收窄、高度 160px
 - 主题：颜色全部走 `--dsw-alias-*` token，亮/暗色自动适配（暗色已实拍核对页面、日志底栏、趋势图、详情、菜单）
 - 卡片元信息：运行中显示运行时长、pid、是否外部进程；已停止显示是否随管理器启动
@@ -157,6 +191,37 @@ icon: (size: number) => <BrainConsoleIcon size={size} />
 - 每次操作后重新拉 `/units`，不自行推断状态
 - 样式只用 DSH 主题令牌，明暗主题和「内容字号」设置同时生效；按钮、菜单、状态灯、图标与
   悬停提示全部复用宿主 `@deepseek-ai/dsh-client-ui-primitives`，不另造一套控件
+
+## 神经全景：只读浏览大脑图谱
+
+图谱页只调用 `graph/sample`、`graph/neighbors`、`graph/search` 三个只读接口，不提供编辑、删除或写入；
+「展开邻居」只是把已有数据并入当前视图。布局、相机与渲染全部在前端完成：
+（客户端依赖 three.js，构建时打包进 `lib/client.js`，运行时不额外装包。）
+
+- **采样**：默认 1500 条边（可选 600 / 1000 / 1500 / 2000 / 3000），最小权重滑块改动后 300ms 才重新请求；
+  类型与网络筛选在本地完成，不额外打请求。采样失败在顶部给原因和「重试」，不会清空已有图。
+- **布局**：三维 Barnes-Hut 八叉树斥力 + 三维网格碰撞（>300 节点走八叉树），每 tick 只改速度；
+  种子按 Fibonacci 球面方向与立方根半径均匀铺满球体，节点集变化沿用上一次坐标，展开时新节点贴着已放置的邻居落位；
+  每条边的弹力由数据驱动：权重越高目标距离越短、拉得越紧，层级 core/working/peripheral 依次放松，
+  关系类型中 `LEADS_TO`/`CAUSED` 收紧让链对齐、`ANALOGOUS_TO` 放宽做跨区桥接；布局菜单的「按数据调节边长与强度」开关可切回纯度数驱动。
+  力滑杆（斥力 / 连线长度 / 向心）只给仿真加热，不重建、不重新采样。
+- **渲染**：three.js WebGL 绘制——所有节点合批成一个 `Points`（着色器画圆点、按深度衰减大小），
+  所有连线合批成屏幕空间加粗的四边形（宽度按权重、颜色按关系类型、透明度按 core/working/peripheral 层级），
+  方向性关系（`DEPENDS_ON` / `LEADS_TO` / `CAUSED` / `SUPPORTS`）在终点前画箭头。
+  节点按后端 13 种类型使用固定色阶（概念 / 笔记 / 代码 / 实体 / 事件 / 思考 / 归纳 / 资产 / 身份 / 数据 / DCC / 实验 / 运行），
+  概念节点的亮核半径按 `mastery` 相对当前采样的最大值缩放；远近有尺寸差与深度淡化。
+  标签画在独立 2D 叠加层，按度数排序并做矩形避让。
+- **相机**：滚轮以光标为锚点缩放、左键拖拽旋转、右键或 Shift 拖拽平移，搜索命中后跟随节点直到布局冷却；
+  取景按 98 分位包围球不断收敛，用户一旦手动操作就交还控制权。
+- **交互**：悬停节点或连线都会显示完整字段（节点：类型 / 度数 / 掌握 / 状态；边：源 → 目标 / 关系 / 权重 /
+  网络 / 层级 / 最后出现），悬停节点同时高亮一跳邻居并常显其标签；拖拽节点会钉在面向相机的平面上，
+  松手后交还受力；点击节点只选中并展开一次邻居。右侧详情栏列出选中节点的 ID、掌握、状态与按权重排序的关联边，
+  点关联边可跳到另一端。画布上 `+`/`-` 缩放、方向键平移，搜索框 `Esc` 关闭。
+- **标签**：11px 固定字号，投影后在屏幕空间避让；悬停/选中节点永远保留。缩放很小时透明度有下限，
+  大图首次取景仍能看到高度数节点的名字。
+- **收纳**：节点类型、关系类型、网络、采样参数收进「筛选」浮层，类型与关系色点同时充当图例；
+  力参数收进「布局」浮层；右侧详情栏保留选中节点、关联边、高度数节点和当前视图统计。
+  窄屏（≤900px）隐藏详情栏，画布独占。
 
 ## 备份清理：先列出、再确认
 
@@ -189,7 +254,7 @@ icon: (size: number) => <BrainConsoleIcon size={size} />
 ## 冒烟测试
 
 `tests/smoke.mjs`：只读验证面板能加载、卡片/KPI 渲染、⋯ 菜单齐全、备份与缓存对话框能列出条目，
-以及失败边明细（两跳入口：KPI → 趋势 → 明细）、趋势对话框、单元 ⋯ 菜单。共 11 项。
+以及失败边明细（两跳入口：KPI → 趋势 → 明细）、趋势对话框、单元 ⋯ 菜单。共 23 项。
 所有会改数据的端点（`/actions/backup`、`/actions/prune-backups`、`/actions/caches/prune`）
 在测试里都拦截成假应答——跑一百遍也不会删任何东西。
 

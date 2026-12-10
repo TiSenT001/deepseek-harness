@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { reasonOf } from './errors.ts'
+import { useAsyncResource } from '../hooks/useAsyncResource.ts'
 import { formatMegabytes } from './format.ts'
 import { Button, IconShield } from './primitives.ts'
 import { Dialog } from './Dialog.tsx'
@@ -38,31 +39,20 @@ const RISK_LABEL: Record<CacheItem['risk'], string> = {
  * @returns 对话框元素（挂载即打开）
  */
 export function CacheDialog({ load, prune, onClose }: CacheDialogProps): JSX.Element {
-  const [listing, setListing] = useState<CacheListing | null>(null)
+  const { data: listing, error, setError, reload } = useAsyncResource(load)
   const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<CachePruneResult | null>(null)
 
-  const refresh = useCallback(async (): Promise<void> => {
-    try {
-      const answer = await load()
-      setListing(answer)
-      // 默认只勾「安全且默认」的条目；需确认的留给人手动点
-      const defaults: Record<string, boolean> = {}
-      for (const item of answer.items) {
-        if (item.default_on && !item.protected && item.available) defaults[item.id] = true
-      }
-      setSelected(defaults)
-      setError(null)
-    } catch (e) {
-      setError(reasonOf(e))
-    }
-  }, [load])
-
+  // 默认只勾「安全且默认」的条目；需确认的留给人手动点
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    if (listing === null) return
+    const defaults: Record<string, boolean> = {}
+    for (const item of listing.items) {
+      if (item.default_on && !item.protected && item.available) defaults[item.id] = true
+    }
+    setSelected(defaults)
+  }, [listing])
 
   const items = listing?.items ?? []
   const selectable = items.filter((item) => !item.protected && item.available)
@@ -86,7 +76,7 @@ export function CacheDialog({ load, prune, onClose }: CacheDialogProps): JSX.Ele
         return
       }
       setResult(answer)
-      await refresh()
+      await reload()
     } catch (e) {
       setError(reasonOf(e))
     } finally {

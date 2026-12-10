@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { reasonOf } from './errors.ts'
+import { useAsyncResource } from '../hooks/useAsyncResource.ts'
 import { formatMegabytes } from './format.ts'
 import { Button } from './primitives.ts'
 import { Dialog } from './Dialog.tsx'
@@ -37,30 +38,19 @@ const DEFAULT_KEEP = 2
  * @returns 对话框元素（挂载即打开，由父组件条件渲染）
  */
 export function BackupDialog({ load, prune, restore, onChanged, onClose }: BackupDialogProps): JSX.Element {
-  const [listing, setListing] = useState<BackupListing | null>(null)
+  const { data: listing, error, setError, reload } = useAsyncResource(load)
   const [keep, setKeep] = useState(DEFAULT_KEEP)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<PruneResult | null>(null)
   const [armed, setArmed] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<string | null>(null)
   const [restoreNote, setRestoreNote] = useState<string | null>(null)
 
-  /** 重新拉列表；保留数收进 [1, 快照数] 区间，避免列表变短后停在上一次的大值。 */
-  const refresh = useCallback(async (): Promise<void> => {
-    try {
-      const answer = await load()
-      setListing(answer)
-      setKeep((current) => Math.min(Math.max(1, current), Math.max(1, answer.files.length)))
-      setError(null)
-    } catch (e) {
-      setError(reasonOf(e))
-    }
-  }, [load])
-
+  // 保留数收进 [1, 快照数] 区间，避免列表变短后停在上一次的大值
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    if (listing === null) return
+    setKeep((current) => Math.min(Math.max(1, current), Math.max(1, listing.files.length)))
+  }, [listing])
 
   const files = listing?.files ?? []
   const totalMb = listing?.total_mb ?? 0
@@ -81,7 +71,7 @@ export function BackupDialog({ load, prune, restore, onChanged, onClose }: Backu
       }
       setResult(answer)
       onChanged()
-      await refresh()
+      await reload()
     } catch (e) {
       setError(reasonOf(e))
     } finally {
@@ -105,7 +95,7 @@ export function BackupDialog({ load, prune, restore, onChanged, onClose }: Backu
         + (failed.length > 0 ? `；未能重启：${failed.join('、')}` : ''),
       )
       onChanged()
-      await refresh()
+      await reload()
     } catch (e) {
       setError(reasonOf(e))
     } finally {

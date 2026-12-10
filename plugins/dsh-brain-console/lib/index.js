@@ -1,6 +1,6 @@
-import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
+import { spawn } from "node:child_process";
 //#region src/config.ts
 /**
 * 面板宿主配置：Brain 根目录与管理器地址。
@@ -98,29 +98,7 @@ function saveConfig(patch) {
 	};
 }
 //#endregion
-//#region src/index.ts
-/**
-* Host half of dsh-brain-console.
-*
-* 浏览器半部直接调 brain_manager（127.0.0.1:19998）做启停；这里只补一个缺口：
-* **管理器自己没在跑时，浏览器没法拉起它**（面板是它的前端，循环依赖）。
-*
-* 因此宿主侧提供 `/brain-console/api/manager/start`：探活 → 未运行则 detached 拉起
-* 命名启动器（brain_manager.exe）→ 轮询到健康为止。这是"人工控制台"唯一允许的
-* 自启动动作，且必须由用户点击触发，不做开机自启。
-*/
-const name = "dsh-brain-console";
-const inject = ["webServer"];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function managerAlive() {
-	const config = effectiveConfig();
-	if (config.managerUrl === "") return false;
-	try {
-		return (await fetch(`${config.managerUrl}/health`, { signal: AbortSignal.timeout(1500) })).ok;
-	} catch {
-		return false;
-	}
-}
+//#region src/server/http.ts
 /**
 * 读取并解析 JSON 请求体（上限 8KB）。
 * @param req - 宿主请求
@@ -142,10 +120,33 @@ async function readJsonBody(req) {
 		return {};
 	}
 }
+/**
+* 写 JSON 响应。
+* @param res - 宿主响应
+* @param code - HTTP 状态码
+* @param body - 可序列化响应体
+*/
 function send(res, code, body) {
 	const payload = JSON.stringify(body);
 	res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" });
 	res.end(payload);
+}
+//#endregion
+//#region src/server/manager.ts
+/** 管理器探活与拉起：宿主侧的 self-start 唯一入口。 */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/**
+* 探活 brain_manager。
+* @returns 是否健康
+*/
+async function managerAlive() {
+	const config = effectiveConfig();
+	if (config.managerUrl === "") return false;
+	try {
+		return (await fetch(`${config.managerUrl}/health`, { signal: AbortSignal.timeout(1500) })).ok;
+	} catch {
+		return false;
+	}
 }
 /**
 * 本进程内「正在启动管理器」的时刻。
@@ -157,6 +158,10 @@ function send(res, code, body) {
 let managerStartingSince = null;
 /** 去抖窗口要覆盖管理器恢复服务的耗时。 */
 const MANAGER_START_WINDOW_MS = 12e4;
+/**
+* 启动管理器（已运行直接返回；去抖窗口内返回 202）。
+* @param res - 宿主响应
+*/
 async function startManager(res) {
 	if (effectiveConfig().brainRoot === "") {
 		send(res, 500, { error: "Brain 根目录未配置：在面板设置页填写，或设置 BRAIN_ROOT / OBSIDIAN_VAULT" });
@@ -239,36 +244,92 @@ async function spawnManager(res) {
 	}
 	send(res, 504, { error: "manager did not become healthy within 60s" });
 }
+//#endregion
+//#region src/server/graphProxy.ts
+/** 图谱接口代理超时。 */
+const GRAPH_PROXY_TIMEOUT_MS = 1e4;
+/**
+* 代理 `/brain-console/api/graph/*` 到 brain_server。
+* @param res - 宿主响应
+* @param url - 请求 URL
+*/
+async function proxyGraph(res, url) {
+	const base = process.env.BRAIN_API_URL ?? "http://127.0.0.1:19995";
+	const suffix = url.pathname.replace(/^\/brain-console\/api\/graph\//, "");
+	if (suffix === "" || suffix.includes("..")) {
+		send(res, 400, { error: "bad graph path" });
+		return;
+	}
+	try {
+		const answer = await fetch(`${base}/graph/${suffix}${url.search}`, { signal: AbortSignal.timeout(GRAPH_PROXY_TIMEOUT_MS) });
+		const text = await answer.text();
+		res.writeHead(answer.status, { "Content-Type": answer.headers.get("content-type") ?? "application/json; charset=utf-8" });
+		res.end(text);
+	} catch (error) {
+		send(res, 502, { error: `图谱接口不可用：${error instanceof Error ? error.message : String(error)}` });
+	}
+}
+//#endregion
+//#region src/server/routes.ts
+/**
+* 创建 `/brain-console/api` 的 prefix handler。
+* @returns 宿主请求处理函数
+*/
+function createApiHandler() {
+	return async (req, res) => {
+		const url = new URL(req.url ?? "/", "http://localhost");
+		if (url.pathname.endsWith("/config")) {
+			if (req.method === "POST") {
+				const body = await readJsonBody(req);
+				const result = saveConfig({
+					brainRoot: typeof body.brainRoot === "string" ? body.brainRoot : void 0,
+					managerUrl: typeof body.managerUrl === "string" ? body.managerUrl : void 0
+				});
+				send(res, result.ok ? 200 : 400, result);
+				return;
+			}
+			send(res, 200, effectiveConfig());
+			return;
+		}
+		if (url.pathname.endsWith("/manager/status")) {
+			send(res, 200, { running: await managerAlive() });
+			return;
+		}
+		if (url.pathname.endsWith("/manager/start") && req.method === "POST") {
+			await startManager(res);
+			return;
+		}
+		if (url.pathname.startsWith("/brain-console/api/graph/") && req.method === "GET") {
+			await proxyGraph(res, url);
+			return;
+		}
+		send(res, 404, { error: "not found" });
+	};
+}
+//#endregion
+//#region src/index.ts
+/**
+* Host half of dsh-brain-console.
+*
+* 浏览器半部直接调 brain_manager（127.0.0.1:19998）做启停；这里只补一个缺口：
+* **管理器自己没在跑时，浏览器没法拉起它**（面板是它的前端，循环依赖）。
+*
+* 因此宿主侧提供 `/brain-console/api/manager/start`：探活 → 未运行则 detached 拉起
+* 命名启动器（brain_manager.exe）→ 轮询到健康为止。这是"人工控制台"唯一允许的
+* 自启动动作，且必须由用户点击触发，不做开机自启。
+*/
+const name = "dsh-brain-console";
+const inject = ["webServer"];
+/**
+* 注册宿主 API（前缀 /brain-console/api）。
+* @param ctx - 宿主上下文
+*/
 function apply(ctx) {
 	console.log("[brain-console] host apply: registering /brain-console/api");
 	ctx.effect(() => ctx.webServer.register({
 		kind: "prefix",
 		path: "/brain-console/api",
-		handler: async (req, res) => {
-			const url = new URL(req.url ?? "/", "http://localhost");
-			if (url.pathname.endsWith("/config")) {
-				if (req.method === "POST") {
-					const body = await readJsonBody(req);
-					const result = saveConfig({
-						brainRoot: typeof body.brainRoot === "string" ? body.brainRoot : void 0,
-						managerUrl: typeof body.managerUrl === "string" ? body.managerUrl : void 0
-					});
-					send(res, result.ok ? 200 : 400, result);
-					return;
-				}
-				send(res, 200, effectiveConfig());
-				return;
-			}
-			if (url.pathname.endsWith("/manager/status")) {
-				send(res, 200, { running: await managerAlive() });
-				return;
-			}
-			if (url.pathname.endsWith("/manager/start") && req.method === "POST") {
-				await startManager(res);
-				return;
-			}
-			send(res, 404, { error: "not found" });
-		}
+		handler: createApiHandler()
 	}), "brain-console: manager routes");
 }
 //#endregion

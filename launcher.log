@@ -1,0 +1,775 @@
+dsh web URL: http://127.0.0.1:3080/?token=faG_lUVbVWRPiGUF5ogZkv4wjg5UNEdw-UtY4U0lPi8
+dsh web URL: http://127.0.0.1:3080/?token=QByP20nvtU2rWR14BA68aT1N-fLRzrgL0AijmUmOYIc
+dsh web URL: http://127.0.0.1:3080/?token=2N9ylHQLmoh53JsmHDgmuH1njodZtVPnM8eX6eQ4P8U
+dsh web URL: http://127.0.0.1:3080/?token=yzBxE3hku3Rbkd6GJIsNvKjzOJkqhUDknedCN8axu8Y
+dsh web URL: http://127.0.0.1:3080/?token=A-jJeTd2iYO_S6zlEhQ3uvToUfyS2k82ngEAnZBJK8w
+dsh web URL: http://127.0.0.1:3080/?token=jpRijrG5XJ8h3yUllH0MTZIfSkH8z_JhXKYqBEYl4Yw
+dsh web URL: http://127.0.0.1:3080/?token=Qi4rivBaHPKgQNClfhpwFLT_l5ZY2IdhTn09YGpdyls
+dsh web URL: http://127.0.0.1:3080/?token=7rNTVEAsM4xyqHH6ddMCeTAUJH6Z7aS3JZtPJVpnoMw
+dsh web URL: http://127.0.0.1:3080/?token=8b2AYh9bpPNVv9qh0163oyqITRcz_r3m2sO8hDn-0g4
+dsh web URL: http://127.0.0.1:3080/?token=K-CH2zekmKdAwMsNEsPMS6_Z7jK5pgI1K_Vv95ABeg4
+Traceback (most recent call last):
+  File "G:\Software\deepseek-harness\DeepSeek-Harness.pyw", line 164, in main
+    open_url = auth_url if auth_url else URL
+                           ^^^^^^^^
+UnboundLocalError: cannot access local variable 'auth_url' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "G:\Software\deepseek-harness\DeepSeek-Harness.pyw", line 164, in main
+    open_url = auth_url if auth_url else URL
+                           ^^^^^^^^
+UnboundLocalError: cannot access local variable 'auth_url' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "G:\Software\deepseek-harness\DeepSeek-Harness.pyw", line 164, in main
+    open_url = auth_url if auth_url else URL
+                           ^^^^^^^^
+UnboundLocalError: cannot access local variable 'auth_url' where it is not associated with a value
+
+dsh web URL: http://127.0.0.1:3080/?token=04-QIMEF4a1qjqsi1LqU4c9JBkwbLgc7DgV0A2YXVOc
+dsh web URL: http://127.0.0.1:3080/?token=rwMADcYSr2ALv3o_ZXQEO1wAi13giUzjAJBTMEZuRZo
+dsh web URL: http://127.0.0.1:3080/?token=B24LrKtXR4PmJw4vm9h8i7fUg0-GMy0eOvnUEcsXZOQ
+dsh web URL: http://127.0.0.1:3080/?token=ceappEzSJGFUUQC0enyzybjPYfnpRv-lBaP8XKF1MJE
+dsh web URL: http://127.0.0.1:3080/?token=SluCvRxO9qF5YjBJlHGEFrTrLh4Xs1dYoAhNRn6z4GU
+dsh web URL: http://127.0.0.1:3080/?token=XwZcZnymyTQvyih0zUt0a9wwZGtgj-y8qsXOk7EtkyU
+dsh web URL: http://127.0.0.1:3080/?token=qY9ERUhUjj4TEua5t0CcGGPz4iBi7ExvbseLYWNimjU
+dsh web URL: http://127.0.0.1:3080/?token=Q46HR4vCNhIujXjxUmoH1ruPIAhfMHWf3CfDeCx-UT0
+dsh web URL: http://127.0.0.1:3080/?token=jAyasDXpw3iNxZWUPaSEzZBGyQ6utKh-s8f1U8Epuzg
+dsh web URL: http://127.0.0.1:3080/?token=ALWRSxK1Qu-QXn1hVD8mQFzknGwBRuj2mdntohLpRSs
+dsh web URL: http://127.0.0.1:3080/?token=DiJ1QEIG5USb_dwv6iN38HVeMydl-u4wtJI8aizvI-8
+dsh web URL: http://127.0.0.1:3080/?token=Mb6qAGgZQQGVIfBTNQeuDaQK-k_0XsPRjr-sZWlJC9M
+dsh web URL: http://127.0.0.1:3080/?token=S8DJHHliNwFoqxP7_caSRXyfKBBpIPybpR4Km7SBHxs
+dsh web URL: http://127.0.0.1:3080/?token=SMvFDf_BQQOYNE5BNQzMTf3MnwFQr2OJp-FZSUFYOYI
+dsh web URL: http://127.0.0.1:3080/?token=3hLtlWpkTMJwR-EwobmwDD91bubJPsrhCek5GBrWG_4
+dsh web URL: http://127.0.0.1:3080/?token=5Bzj7I-M3P8sPulpPL0UD2VPPrcDyeosFcOjE4CRIPg
+dsh web URL: http://127.0.0.1:3080/?token=74UTpbMHF5RCXrs2hkafdSNN9KIbqNc5lFIILux8D8M
+dsh web URL: http://127.0.0.1:3080/?token=MiTfOmBwBWGByPNTtZpvLBowFPyquNwshX5sTppLXJI
+dsh web URL: http://127.0.0.1:3080/?token=8DClVRVnRP90-XGfetbEVbmN7sarV3btOj78tIjpqwM
+dsh web URL: http://127.0.0.1:3080/?token=ou3dNGx6fNtIK8nyiX1tn8essp-FDCEeGx_xp-5Zxy4
+dsh web URL: http://127.0.0.1:3080/?token=9HzHiA9NDiqvM1YXD3CDRAG_HhXQF648uK25-dBoeaU
+dsh web URL: http://127.0.0.1:3080/?token=pQA9P6J5XHXwesSLn344tYKb2trDna64cnylWDj2zKA
+dsh web URL: http://127.0.0.1:3080/?token=Q50PlsmiS2-kxyV8ZgU2bSh1vjKXWzGuYKpLu5YbyBM
+dsh web URL: http://127.0.0.1:3080/?token=X-kEDrhhVL_tixmL-hrImWtRERCgjmv-eFo1oAXmXgU
+dsh web URL: http://127.0.0.1:3080/?token=U6KX9-Y7bcWypYItRDPuUMYHy_vVlvfGbkWwM87MlUQ
+dsh web URL: http://127.0.0.1:3080/?token=L6DgjkaFNZ23PA5nwXrR2o8Dsj9j0R6Fbb-_WN3K76g
+dsh web URL: http://127.0.0.1:3080/?token=zbeHARQvh6DoSdFgq_KNf1nIkLpu2gw9gNRXas9xrzA
+dsh web URL: http://127.0.0.1:3080/?token=fgZfLnl6Hgt3mtslPLcd9eDeCXbMIS9ZhCbN5WbyToA
+dsh web URL: http://127.0.0.1:3080/?token=K08cZxqtDAaR91VlB6LY-zKds-xs3I3qIMq19qg73zs
+dsh web URL: http://127.0.0.1:3080/?token=ynqm-aH7FUEWt4U3KPbk1mmKEyWBrfPxZyat2nkKgzU
+dsh web URL: http://127.0.0.1:3080/?token=YVPaNENO_-XBUwHSA35VUwXz3FbXbAe_X-ugnZQW428
+dsh web URL: http://127.0.0.1:3080/?token=DZYzvsurTtNSU5tt4Poy6UfBDcGyL-RzajfnGNBDPOc
+dsh web URL: http://127.0.0.1:3080/?token=m1BWe-W2ggzU7FPmjiiHvHOlPfQtbQ_VWSo3X9vywFI
+dsh web URL: http://127.0.0.1:3080/?token=-iT2XHqVYUAazmzg6SrScgKqA9CdBDWQkk6ICkC01KU
+dsh web URL: http://127.0.0.1:3080/?token=VcODPXX-4gy2Xx5h_wPVQyVd2RnQn4b0auuey9MI39w
+dsh web URL: http://127.0.0.1:3080/?token=3iycEiPHuE7vVHEQJVVOdF-UeqxTfAOsSNi0HurF5yE
+dsh web URL: http://127.0.0.1:3080/?token=nAV6RdXTLDnOI1Dw7QY6e1b6AYwkCNLgtoMe1eL4tmw
+dsh web URL: http://127.0.0.1:3080/?token=5VGNqBpFK62qWopaoRDOvuqLt7kWh10b8fS7ie18h5s
+dsh web URL: http://127.0.0.1:3080/?token=eJ6SfJqRhMJKqa9EthC5Hu4309zA9-ndgaBCVRUmRvA
+dsh web URL: http://127.0.0.1:3080/?token=fUDALqJMfKwSNsWZ0HqRga3bQkW-b8GaIgwkj0Kskig
+dsh web URL: http://127.0.0.1:3080/?token=33OF27ji3e1HMWoJzlIWxkKrCA1hYwQxXk7uh0ZG32g
+dsh web URL: http://127.0.0.1:3080/?token=r_hYJDsMpC8GcQmzPYic6DNeRn15xbFuve-5pd0mzAg
+dsh web URL: http://127.0.0.1:3080/?token=v9R5ksqzzCAZ_msTNQEEWP2VdkmOjEJmokYhDvuJAMU
+dsh web URL: http://127.0.0.1:3080/?token=kRzmwx1fiJv_moSPGGINBkhIwN_BRVOcKOLRJvqa7Wk
+dsh web URL: http://127.0.0.1:3080/?token=Kcxjh2ePvstqqcZoEJuPxByO7bcMpumq6iclNJwaZsY
+dsh web URL: http://127.0.0.1:3080/?token=GFH65rhbK_ZQ9T9yZdMH7orA55yvZgaCbyZR-PlaZDk
+dsh web URL: http://127.0.0.1:3080/?token=D-S_GRwdlvSUKYa3MTlEQskdcw-MLSRspa_m-_eFgLA
+dsh web URL: http://127.0.0.1:3080/?token=TR3UoPYEBHc53VU35BE9u81uEQI91lfa6AB8_3XVYdc
+dsh web URL: http://127.0.0.1:3080/?token=-cahz-eXoTtafKaUkx3XbeGFQhx1gdIuLG1wN7F86cM
+dsh web URL: http://127.0.0.1:3080/?token=T6fz3FUgZX6eD-MGYY2K3K3fYZ1o6UQN08j4r8_qEMQ
+dsh web URL: http://127.0.0.1:3080/?token=RP5S6Qr0Dlg4f1NEodNNZSsoO_giTMAyo_oPI1GB5iw
+dsh web URL: http://127.0.0.1:3080/?token=cBNtKcWSzEtAOiL_IDZXBDeEu6qUB3IXQQBhug_yC98
+dsh web URL: http://127.0.0.1:3080/?token=2Zui1CJL8Dgczn14gpAMaGfd_Da-IxbCch-VpGjuGhE
+dsh web URL: http://127.0.0.1:3080/?token=odn1ptYdzPCwqWRBbY7vio0NlRQRCRJ61bM6VbLn7f8
+dsh web URL: http://127.0.0.1:3080/?token=vT-nAANhyF5_NuF4489AtSqPvqpmCz86nNLlujztG0Q
+dsh web URL: http://127.0.0.1:3080/?token=Ipd-ORCAZ4z67wcMzF6oSBQuzgVUUoC_sipEkOTISqc
+dsh web URL: http://127.0.0.1:3080/?token=svaGitQc7sCCOth_3F4Aakt8zxN_-XnIB0THnTOlaFM
+dsh web URL: http://127.0.0.1:3080/?token=XcV5u512l8bFB9vFC4JKgjaYH3wImZwEVZTO5lbmp3w
+dsh web URL: http://127.0.0.1:3080/?token=Awl3jNNuaF50eGXTUUfHaHHkm_camntZKKlLRBs-Sdg
+dsh web URL: http://127.0.0.1:3080/?token=thtJ0an9DPIedirf0DqnCN_VHYqKLsl7GSnI6C6xA3k
+dsh web URL: http://127.0.0.1:3080/?token=edEE3tgGbxtWoPE_Qqdh4RtkxV9JLiSpWPdYwulhjGo
+dsh web URL: http://127.0.0.1:3080/?token=xJAlYaF4rI0n-M9P-hhmPf4HuNk9v7HkSq_tT6v3dws
+dsh web URL: http://127.0.0.1:3080/?token=mBOMcoll8wGeQsqs-z2zlDnPJ7Sj_aeBprZXPOhbdU8
+dsh web URL: http://127.0.0.1:3080/?token=ZQP5ynwKA5oEZjXpkGSRrJA-PUbMNokVTVZ5Euy-vqQ
+dsh web URL: http://127.0.0.1:3080/?token=2WcmT0bfREXlQxdi7FmiG-7wrpHbzbB5vwWX8l0Yv7s
+dsh web URL: http://127.0.0.1:3080/?token=_JDd-BPSzIcqhDizkmkGpNP6z4m46zFOOcn8Xb6IjlE
+dsh web URL: http://127.0.0.1:3080/?token=G9SBX8uhQZTjny8ille1wHQBPnDRdrg5JqsX0X7c_yU
+dsh web URL: http://127.0.0.1:3080/?token=Z1yzSUZ4pSXdJgpF6U7DziszmpmHpD1DJ7aLm4B8n7o
+dsh web URL: http://127.0.0.1:3080/?token=8XrjriYAu4RikEuf4bClSxMma9OB3xFuxJF5U8y4N1Q
+dsh web URL: http://127.0.0.1:3080/?token=LU9dsyGfqI13hypm1KiJJ9t6VBsHfaVz5-7zCNMNyCQ
+dsh web URL: http://127.0.0.1:3080/?token=KQmPY_2soHt3OmMclx_pshWH0bcgU5rFwJovUeNi6aE
+dsh web URL: http://127.0.0.1:3080/?token=ES5JkTdSPg3uT3Vy5SzphA4ypwJQdr9oWtG3jG3Oqxs
+dsh web URL: http://127.0.0.1:3080/?token=HcXSe5CagvpbfNRw-wTxrLaC2GyA_RpHqurjgUoeTs0
+dsh web URL: http://127.0.0.1:3080/?token=U5gVLZEIVpOHeHDbHWQlnkyq0ugykiWihcCneWkykaw
+dsh web URL: http://127.0.0.1:3080/?token=vnKy3atP4r62P56OL7cL_jwC3XDA6YC_YKJr4n9jPes
+dsh web URL: http://127.0.0.1:3080/?token=nYnGqalEJd05t3B0li4vufFk6PwH7MRS_blDtFYTq5o
+dsh web URL: http://127.0.0.1:3080/?token=ghXcL1yLZaWsPAwQv7AEhwvPv_TVY0wW4Xzh3WngHCM
+dsh web URL: http://127.0.0.1:3080/?token=21tRmqutxp0CZ4QDwcjVFx9L3O44U36ldBAq42apARc
+dsh web URL: http://127.0.0.1:3080/?token=AeoFnVG-qa9StIIXReQkT3-u8Iz-mLTMesieu83-QLI
+dsh web URL: http://127.0.0.1:3080/?token=R63souhbjRBdjc79tpelsvNAUz6OpMyNMRkgduhK8dI
+dsh web URL: http://127.0.0.1:3080/?token=Hex-7gnzoaPcy4VTVSpjHfH63zqVIBOTn1pgyvfEsMU
+dsh web URL: http://127.0.0.1:3080/?token=-x95BPp1gxa1tX5ekZTiNnWKokRhoGaJ2Wk49nppjQ8
+dsh web URL: http://127.0.0.1:3080/?token=d9lFDBN5XpOSXIoSghuUesOT_oUuVcVCiJFKbe-SV6Q
+dsh web URL: http://127.0.0.1:3080/?token=XXkBGTNUyU0bNGfsfnt0dllQmMRPVE7zZUPFjuv56q0
+dsh web URL: http://127.0.0.1:3080/?token=1mJZj6XooS2E6mNW-z4E508pBuN0Pkcyoso7Ss4A01I
+dsh web URL: http://127.0.0.1:3080/?token=LT1MIM0fSedL1veFZAEIfw1gcAbZ2aenSm6cHw_PFuw
+dsh web URL: http://127.0.0.1:3080/?token=u9nFx-5AtKTxZTrXPkgYzVnot5ed7hElFEVUqNuoUdY
+dsh web URL: http://127.0.0.1:3080/?token=sxqbqNlNbF3bNcjduvQsTP_I87vqocr6jvhdQnSrT6k
+dsh web URL: http://127.0.0.1:3080/?token=tsZiswAWCcmvMyXP0aTrJTMOJf9jPEdNZXUxhYRKmJ8
+dsh web URL: http://127.0.0.1:3080/?token=2KWPs7-0CdxAh3GhRwqfe8BSOj3pc9uqcq86y49gqFU
+dsh web URL: http://127.0.0.1:3080/?token=jpD7o3RE-njeaE4L4WC-XIr3p1GFEolSfYtADJhxUZk
+dsh web URL: http://127.0.0.1:3080/?token=l-XU_ELBtFk3BISM3rkgv3uUNdY63ngnUSrjGcq4hFU
+dsh web URL: http://127.0.0.1:3080/?token=wwTrmt4SOP0d9ppPZUilvsOI0dqMssKOQFCKw3eTKfc
+dsh web URL: http://127.0.0.1:3080/?token=93PFvpQjqKisgAD2KIGqS95zON0MRD727liSiu9yC3o
+dsh web URL: http://127.0.0.1:3080/?token=BoqEMtu8WT_FmRh2XRnZvdsrHAgr2ZxCQx03oegZNGY
+dsh web URL: http://127.0.0.1:3080/?token=v3lWKojsyp8FTQ0oUrjhKxuyGibjo0XJ27-VRnC5AKg
+dsh web URL: http://127.0.0.1:3080/?token=mx_V1ZfxbiDzh2K4Zgm1k13wCCkbP67EH8v885RWxM0
+dsh web URL: http://127.0.0.1:3080/?token=mGTF9chizdhXXLf6nsipBpvkREpuxLArOM1CJY7ij8w
+dsh web URL: http://127.0.0.1:3080/?token=PaNTRVP69SO59YGAJtd-qWTYDpHviwAS9qW81aetKgA
+dsh web URL: http://127.0.0.1:3080/?token=OI3hOGXuoVDNNsFrSTDpHYxNVgCodbuyaYNmtRKdkHQ
+dsh web URL: http://127.0.0.1:3080/?token=gTzfAEVp-crY7YPtQLhVMKmNasJphlebnNCdZg-fwL0
+dsh web URL: http://127.0.0.1:3080/?token=qXx7DqLiOqYrJLUA3uepZ37c7aYAOnCcAGFeVe8yLlU
+dsh web URL: http://127.0.0.1:3080/?token=5m_xHjQiPjoDqKsZWCbOLFsj1tbx6ItXQ63_yvo83Wk
+dsh web URL: http://127.0.0.1:3080/?token=Dt8yAtSWPEJvFKV-FKfg5so1T21GUtEJdswReE644Q4
+dsh web URL: http://127.0.0.1:3080/?token=vu58NYIPHyVi5TwE5eOMLnRvyk87mr24KX6yUjBvpBg
+dsh web URL: http://127.0.0.1:3080/?token=-FY6WytSPMwdXVbUJJA9W7Iw7EACRHoDErzBXrp_0L0
+dsh web URL: http://127.0.0.1:3080/?token=D0U9LK28ovWQHFdIrIJZEoHqOwYMHg_l2q8zAu0qOK8
+dsh web URL: http://127.0.0.1:3080/?token=brxvivdotpmmwt3IflQWIhnng-WOM1nTyebYsf42CmQ
+dsh web URL: http://127.0.0.1:3080/?token=X9ziuXiyv8ZqL_SFNB_Fe2BuNOlHHKFwMolSB5kf28o
+dsh web URL: http://127.0.0.1:3080/?token=bU_-e2kNkEuvyTpM6rfoYztimBko-iStJmVA9BEYzE4
+dsh web URL: http://127.0.0.1:3080/?token=kl3DdqEUE1SkNSGah8RLxTZYzmYUcop0Q9YXM8V6uRQ
+dsh web URL: http://127.0.0.1:3080/?token=I943jzPfxWm6YB-zWeOEIwoewWnE8p1iISW7VAPrkng
+dsh web URL: http://127.0.0.1:3080/?token=GLsJhKBznekv5ZmP76TSiEIdoxUZ_3cTbxOMFJnpexY
+dsh web URL: http://127.0.0.1:3080/?token=y7uijxtxQ3eSqy_y-AQFGF5_nrdfQQFPOnV4i2TNZnI
+dsh web URL: http://127.0.0.1:3080/?token=neqjGQvK-yxhIjT3P5zjAq0HY9wzjAc35j3xGaWM7-8
+dsh web URL: http://127.0.0.1:3080/?token=iXifNoPpaWXzC6YD0HW4cD4A-_t9PIXXRnOxsoC7-iQ
+dsh web URL: http://127.0.0.1:3080/?token=-pd_9NPhrYEPmrD6JM_0BdEhtiMzAphAKTW2GOi6RjE
+dsh web URL: http://127.0.0.1:3080/?token=O56FYJhWQD1ZUgFRExEZ8iumuofihQnwDHSThG1e3bw
+dsh web URL: http://127.0.0.1:3080/?token=VpgqeG_MxnrV5s84W1Wy7SdXAl1Uv65KJwGMXg5_UIE
+dsh web URL: http://127.0.0.1:3080/?token=2dhuvLlQfWhLgXkXzVGuW7ahlRV_msbTs1iCKCDil-E
+dsh web URL: http://127.0.0.1:3080/?token=gnoRXdvsBpwFUQqQTlFXL5FSQiKpiudOdJTpIqxrvqA
+dsh web URL: http://127.0.0.1:3080/?token=cq3C3f4inPe3prhkD43ul5UjNPw4JBcFmHoKuGGR8cI
+dsh web URL: http://127.0.0.1:3080/?token=q9Iw9Lipm6zADf4_jBPR1i_l-VZSbflM1ftQ_7CTir0
+dsh web URL: http://127.0.0.1:3080/?token=lbVNFjlW2sKwBBsZUVjyrqF1xHlVeWSDYSrb27tSK04
+dsh web URL: http://127.0.0.1:3080/?token=IkRgk6afPeNUEzZg8XADzb0sNE1g63mQirI_hk6071Y
+dsh web URL: http://127.0.0.1:3080/?token=tVkzraPOX3NZFPmW2Xnndtcp1esR7mnXQk7RRUOekGE
+dsh web URL: http://127.0.0.1:3080/?token=bOFMZ8-zO0OOdl-QFouSFDUdt9exKloL7nSW00ikILo
+dsh web URL: http://127.0.0.1:3080/?token=BK-AQ_ZqZvE8551Bb4H2q20RdCaASIRc8tveHSYtYmA
+dsh web URL: http://127.0.0.1:3080/?token=keHl3aMYIik8-tAyD6B5Mb_Rdt5HpRRAwb3Hi3jrtiw
+dsh web URL: http://127.0.0.1:3080/?token=yQv7b03TZ_5VoAvdD8ICoaai_YlHuUvXCnF0iOJXVgI
+dsh web URL: http://127.0.0.1:3080/?token=PS321gIv2QbbKajDhQkLQZALNEXSys1K157nkjuBZeU
+dsh web URL: http://127.0.0.1:3080/?token=n9zeqnxcjPr4-q15-RagNyvarqyfui_QWnJ0ERUIgQI
+dsh web URL: http://127.0.0.1:3080/?token=WkrCey8qzdAqQi72ccChemO1nazz4FpwnmnCY6uDbak
+dsh web URL: http://127.0.0.1:3080/?token=rIcXwpjBxnRsSAxuhoOJn3QIQM00QdBuiI92uXkam1I
+dsh web URL: http://127.0.0.1:3080/?token=qVKoxEzo5UVKuaX-uEDjHcc2z4AXA29DAqrgzN1QTig
+dsh web URL: http://127.0.0.1:3080/?token=SVSwVQ2WHu53uIkcz0FqS1nZ4j0vqWmf9JLGrFwoE6o
+dsh web URL: http://127.0.0.1:3080/?token=tcvdnEPdyZ6DnPIn-fYDK1TgiV19uY7V7wTozZj0xhc
+dsh web URL: http://127.0.0.1:3080/?token=GPHrvHM31N0FqD7g-sJR5rI75j2W4hlbvk7h5WFtIy4
+dsh web URL: http://127.0.0.1:3080/?token=_IPphZpYKwPZaclQ57nUrcqehj5C8yNgeOO_G9uRmqk
+dsh web URL: http://127.0.0.1:3080/?token=wZM2wqO2ChKJSoFcIG-avo2z77imj52qtyX9-D5FRtY
+dsh web URL: http://127.0.0.1:3080/?token=24_HtSicEOq38IGKs9t_LNBhzu0xDiKbAANV3q36euI
+dsh web URL: http://127.0.0.1:3080/?token=Kj4sw64Weu8MRID1CP_hyzuEI0bGySTp7I4bCE5qgWQ
+dsh web URL: http://127.0.0.1:3080/?token=HPdUQ_XzTYYt7a2O1G_6nWTnp2Nt_StVr-MMSu29LWM
+dsh web URL: http://127.0.0.1:3080/?token=7fvef-I808A0LRw9d3rlviroRXNIVDSh07bPQBvqMdU
+dsh web URL: http://127.0.0.1:3080/?token=KvO-VQVBAMYYbC3OhEeuIY3oGOtTv7RQMbWWaTgQ_5w
+dsh web URL: http://127.0.0.1:3080/?token=_R4gG0PyBEesAgMUyVpA0ti3wB7EK558KNn4LNLGKd4
+dsh web URL: http://127.0.0.1:3080/?token=6aBNeDMqjGxuUAwxzfCB7lZTwyvpLMabwouOsTfiYoc
+dsh web URL: http://127.0.0.1:3080/?token=2FgaVga5EVj8C1vbx5Qsn0j88Bc2tb7TohDbprz66Ws
+dsh web URL: http://127.0.0.1:3080/?token=M9h-LXHjKUm0rRpp6jGYAC129xSyjXA426psnKKUJsA
+dsh web URL: http://127.0.0.1:3080/?token=n7SiOug85QW6CXmmsomhsyzawV-s-10J_HUx-MBL_70
+dsh web URL: http://127.0.0.1:3080/?token=JJXeS7we13TCbz6Dq6M6WzEM8RcI17MaKvKKhUet3EM
+dsh web URL: http://127.0.0.1:3080/?token=mwZgHZKlpsIh4mTJ5QjVC0iuKxQ4iB2gehSMT6-Th7A
+dsh web URL: http://127.0.0.1:3080/?token=koj8xdns46qSUX_sZgpfFZi9PQHWJXgAjqRRurKvkHE
+dsh web URL: http://127.0.0.1:3080/?token=MIPsabG62M_0zYCdyYUtFvraBrsCTDcOLwPDEMmp7P0
+dsh web URL: http://127.0.0.1:3080/?token=7srvowL_m15cC-8gT-qGpdgKSMcBURYyfMtjZR1V1-M
+dsh web URL: http://127.0.0.1:3080/?token=96vyouwYzuig-wiy0YxvZuQ-ljEoQY4txsvBg_58JuQ
+dsh web URL: http://127.0.0.1:3080/?token=UQDzGaFgEIZbypdNaxcTOB7M0PQwamOwFi8RM0rAxlo
+dsh web URL: http://127.0.0.1:3080/?token=Rs0jdyJuy_QF4FgEvsEhWIrnQ6-4fuNq3zUFJkci7tQ
+dsh web URL: http://127.0.0.1:3080/?token=0Z_SsHIxabt4nZDBOLY1monWKkkydO2mbuEq7scR2No
+dsh web URL: http://127.0.0.1:3080/?token=-rSA2aFRjS9sWBR5-CI1wmh6s6rn-GQgq2G1eHsS-80
+dsh web URL: http://127.0.0.1:3080/?token=5FXw7ZzUdZWno3hllchcHuT7rRKaxuqrCEcpFmZIQQQ
+dsh web URL: http://127.0.0.1:3080/?token=laI19HO2PIeE52kFmfIitLDptJObtKF2bvl0gFrLPdc
+dsh web URL: http://127.0.0.1:3080/?token=tvNSQlJmhiYf5TKQwicXD8q15NOn7I3G9vIFm-B2C6E
+dsh web URL: http://127.0.0.1:3080/?token=GpsXxPkxsVSGEx8mRQAm2ZK2ryT1Qxvlo3tqcKJvk2A
+dsh web URL: http://127.0.0.1:3080/?token=FLfrdwgTT7C7m9jtaGw6TiGGltJSGQEqam-2aARnHyY
+dsh web URL: http://127.0.0.1:3080/?token=ib-Cl5r9JQ-XSptlNo5qAqrcs7a7DQSYfc65V6SNIqc
+dsh web URL: http://127.0.0.1:3080/?token=bknK2udB8yEne4cRd-LHJkRdU12TcqsF-DrCNkl069M
+dsh web URL: http://127.0.0.1:3080/?token=VIE-5DsMl8CAtYjsIsmRRfijHaCmu5Yk3_1Fv_f1kCw
+dsh web URL: http://127.0.0.1:3080/?token=Tl-ILxdBva9hJu2r4-3R-ljrQQJr5KkPvpYxFbf4gyo
+dsh web URL: http://127.0.0.1:3080/?token=ZT6hFLvFiImareYrBtRi7m2b2HCPvutNb33sWX0ybiE
+dsh web URL: http://127.0.0.1:3080/?token=3XpjC77Oc7eiEj-fQd0pbAOO77lfEhveynh7Uu2TsHQ
+dsh web URL: http://127.0.0.1:3080/?token=ZEl_jF0a9YfsM4i80EwxPHrmPx0bcPZ2XF3McAmf0G4
+dsh web URL: http://127.0.0.1:3080/?token=lq-1LJiAHAEV1ED3_-vY52iicX8_EQjQ2d8gDW0U0yA
+dsh web URL: http://127.0.0.1:3080/?token=vvvzZjj6z18YD-gWAt2moB5hJqhzmlau-DVpFKEZ5Co
+dsh web URL: http://127.0.0.1:3080/?token=N8ln6p01G3TMkuhoO9csP-RlpeSljLLU1_b05LIcOAk
+dsh web URL: http://127.0.0.1:3080/?token=usx2uOs4pcCD0WPPr_GrdTD38DIheGEBhRuWPWgDSKc
+dsh web URL: http://127.0.0.1:3080/?token=HAuA_SvGAQjHEuwoX5cTXd0fGHriYhNGtsT4bCeXsCI
+dsh web URL: http://127.0.0.1:3080/?token=PnIIDgGsckYGHZCHlepGOHHgf0vuLdqximg8wXodoBU
+dsh web URL: http://127.0.0.1:3080/?token=8EtVFzVny2hH1lS6ZDaE4IjNwGCuI15osrpcoeWcF9U
+dsh web URL: http://127.0.0.1:3080/?token=ChghfY2U6tun68iIsekuAF3H94IjDzC6Sob-dExPITA
+dsh web 启动失败（exit=1），输出末尾：
+uAF3H94IjDzC6Sob-dExPITA
+[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)
+[llm-deepseek-account] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)
+[ELIFECYCLE] Command failed with exit code 4294967295.
+
+===== 2026-11-06 23:28:33 launch =====
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 1 required plugin did not activate
+
+Failed plugins (1):
+  modules (required)
+    Package: @deepseek-ai/dsh-client-modules
+    AggregateError: client-modules: 1 client package failed to compose:
+      client bundles not found; run `pnpm run build` before launch:
+        - package: @deepseek-ai/dsh-client-ui-context-menu
+          path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:700:13)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#modules
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#include
+    Error: client-modules: client bundle not found; run `pnpm run build` before launch:
+      package: @deepseek-ai/dsh-client-ui-context-menu
+      path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1022:13)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at composeError (G:\Software\deepseek-harness\vendor\cordis\src\utils.ts:279:25)
+        at Fiber._execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:364:12)
+        at Fiber._reload (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:691:20)
+    Error: ENOENT: no such file or directory, stat 'G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js'
+        at statSync (node:fs:1734:25)
+        at ClientModuleRegistry.captureArtifactBaseline (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1000:20)
+        at <anonymous> (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:80)
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1019:14)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+
+Plugins waiting for services (1):
+  Plugin      Missing services
+  client-hmr  clientModules
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-06T15-28-38.984Z-fc42251a-b0f8-4824-8b6d-6e8b59d8145d.log
+[ELIFECYCLE] Command failed with exit code 1.
+
+dsh web 启动失败（exit=1），输出末尾：
+=====
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 1 required plugin did not activate
+
+Failed plugins (1):
+  modules (required)
+    Package: @deepseek-ai/dsh-client-modules
+    AggregateError: client-modules: 1 client package failed to compose:
+      client bundles not found; run `pnpm run build` before launch:
+        - package: @deepseek-ai/dsh-client-ui-context-menu
+          path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:700:13)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#modules
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#include
+    Error: client-modules: client bundle not found; run `pnpm run build` before launch:
+      package: @deepseek-ai/dsh-client-ui-context-menu
+      path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1022:13)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at composeError (G:\Software\deepseek-harness\vendor\cordis\src\utils.ts:279:25)
+        at Fiber._execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:364:12)
+        at Fiber._reload (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:691:20)
+    Error: ENOENT: no such file or directory, stat 'G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js'
+        at statSync (node:fs:1734:25)
+        at ClientModuleRegistry.captureArtifactBaseline (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1000:20)
+        at <anonymous> (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:80)
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1019:14)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+
+Plugins waiting for services (1):
+  Plugin      Missing services
+  client-hmr  clientModules
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-06T15-28-57.069Z-d378774e-ee50-4d72-9ee5-edd245f6b692.log
+[ELIFECYCLE] Command failed with exit code 1.
+
+dsh web 启动失败（exit=1），输出末尾：
+=====
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 1 required plugin did not activate
+
+Failed plugins (1):
+  modules (required)
+    Package: @deepseek-ai/dsh-client-modules
+    AggregateError: client-modules: 1 client package failed to compose:
+      client bundles not found; run `pnpm run build` before launch:
+        - package: @deepseek-ai/dsh-client-ui-context-menu
+          path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:700:13)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#modules
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#include
+    Error: client-modules: client bundle not found; run `pnpm run build` before launch:
+      package: @deepseek-ai/dsh-client-ui-context-menu
+      path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1022:13)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at composeError (G:\Software\deepseek-harness\vendor\cordis\src\utils.ts:279:25)
+        at Fiber._execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:364:12)
+        at Fiber._reload (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:691:20)
+    Error: ENOENT: no such file or directory, stat 'G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js'
+        at statSync (node:fs:1734:25)
+        at ClientModuleRegistry.captureArtifactBaseline (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1000:20)
+        at <anonymous> (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:80)
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1019:14)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+
+Plugins waiting for services (1):
+  Plugin      Missing services
+  client-hmr  clientModules
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-06T15-29-07.062Z-9f5f6eb7-765a-4c1f-90f4-f53ca638c573.log
+[ELIFECYCLE] Command failed with exit code 1.
+
+dsh web 启动失败（exit=1），输出末尾：
+===== 2026-11-06 23:29:21 launch =====
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 1 required plugin did not activate
+
+Failed plugins (1):
+  modules (required)
+    Package: @deepseek-ai/dsh-client-modules
+    AggregateError: client-modules: 1 client package failed to compose:
+      client bundles not found; run `pnpm run build` before launch:
+        - package: @deepseek-ai/dsh-client-ui-context-menu
+          path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:700:13)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#modules
+        at file:///G:/Software/deepseek-harness/.dsh-home/profiles/web/#include
+    Error: client-modules: client bundle not found; run `pnpm run build` before launch:
+      package: @deepseek-ai/dsh-client-ui-context-menu
+      path: G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1022:13)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+        at composeError (G:\Software\deepseek-harness\vendor\cordis\src\utils.ts:279:25)
+        at Fiber._execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:364:12)
+        at Fiber._reload (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:691:20)
+    Error: ENOENT: no such file or directory, stat 'G:\Software\deepseek-harness\packages\client\ui-context-menu\lib\client.js'
+        at statSync (node:fs:1734:25)
+        at ClientModuleRegistry.captureArtifactBaseline (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1000:20)
+        at <anonymous> (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:80)
+        at ClientModuleRegistry.readClientBundle (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1019:14)
+        at ClientModuleRegistry.reconcilePackage (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1100:27)
+        at ClientModuleRegistry.processOne (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1064:18)
+        at ClientModuleRegistry.flush (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:1138:18)
+        at new ClientModuleRegistry (G:\Software\deepseek-harness\packages\client\modules\src\index.ts:698:10)
+        at Fiber.execute (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:259:30)
+        at <anonymous> (G:\Software\deepseek-harness\vendor\cordis\src\fiber.ts:372:45)
+
+Plugins waiting for services (1):
+  Plugin      Missing services
+  client-hmr  clientModules
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-06T15-29-27.887Z-4599af2a-a499-4660-b8f9-fac9676fb404.log
+[ELIFECYCLE] Command failed with exit code 1.
+
+dsh web URL: http://127.0.0.1:3080/?token=IWTEIgGyW6X629wWzGHmaOkqWokW5blAlkLQooHcirM
+dsh web URL: http://127.0.0.1:3080/?token=u2hmSUcehzyvJrxBVceBX1ygBo-HQOdq78uo8LTv9C4
+dsh web URL: http://127.0.0.1:3080/?token=bAL5eWkQHKCPSzLz2vkVWtphnA1R9Oz4f04lw4XIf8o
+dsh web URL: http://127.0.0.1:3080/?token=tXQo8ZRuIUO5utzvhHzh2dXZonGbtI3Z4gZmTirVZic
+warning: 没解析到 token URL，输出末尾：
+===== 2026-11-07 04:18:04 launch =====
+
+dsh web URL: http://127.0.0.1:3080/?token=SQJLzNisf9D01SFtHz9ZoZBA9v5NxpQZWEJIMcjARlI
+warning: 没解析到 token URL，输出末尾：
+===== 2026-11-07 04:22:43 launch =====
+
+warning: 没解析到 token URL，输出末尾：
+===== 2026-11-07 04:23:24 launch =====
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 2 required plugins did not activate
+
+Failed plugins (1):
+  webserver (required)
+    Package: @deepseek-ai/dsh-host-webserver
+    Error: listen EADDRINUSE: address already in use 127.0.0.1:3080
+        at Server.setupListenHandle [as _listen2] (node:net:2008:16)
+        at listenInCluster (node:net:2065:12)
+        at node:net:2274:7
+        at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+
+Plugins waiting for services (7):
+  Plugin                  Missing services
+  web-runtime (required)  webServer
+  open-in-app             webServer
+  directory-picker        webServer
+  harness-dev-context     webApp
+  client-hmr              webServer
+  obsidian-vault          webServer
+  better-sidebar          webServer
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-06T20-23-30.202Z-69831305-f353-480d-a371-eaaabe290124.log
+[ELIFECYCLE] Command failed with exit code 1.
+
+dsh web URL: http://127.0.0.1:3080/?token=ls84mcOpCBjx5mAA7EH0xekWrhfiaauqIEO_aAYXzJs
+dsh web URL: http://127.0.0.1:3080/?token=Xpz9O2TIHlXPSys_xb8DlqeXQUlWpdWrdR1Shgu543E
+cached token 失效，改用 dsh-web.log 最新 URL: http://127.0.0.1:3080/?token=9hOFJmr6Gf59_Mv_qtIvFLUhbDJFPdw0zqe-IJ_L2QI
+dsh web URL: http://127.0.0.1:3080/?token=Vceb-lE_knsd1IlWZ9tGzxDsspPsegut5YZl52oX3Jo
+dsh web URL: http://127.0.0.1:3080/?token=kBtpv7K6cr_E_vUHXPPLCYnZwUp9xFKaA2mf2BmoX1M
+warning: 没解析到 token URL，输出末尾：
+===== 2026-11-08 03:32:32 launch =====
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 2 required plugins did not activate
+
+Failed plugins (1):
+  webserver (required)
+    Package: @deepseek-ai/dsh-host-webserver
+    Error: listen EADDRINUSE: address already in use 127.0.0.1:3080
+        at Server.setupListenHandle [as _listen2] (node:net:2008:16)
+        at listenInCluster (node:net:2065:12)
+        at node:net:2274:7
+        at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+
+Plugins waiting for services (8):
+  Plugin                  Missing services
+  web-runtime (required)  webServer
+  open-in-app             webServer
+  directory-picker        webServer
+  harness-dev-context     webApp
+  client-hmr              webServer
+  obsidian-vault          webServer
+  better-sidebar          webServer
+  brain-console           webServer
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-07T19-32-38.026Z-d0ba4e85-b25f-4ef3-b9f9-6c1f147db966.log
+[ELIFECYCLE] Command failed with exit code 1.
+
+dsh web URL: http://127.0.0.1:3080/?token=97ByyBvpVfdTEvjByJq9v5fr2D99_QHenNKs3XMFoK8
+warning: 缓存与日志里的 token 都失效，按原样打开 http://127.0.0.1:3080/?token=97ByyBvpVfdTEvjByJq9v5fr2D99_QHenNKs3XMFoK8
+dsh web URL: http://127.0.0.1:3080/?token=GzBkBtTfN0wZhh0ffd_Y0Vav5uu5XkVJ2KbHezaTtA4
+warning: 缓存与日志里的 token 都失效，按原样打开 http://127.0.0.1:3080/?token=mY7Pex6_786JU2yBkm9qf9ECQIQjAwebuyH_VaaSy3Y
+dsh web URL: http://127.0.0.1:3080/?token=WkMEChog3BLh9kdqUgx4k3MJyk_n-P5X8EZgR6BEi4E
+dsh web URL: http://127.0.0.1:3080/?token=OzIHKn3GcniYIFKv7s7ogFdCnTh6T7IrfIkq8FJUcSA
+dsh web URL: http://127.0.0.1:3080/?token=bt2RzR0W2iV3ls1eUyjJKJaPIWHwo2cbjuwYyD-YEYw
+dsh web URL: http://127.0.0.1:3080/?token=9RE1jOUGYwQ9K6Pij-hJXAnz0Ur7K_PbZF1lPTGgIXA
+warning: 缓存与日志里的 token 都失效，按原样打开 http://127.0.0.1:3080/?token=9RE1jOUGYwQ9K6Pij-hJXAnz0Ur7K_PbZF1lPTGgIXA
+warning: 缓存与日志里的 token 都失效，按原样打开 http://127.0.0.1:3080/?token=DoGp23vLr3Zdxa7CU2D6qJbsUW-y7avtp1o_ZO0OPd8
+dsh web URL: http://127.0.0.1:3080/?token=Hu28dEfC4v-EgMA2ikNJJrorvF3LxbpvIf0KnQSp2mk
+warning: 没解析到 token URL，输出末尾：
+cpu":"x64","libc":"unknown"})
+native/system/packages/linux-x64         | [WARN] Unsupported platform: wanted: {"cpu":["x64"],"os":["linux"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+packages/experimental/cua-macos          | [WARN] Unsupported platform: wanted: {"cpu":["any"],"os":["darwin"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+Scope: all 396 workspace projects
+[WARN] The store at C:\Users\Administrator\AppData\Local\pnpm\store\v11 is not used because packages cannot be hard linked from it into this project. Using the store at G:\.pnpm-store\v11 instead. Set storeDir to choose the store.
+[WARN] There are cyclic workspace dependencies: G:\Software\deepseek-harness\apps\cli, G:\Software\deepseek-harness\packages\sdk\client; G:\Software\deepseek-harness\apps\web, G:\Software\deepseek-harness\packages\test-support\client-runtime, G:\Software\deepseek-harness\packages\bundle\web-app; G:\Software\deepseek-harness\packages\api\gateway, G:\Software\deepseek-harness\packages\api\remote-access; G:\Software\deepseek-harness\packages\api\remotes, G:\Software\deepseek-harness\packages\client\ui-trajectory, G:\Software\deepseek-harness\packages\client\ui-chat, G:\Software\deepseek-harness\packages\client\ui-sidebar-documentpreview, G:\Software\deepseek-harness\packages\client\ui-sidebar-files; G:\Software\deepseek-harness\packages\client\ui-conversation, G:\Software\deepseek-harness\packages\client\ui-workspace; G:\Software\deepseek-harness\packages\compaction\compaction, G:\Software\deepseek-harness\packages\interaction\commands, G:\Software\deepseek-harness\packages\core\agent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+? Verifying lockfile against supply-chain policies (1755 entries)...
+[WARN] Request took 16035ms: https://registry.npmjs.org/playwright-core
+[WARN] GET https://registry.npmjs.org/@algolia%2Fingestion error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-personalization error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+
+warning: 没解析到 token URL，输出末尾：
+roject. Using the store at G:\.pnpm-store\v11 instead. Set storeDir to choose the store.
+[WARN] There are cyclic workspace dependencies: G:\Software\deepseek-harness\apps\cli, G:\Software\deepseek-harness\packages\sdk\client; G:\Software\deepseek-harness\apps\web, G:\Software\deepseek-harness\packages\test-support\client-runtime, G:\Software\deepseek-harness\packages\bundle\web-app; G:\Software\deepseek-harness\packages\api\gateway, G:\Software\deepseek-harness\packages\api\remote-access; G:\Software\deepseek-harness\packages\api\remotes, G:\Software\deepseek-harness\packages\client\ui-trajectory, G:\Software\deepseek-harness\packages\client\ui-chat, G:\Software\deepseek-harness\packages\client\ui-sidebar-documentpreview, G:\Software\deepseek-harness\packages\client\ui-sidebar-files; G:\Software\deepseek-harness\packages\client\ui-conversation, G:\Software\deepseek-harness\packages\client\ui-workspace; G:\Software\deepseek-harness\packages\compaction\compaction, G:\Software\deepseek-harness\packages\interaction\commands, G:\Software\deepseek-harness\packages\core\agent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+? Verifying lockfile against supply-chain policies (1755 entries)...
+[WARN] Request took 16035ms: https://registry.npmjs.org/playwright-core
+[WARN] GET https://registry.npmjs.org/@algolia%2Fingestion error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-personalization error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fcredential-provider-process error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fmiddleware-websocket error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-common error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fmiddleware-eventstream error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+
+warning: 没解析到 token URL，输出末尾：
+ent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+? Verifying lockfile against supply-chain policies (1755 entries)...
+[WARN] Request took 16035ms: https://registry.npmjs.org/playwright-core
+[WARN] GET https://registry.npmjs.org/@algolia%2Fingestion error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-personalization error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fcredential-provider-process error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fmiddleware-websocket error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-common error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fmiddleware-eventstream error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] Request took 71570ms: https://registry.npmjs.org/@aws-sdk%2Fmiddleware-websocket
+✓ Lockfile passes supply-chain policies (1755 entries in 1m 15.6s)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 102, reused 102, downloaded 0, added 0
+Progress: resolved 103, reused 102, downloaded 0, added 0
+Progress: resolved 117, reused 117, downloaded 0, added 0
+Progress: resolved 121, reused 121, downloaded 0, added 0
+Progress: resolved 123, reused 123, downloaded 0, added 0
+Progress: resolved 125, reused 125, downloaded 0, added 0
+Progress: resolved 126, reused 125, downloaded 0, added 0
+Progress: resolved 126, reused 126, downloaded 0, added 0
+Progress: resolved 178, reused 178, downloaded 0, added 0
+Progress: resolved 202, reused 202, downloaded 0, added 0
+Progress: resolved 203, reused 203, downloaded 0, added 0
+Progress: resolved 204, reused 204, downloaded 0, added 0
+[WARN] Request took 19054ms: https://registry.npmjs.org/vite
+Progress: resolved 205, reused 204, downloaded 0, added 0
+Progress: resolved 207, reused 207, downloaded 0, added 0
+
+warning: 等待 40 秒后 3080 仍不可达，输出末尾：
+ Verifying lockfile against supply-chain policies (1755 entries)...
+[WARN] Request took 16035ms: https://regis$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+npmjs.org/@algolia%2Fingestion error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-personalization error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fcredential-provider-process error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@algolia%2Fclient-common error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@aws-sdk%2Fmiddleware-eventstream error (UND_ERR_CONNECT_TIMEOUT). Will retry in 10 seconds. 2 retries left.
+[WARN] Request took 71570ms: https://registry.npmjs.org/@aws-sdk%2Fmiddleware-websocket
+✓ Lockfile passes supply-chain policies (1755 entries in 1m 15.6s)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 102, reused 102, downloaded 0, added 0
+Progress: resolved 103, reused 102, downloaded 0, added 0
+Progress: resolved 117, reused 117, downloaded 0, added 0
+Progress: resolved 121, reused 121, downloaded 0, added 0
+Progress: resolved 123, reused 123, downloaded 0, added 0
+Progress: resolved 125, reused 125, downloaded 0, added 0
+Progress: resolved 126, reused 125, downloaded 0, added 0
+Progress: resolved 126, reused 126, downloaded 0, added 0
+Progress: resolved 178, reused 178, downloaded 0, added 0
+Progress: resolved 202, reused 202, downloaded 0, added 0
+Progress: resolved 203, reused 203, downloaded 0, added 0
+Progress: resolved 204, reused 204, downloaded 0, added 0
+[WARN] Request took 19054ms: https://registry.npmjs.org/vite
+Progress: resolved 205, reused 204, downloaded 0, added 0
+Progress: resolved 207, reused 207, downloaded 0, added 0
+[WARN] GET https://registry.npmjs.org/react error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+[WARN] Request took 60169ms: https://registry.npmjs.org/react
+Progress: resolved 208, reused 207, downloaded 0, added 0
+Progress: resolved 815, reused 656, downloaded 0, added 0
+Progress: resolved 816, reused 657, downloaded 0, added 0
+Progress: resolved 817, reused 657, downloaded 0, added 0
+Progress: resolved 817, reused 658, downloaded 0, added 0
+[WARN] Request took 10532ms: https://registry.npmjs.org/playwright-core
+Progress: resolved 818, reused 658, downloaded 0, added 0
+Progress: resolved 1356, reused 1057, downloaded 0, added 0
+Progress: resolved 1357, reused 1058, downloaded 0, added 0
+Progress: resolved 1362, reused 1063, downloaded 0, added 0
+Progress: resolved 1363, reused 1063, downloaded 0, added 0
+Progress: resolved 1566, reused 1267, downloaded 0, added 0
+Progress: resolved 1755, reused 1438, downloaded 0, added 0
+[WARN] 12 deprecated subdependencies found: boolean@3.2.0, fstream@1.0.12, glob@7.2.3, inflight@1.0.6, lodash.isequal@4.5.0, node-domexception@1.0.0, prebuild-install@7.1.3, rimraf@2.6.3, tsconfck@3.1.6, uuid@8.3.2, uuid@9.0.1, whatwg-encoding@2.0.0
+Already up to date
+Progress: resolved 1755, reused 1438, downloaded 0, added 0, done
+packages/subprocess/subprocess-local postinstall$ node scripts/ensure-spawn-helper.mjs
+packages/subprocess/subprocess-local postinstall: Done
+. postinstall$ node scripts/install-lefthook.mjs
+. postinstall: sync hooks: ✔️(pre-commit, pre-push, pre-merge-commit)
+. postinstall: (node:17360) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+. postinstall: (Use `node --trace-deprecation ...` to show where the warning was created)
+. postinstall: Done
+
+Done in 2m 40.8s using pnpm v11.28.5
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+
+warning: 缓存与日志里的 token 都失效，按原样打开 http://127.0.0.1:3080/?token=Hu28dEfC4v-EgMA2ikNJJrorvF3LxbpvIf0KnQSp2mk
+warning: 没解析到 token URL，输出末尾：
+ntime, G:\Software\deepseek-harness\packages\bundle\web-app; G:\Software\deepseek-harness\packages\api\gateway, G:\Software\deepseek-harness\packages\api\remote-access; G:\Software\deepseek-harness\packages\api\remotes, G:\Software\deepseek-harness\packages\client\ui-trajectory, G:\Software\deepseek-harness\packages\client\ui-chat, G:\Software\deepseek-harness\packages\client\ui-sidebar-documentpreview, G:\Software\deepseek-harness\packages\client\ui-sidebar-files; G:\Software\deepseek-harness\packages\client\ui-conversation, G:\Software\deepseek-harness\packages\client\ui-workspace; G:\Software\deepseek-harness\packages\compaction\compaction, G:\Software\deepseek-harness\packages\interaction\commands, G:\Software\deepseek-harness\packages\core\agent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+✓ Lockfile passes supply-chain policies (verified 21h ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 30, reused 29, downloaded 0, added 0
+Progress: resolved 107, reused 103, downloaded 0, added 0
+Progress: resolved 191, reused 191, downloaded 0, added 0
+Progress: resolved 203, reused 203, downloaded 0, added 0
+Progress: resolved 205, reused 205, downloaded 0, added 0
+Progress: resolved 206, reused 205, downloaded 0, added 0
+Progress: resolved 207, reused 207, downloaded 0, added 0
+Update available! 11.28.5 → 12.18.0.
+Changelog: https://pnpm.io/v/12.18.0
+To update, run: Invoke-WebRequest https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression
+Progress: resolved 208, reused 207, downloaded 0, added 0
+Progress: resolved 925, reused 704, downloaded 0, added 0
+Progress: resolved 1690, reused 1391, downloaded 0, added 0
+Progress: resolved 1708, reused 1409, downloaded 0, added 0
+Progress: resolved 1709, reused 1409, downloaded 0, added 0
+Progress: resolved 1728, reused 1429, downloaded 0, added 0
+Progress: resolved 1731, reused 1432, downloaded 0, added 0
+Progress: resolved 1752, reused 1435, downloaded 0, added 0
+Progress: resolved 1754, reused 1437, downloaded 0, added 0
+Progress: resolved 1755, reused 1438, downloaded 0, added 0
+
+cached token 失效，改用 dsh-web.log 最新 URL: http://127.0.0.1:3080/?token=EDF3UanieJFWlDDHoqLeYdE_XctJoNfypyh1dlrmoC8
+dsh web URL: http://127.0.0.1:3080/?token=f-MVnOYFlbFnm33m80N8fcIBPPwpCi6dz2ebkw0oUHc
+warning: 没解析到 token URL，输出末尾：
+:["any"],"os":["darwin"],"libc":["any"]} (current: {"os":"win32","cpu":"x64","libc":"unknown"})
+Scope: all 396 workspace projects
+[WARN] The store at C:\Users\Administrator\AppData\Local\pnpm\store\v11 is not used because packages cannot be hard linked from it into this project. Using the store at G:\.pnpm-store\v11 instead. Set storeDir to choose the store.
+[WARN] There are cyclic workspace dependencies: G:\Software\deepseek-harness\apps\cli, G:\Software\deepseek-harness\packages\sdk\client; G:\Software\deepseek-harness\apps\web, G:\Software\deepseek-harness\packages\test-support\client-runtime, G:\Software\deepseek-harness\packages\bundle\web-app; G:\Software\deepseek-harness\packages\api\gateway, G:\Software\deepseek-harness\packages\api\remote-access; G:\Software\deepseek-harness\packages\api\remotes, G:\Software\deepseek-harness\packages\client\ui-trajectory, G:\Software\deepseek-harness\packages\client\ui-chat, G:\Software\deepseek-harness\packages\client\ui-sidebar-documentpreview, G:\Software\deepseek-harness\packages\client\ui-sidebar-files; G:\Software\deepseek-harness\packages\client\ui-conversation, G:\Software\deepseek-harness\packages\client\ui-workspace; G:\Software\deepseek-harness\packages\compaction\compaction, G:\Software\deepseek-harness\packages\interaction\commands, G:\Software\deepseek-harness\packages\core\agent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+✓ Lockfile passes supply-chain policies (verified 1d ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 28, reused 28, downloaded 0, added 0
+Progress: resolved 113, reused 112, downloaded 0, added 0
+Progress: resolved 188, reused 187, downloaded 0, added 0
+Update available! 11.28.5 → 12.18.0.
+Changelog: https://pnpm.io/v/12.18.0
+To update, run: Invoke-WebRequest https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression
+Progress: resolved 204, reused 204, downloaded 0, added 0
+Progress: resolved 206, reused 206, downloaded 0, added 0
+Progress: resolved 207, reused 206, downloaded 0, added 0
+Progress: resolved 207, reused 207, downloaded 0, added 0
+
+cached token 失效，改用 dsh-web.log 最新 URL: http://127.0.0.1:3080/?token=RBX-5Tllx4DK3fP1j_VZ0ZO45ckiyibq36fVW2Jf618
+dsh web URL: http://127.0.0.1:3080/?token=zgJeA4S3gsFe5sx6WOzJStGZKj8-QBNZkpMg08G7cCY
+warning: 没解析到 token URL，输出末尾：
+epseek-harness\packages\test-support\client-runtime, G:\Software\deepseek-harness\packages\bundle\web-app; G:\Software\deepseek-harness\packages\api\gateway, G:\Software\deepseek-harness\packages\api\remote-access; G:\Software\deepseek-harness\packages\api\remotes, G:\Software\deepseek-harness\packages\client\ui-trajectory, G:\Software\deepseek-harness\packages\client\ui-chat, G:\Software\deepseek-harness\packages\client\ui-sidebar-documentpreview, G:\Software\deepseek-harness\packages\client\ui-sidebar-files; G:\Software\deepseek-harness\packages\client\ui-conversation, G:\Software\deepseek-harness\packages\client\ui-workspace; G:\Software\deepseek-harness\packages\compaction\compaction, G:\Software\deepseek-harness\packages\interaction\commands, G:\Software\deepseek-harness\packages\core\agent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+✓ Lockfile passes supply-chain policies (verified 2d ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 102, reused 102, downloaded 0, added 0
+Progress: resolved 113, reused 113, downloaded 0, added 0
+Progress: resolved 114, reused 113, downloaded 0, added 0
+Progress: resolved 116, reused 116, downloaded 0, added 0
+Progress: resolved 119, reused 119, downloaded 0, added 0
+Progress: resolved 120, reused 119, downloaded 0, added 0
+Progress: resolved 122, reused 122, downloaded 0, added 0
+[WARN] Request took 13356ms: https://registry.npmjs.org/typescript
+Progress: resolved 123, reused 122, downloaded 0, added 0
+Progress: resolved 123, reused 123, downloaded 0, added 0
+[WARN] Request took 14455ms: https://registry.npmjs.org/playwright
+Progress: resolved 126, reused 126, downloaded 0, added 0
+Progress: resolved 127, reused 127, downloaded 0, added 0
+[WARN] Request took 22043ms: https://registry.npmjs.org/react-dom
+Progress: resolved 128, reused 127, downloaded 0, added 0
+Progress: resolved 205, reused 205, downloaded 0, added 0
+[WARN] Request took 26622ms: https://registry.npmjs.org/react
+Progress: resolved 206, reused 205, downloaded 0, added 0
+Progress: resolved 206, reused 206, downloaded 0, added 0
+
+warning: 没解析到 token URL，输出末尾：
+epseek-harness\packages\test-support\client-runtime, G:\Software\deepseek-harness\packages\bundle\web-app; G:\Software\deepseek-harness\packages\api\gateway, G:\Software\deepseek-harness\packages\api\remote-access; G:\Software\deepseek-harness\packages\api\remotes, G:\Software\deepseek-harness\packages\client\ui-trajectory, G:\Software\deepseek-harness\packages\client\ui-chat, G:\Software\deepseek-harness\packages\client\ui-sidebar-documentpreview, G:\Software\deepseek-harness\packages\client\ui-sidebar-files; G:\Software\deepseek-harness\packages\client\ui-conversation, G:\Software\deepseek-harness\packages\client\ui-workspace; G:\Software\deepseek-harness\packages\compaction\compaction, G:\Software\deepseek-harness\packages\interaction\commands, G:\Software\deepseek-harness\packages\core\agent, G:\Software\deepseek-harness\packages\session\session-projection, G:\Software\deepseek-harness\packages\test-support\loader-smoke, G:\Software\deepseek-harness\packages\core\tools, G:\Software\deepseek-harness\packages\test-support\agent-loop-testkit, G:\Software\deepseek-harness\packages\core\agent-loop, G:\Software\deepseek-harness\packages\session\session-persistence-jsonl, G:\Software\deepseek-harness\packages\session\session-format-catalog, G:\Software\deepseek-harness\packages\compaction\compaction-image-offload, G:\Software\deepseek-harness\packages\compaction\compaction-basic, G:\Software\deepseek-harness\packages\compaction\compaction-tool-result-pruner; G:\Software\deepseek-harness\packages\core\agent-default-model, G:\Software\deepseek-harness\packages\settings\settings; G:\Software\deepseek-harness\packages\experimental\client-ui-creation-recommendations, G:\Software\deepseek-harness\packages\experimental\creation-recommendations; G:\Software\deepseek-harness\packages\experimental\client-ui-plugin-recommendations, G:\Software\deepseek-harness\packages\experimental\plugin-recommendations; G:\Software\deepseek-harness\packages\llm\llm-deepseek, G:\Software\deepseek-harness\packages\llm\llm-deepseek-api-key; G:\Software\deepseek-harness\packages\preset\agent-preset, G:\Software\deepseek-harness\packages\preset\agent-preset-registry; G:\Software\deepseek-harness\packages\sandbox\sandbox-local, G:\Software\deepseek-harness\packages\sandbox\sandbox-windows-acl; G:\Software\deepseek-harness\packages\session\tool-working-directory, G:\Software\deepseek-harness\packages\session\working-directory; G:\Software\deepseek-harness\packages\ssh\fs-ssh, G:\Software\deepseek-harness\packages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+✓ Lockfile passes supply-chain policies (verified 2d ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 102, reused 102, downloaded 0, added 0
+Progress: resolved 113, reused 113, downloaded 0, added 0
+Progress: resolved 114, reused 113, downloaded 0, added 0
+Progress: resolved 116, reused 116, downloaded 0, added 0
+Progress: resolved 119, reused 119, downloaded 0, added 0
+Progress: resolved 120, reused 119, downloaded 0, added 0
+Progress: resolved 122, reused 122, downloaded 0, added 0
+[WARN] Request took 13356ms: https://registry.npmjs.org/typescript
+Progress: resolved 123, reused 122, downloaded 0, added 0
+Progress: resolved 123, reused 123, downloaded 0, added 0
+[WARN] Request took 14455ms: https://registry.npmjs.org/playwright
+Progress: resolved 126, reused 126, downloaded 0, added 0
+Progress: resolved 127, reused 127, downloaded 0, added 0
+[WARN] Request took 22043ms: https://registry.npmjs.org/react-dom
+Progress: resolved 128, reused 127, downloaded 0, added 0
+Progress: resolved 205, reused 205, downloaded 0, added 0
+[WARN] Request took 26622ms: https://registry.npmjs.org/react
+Progress: resolved 206, reused 205, downloaded 0, added 0
+Progress: resolved 206, reused 206, downloaded 0, added 0
+
+warning: 没解析到 token URL，输出末尾：
+ackages\ssh\ssh; G:\Software\deepseek-harness\packages\subagent\subagent-spawn-in-process, G:\Software\deepseek-harness\packages\subagent\tool-subagent; G:\Software\deepseek-harness\vendor\cordis, G:\Software\deepseek-harness\vendor\include
+✓ Lockfile passes supply-chain policies (verified 2d ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 102, reused 102, downloaded 0, added 0
+Progress: resolved 113, reused 113, downloaded 0, added 0
+Progress: resolved 114, reused 113, downloaded 0, added 0
+Progress: resolved 116, reused 116, downloaded 0, added 0
+Progress: resolved 119, reused 119, downloaded 0, added 0
+Progress: resolved 120, reused 119, downlo$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 2 required plugins did not activate
+
+Failed plugins (1):
+  webserver (required)
+    Package: @deepseek-ai/dsh-host-webserver
+    Error: listen EADDRINUSE: address already in use 127.0.0.1:3080
+        at Server.setupListenHandle [as _listen2] (node:net:2008:16)
+        at listenInCluster (node:net:2065:12)
+        at node:net:2274:7
+        at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+
+Plugins waiting for services (9):
+  Plugin                  Missing services
+  web-runtime (required)  webServer
+  open-in-app             webServer
+  directory-picker        webServer
+  harness-dev-context     webApp
+  client-hmr              webServer
+  obsidian-vault          webServer
+  better-sidebar          webServer
+  brain-console           webServer
+  restart                 webServer
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-12T14-41-11.033Z-9efdf9e1-d814-40fd-bd20-d573d485cd9e.log
+[ELIFECYCLE] Command failed with exit code 1.
+ode --import tsx/esm apps/cli/src/bin.ts web --no-open
+[brain-console] host apply: registering /brain-console/api
+dsh web: http://127.0.0.1:3080/?token=Za_Wk4pEjSZErJOQP2nWB_jeow0z6cuBc9RIWaM3b4w
+ed 0
+[WARN] 12 deprecated subdependencies found: boolean@3.2.0, fstream@1.0.12, glob@7.2.3, inflight@1.0.6, lodash.isequal@4.5.0, node-domexception@1.0.0, prebuild-install@7.1.3, rimraf@2.6.3, tsconfck@3.1.6, uuid@8.3.2, uuid@9.0.1, whatwg-encoding@2.0.0
+Already up to date
+Progress: resolved 1755, reused 1438, downloaded 0, added 0, done
+packages/subprocess/subprocess-local postinstall$ node scripts/ensure-spawn-helper.mjs
+packages/subprocess/subprocess-local postinstall: Done
+. postinstall$ node scripts/install-lefthook.mjs
+. postinstall: sync hooks: ✔️(pre-push, pre-commit, pre-merge-commit)
+. postinstall: (node:19180) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+. postinstall: (Use `node --trace-deprecation ...` to show where the warning was created)
+. postinstall: Done
+
+Done in 1m 34.1s using pnpm v11.28.5
+$ node --import tsx/esm apps/cli/src/bin.ts web --no-open
+dsh: startup failed: 2 required plugins did not activate
+
+Failed plugins (1):
+  webserver (required)
+    Package: @deepseek-ai/dsh-host-webserver
+    Error: listen EADDRINUSE: address already in use 127.0.0.1:3080
+        at Server.setupListenHandle [as _listen2] (node:net:2008:16)
+        at listenInCluster (node:net:2065:12)
+        at node:net:2274:7
+        at process.processTicksAndRejections (node:internal/process/task_queues:90:21)
+
+Plugins waiting for services (9):
+  Plugin                  Missing services
+  web-runtime (required)  webServer
+  open-in-app             webServer
+  directory-picker        webServer
+  harness-dev-context     webApp
+  client-hmr              webServer
+  obsidian-vault          webServer
+  better-sidebar          webServer
+  brain-console           webServer
+  restart                 webServer
+
+Full diagnostics: G:\Software\deepseek-harness\.dsh-home\logs\startup-2026-11-12T14-41-11.043Z-330ee180-017e-49bd-989a-904a25ae9c1c.log
+[ELIFECYCLE] Command failed with exit code 1.
+

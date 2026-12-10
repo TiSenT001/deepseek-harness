@@ -1,0 +1,310 @@
+/**
+ * 三维力导向仿真：一个图一条持续会话，力参数和拖拽只加热不重建。
+ *
+ * 能量从 1 衰减到 {@link ALPHA_MIN} 后休眠；改力、拖拽会重新注入能量。
+ * 坐标由仿真原地维护，渲染层只读，不参与 React 状态。
+ */
+import type { GraphEdge, GraphNode } from '../api.ts'
+import {
+  ALPHA_DECAY, ALPHA_MIN, REHEAT_ALPHA, VELOCITY_DECAY,
+  AXIS_BLEND, AXIS_SPAN_MULTIPLIER,
+  axisValuesOf,
+  chargeOf, edgeForceFactors, linkBiasOf, linkStrengthOf, sliderForce, speedCapOf, tickIntervalMs,
+  type GraphForces,
+} from './forces.ts'
+import { collideForce, repelForce, repelForceNaive } from './octree.ts'
+import { seedNodes, type LayoutSeed } from './seed.ts'
+
+/** 仿真节点：坐标与速度由 tick 原地改写。 */
+export interface SimNode {
+  id: string
+  label: string
+  type: string
+  degree: number
+  /** 后端掌握度；仅部分类型有值。 */
+  mastery: number | null
+  /** 后端状态；仅部分类型有值。 */
+  state: string | null
+  /** 世界单位半径，渲染与命中都用它。 */
+  radius: number
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  /** 拖拽钉住的位置；非空时忽略力。 */
+  fx: number | null
+  fy: number | null
+  fz: number | null
+}
+
+interface Link {
+  source: SimNode
+  target: SimNode
+  /** 端点分摊比例。 */
+  bias: number
+  /** 滑块前的 d3 强度。 */
+  baseStrength: number
+  strength: number
+  distance: number
+  /** 数据驱动需要的边原始字段；力开关切换时重算，不用每次 tick 查表。 */
+  readonly weight: number
+  readonly tier: string | null | undefined
+  readonly relationType: string | null | undefined
+}
+
+/** 超过这个节点数改用 Barnes-Hut。 */
+const QUADTREE_THRESHOLD = 300
+
+export class Simulation {
+  /** 实时节点；tick 原地改写。 */
+  readonly nodes: SimNode[]
+  /** 当前能量。 */
+  alpha = 1
+
+  private readonly links: Link[]
+  private readonly byId: Map<string, SimNode>
+  private readonly radiusOf: (index: number) => number
+  private readonly interval: number
+  private forces: GraphForces
+  private alphaTarget = 0
+  private centerStrength = 0
+  private chargeStrength = 0
+  /** 轴投影强度 0…1：0 等于纯力导向，1 表示 X 完全由字段决定。 */
+  private axisAmount = 0
+  /** 轴投影总跨度（世界单位）。 */
+  private axisSpan = 0
+  /** 各节点归一化轴坐标 [0,1]，与 nodes 等长。 */
+  private axisTargets = new Float64Array(0)
+  private lastTick = 0
+
+  /**
+   * @param nodes - 参与布局的节点
+   * @param edges - 参与布局的边
+   * @param forces - 力参数
+   * @param seed - 上一次布局坐标
+   */
+  constructor(
+    nodes: readonly GraphNode[],
+    edges: readonly GraphEdge[],
+    forces: GraphForces,
+    seed?: LayoutSeed,
+  ) {
+    this.forces = forces
+    const degree = new Map<string, number>()
+    for (const edge of edges) {
+      degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
+      degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
+    }
+    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed)
+    this.byId = new Map(this.nodes.map((node) => [node.id, node]))
+    this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
+    this.interval = tickIntervalMs(this.nodes.length)
+    this.links = []
+    for (const edge of edges) {
+      const source = this.byId.get(edge.source)
+      const target = this.byId.get(edge.target)
+      if (source === undefined || target === undefined || source === target) continue
+      this.links.push({
+        source,
+        target,
+        bias: linkBiasOf(source.degree, target.degree),
+        baseStrength: linkStrengthOf(source.degree, target.degree),
+        strength: 0,
+        distance: forces.linkDistance,
+        weight: edge.weight,
+        tier: edge.tier,
+        relationType: edge.type,
+      })
+    }
+    this.applyForces()
+  }
+
+  /** 能量未衰减到阈值时为 true（还需要继续 tick）。 */
+  get cooling(): boolean {
+    return this.alpha >= ALPHA_MIN
+  }
+
+  /** 按节流间隔推进一步；返回是否仍在冷却，以及本帧是否真的前进。 */
+  advance(now: number): { cooling: boolean; ticked: boolean } {
+    if (!this.cooling) return { cooling: false, ticked: false }
+    if (now - this.lastTick < this.interval) return { cooling: true, ticked: false }
+    this.lastTick = now
+    this.step()
+    return { cooling: this.cooling, ticked: true }
+  }
+
+  /** 同步跑若干步，首屏先铺开再画，避免从种子球闪一下。 */
+  warmup(ticks: number): void {
+    for (let index = 0; index < ticks && this.cooling; index += 1) this.step()
+  }
+
+  /** 推进一步：先累加速度，再按预测位置消解碰撞，最后积分。 */
+  step(): void {
+    this.alpha += (this.alphaTarget - this.alpha) * ALPHA_DECAY
+    const alpha = this.alpha
+    const nodes = this.nodes
+
+    if (this.centerStrength !== 0) {
+      for (const node of nodes) {
+        node.vx -= node.x * this.centerStrength * alpha
+        node.vy -= node.y * this.centerStrength * alpha
+        node.vz -= node.z * this.centerStrength * alpha
+      }
+    }
+
+    for (const link of this.links) {
+      const source = link.source
+      const target = link.target
+      const x = target.x + target.vx - source.x - source.vx
+      const y = target.y + target.vy - source.y - source.vy
+      const z = target.z + target.vz - source.z - source.vz
+      const length = Math.sqrt(x * x + y * y + z * z)
+      if (length === 0) continue
+      const pull = ((length - link.distance) / length) * alpha * link.strength
+      // 轴投影越强，链接在 X 方向的回拉越弱：X 逐步交给字段投影，Y/Z 仍由链接聚类。
+      const fx = x * pull * (1 - this.axisAmount)
+      const fy = y * pull
+      const fz = z * pull
+      target.vx -= fx * link.bias
+      target.vy -= fy * link.bias
+      target.vz -= fz * link.bias
+      source.vx += fx * (1 - link.bias)
+      source.vy += fy * (1 - link.bias)
+      source.vz += fz * (1 - link.bias)
+    }
+
+    if (this.chargeStrength !== 0) {
+      if (nodes.length > QUADTREE_THRESHOLD) repelForce(nodes, alpha, this.chargeStrength)
+      else repelForceNaive(nodes, alpha, this.chargeStrength)
+    }
+
+    collideForce(nodes, this.radiusOf)
+
+    const cap = speedCapOf(this.forces.repel)
+    const axisAmount = this.axisAmount
+    for (const node of nodes) {
+      // 轴投影越强，越削弱 X 方向的速度：让 X 逐步让位给字段投影，不影响速度上限。
+      if (axisAmount > 0 && node.fx === null) node.vx *= 1 - axisAmount
+      const speed = Math.sqrt(node.vx * node.vx + node.vy * node.vy + node.vz * node.vz)
+      if (speed > cap) {
+        const scale = cap / speed
+        node.vx *= scale
+        node.vy *= scale
+        node.vz *= scale
+      }
+      if (node.fx === null) {
+        node.vx *= VELOCITY_DECAY
+        node.x += node.vx
+      } else {
+        node.x = node.fx
+        node.vx = 0
+      }
+      if (node.fy === null) {
+        node.vy *= VELOCITY_DECAY
+        node.y += node.vy
+      } else {
+        node.y = node.fy
+        node.vy = 0
+      }
+      if (node.fz === null) {
+        node.vz *= VELOCITY_DECAY
+        node.z += node.vz
+      } else {
+        node.z = node.fz
+        node.vz = 0
+      }
+    }
+
+    // 轴投影：把 X 朝字段目标插值，强度由 axisAmount 控制；拖拽钉住的节点不动。
+    // 跨度取当前 Y/Z 范围，保证投影后布局仍各向同性，不会被相机压成瘦条。
+    if (this.axisAmount > 0) {
+      let minY = Infinity
+      let maxY = -Infinity
+      let minZ = Infinity
+      let maxZ = -Infinity
+      for (const node of nodes) {
+        if (node.y < minY) minY = node.y
+        if (node.y > maxY) maxY = node.y
+        if (node.z < minZ) minZ = node.z
+        if (node.z > maxZ) maxZ = node.z
+      }
+      const span = Math.max(maxY - minY, maxZ - minZ, this.axisSpan)
+      const targets = this.axisTargets
+      const blend = this.axisAmount * AXIS_BLEND
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i]!
+        if (node.fx !== null) continue
+        const targetX = (targets[i]! - 0.5) * span
+        node.x += (targetX - node.x) * blend
+      }
+    }
+  }
+
+  /** 改力参数：不重建，只热更新并重新升温。 */
+  setForces(forces: GraphForces): void {
+    this.forces = forces
+    this.applyForces()
+    this.alpha = Math.max(this.alpha, REHEAT_ALPHA)
+    this.lastTick = 0
+  }
+
+  /**
+   * 钉住节点并保持高温，供拖拽使用。
+   * @param id - 节点 id
+   * @param x - 钉住的世界坐标 X
+   * @param y - 钉住的世界坐标 Y
+   * @param z - 钉住的世界坐标 Z
+   */
+  pin(id: string, x: number, y: number, z: number): void {
+    const node = this.byId.get(id)
+    if (node === undefined) return
+    node.fx = x
+    node.fy = y
+    node.fz = z
+    this.alpha = Math.max(this.alpha, REHEAT_ALPHA)
+    this.alphaTarget = REHEAT_ALPHA
+  }
+
+  /** 跟随指针移动钉住的节点。 */
+  movePin(id: string, x: number, y: number, z: number): void {
+    const node = this.byId.get(id)
+    if (node === undefined) return
+    node.fx = x
+    node.fy = y
+    node.fz = z
+  }
+
+  /** 松手：交还受力，能量自然冷却。 */
+  unpin(id: string): void {
+    const node = this.byId.get(id)
+    if (node === undefined) return
+    node.fx = null
+    node.fy = null
+    node.fz = null
+    this.alphaTarget = 0
+  }
+
+  /** 当前坐标表，供下一次重建复用。 */
+  positions(): LayoutSeed {
+    return new Map(this.nodes.map((node) => [node.id, { x: node.x, y: node.y, z: node.z }]))
+  }
+
+  private applyForces(): void {
+    this.centerStrength = this.forces.center === 0 ? 0 : sliderForce(this.forces.center)
+    this.chargeStrength = this.forces.repel === 0 ? 0 : -chargeOf(this.forces.repel)
+    this.axisAmount = this.forces.axisField === 'none' ? 0 : this.forces.axisStrength
+    this.axisSpan = this.forces.linkDistance * AXIS_SPAN_MULTIPLIER
+    this.axisTargets = axisValuesOf(this.nodes, this.forces.axisField)
+    const linkForce = this.forces.link === 0 ? 0 : sliderForce(this.forces.link)
+    const dataDriven = this.forces.dataDriven !== false
+    for (const link of this.links) {
+      const factors = dataDriven
+        ? edgeForceFactors(link.weight, link.tier, link.relationType)
+        : { strengthFactor: 1, distanceFactor: 1 }
+      link.strength = link.baseStrength * linkForce * factors.strengthFactor
+      link.distance = this.forces.linkDistance * factors.distanceFactor
+    }
+  }
+}

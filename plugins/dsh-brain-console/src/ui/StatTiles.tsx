@@ -40,6 +40,7 @@ interface StatProps {
 }
 
 function Stat({ label, value, hint, tone, spark, onClick }: StatProps): JSX.Element {
+  const className = 'bc-kpi'
   const content = (
     <>
       <span className="bc-kpi-label">{label}</span>
@@ -49,10 +50,15 @@ function Stat({ label, value, hint, tone, spark, onClick }: StatProps): JSX.Elem
     </>
   )
   if (onClick === undefined) {
-    return <div className="bc-kpi" data-tone={tone}>{content}</div>
+    return <div className={className} data-tone={tone}>{content}</div>
   }
   return (
-    <button type="button" className="bc-kpi bc-kpi-action" data-tone={tone} onClick={onClick}>
+    <button
+      type="button"
+      className={`${className} bc-kpi-action`}
+      data-tone={tone}
+      onClick={onClick}
+    >
       {content}
     </button>
   )

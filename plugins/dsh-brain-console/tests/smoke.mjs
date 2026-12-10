@@ -205,10 +205,16 @@ try {
     // 恢复「全部」，避免影响后续使用
     await page.locator('.bc-dock-level', { hasText: '全部' }).first().click()
     await page.waitForTimeout(200)
-    await page.getByRole('button', { name: '收起日志' }).click().catch(() => {})
+    await page.locator('.bc-dock').getByRole('button', { name: '收起日志' }).click()
+    await page.waitForTimeout(300)
+    const closed = await page.evaluate(() => window.localStorage.getItem('brain.console.prefs.v1'))
     if (active === null) throw new Error('级别过滤按钮没有激活')
     if (stored === null || !stored.includes('"logLevel":"error"')) throw new Error(`级别未持久化: ${stored}`)
-    return '已展开 · 错误级别过滤生效'
+    if (stored === null || !stored.includes('"logDockOpen":true') || !stored.includes('"lastLogUnit"')) {
+      throw new Error(`日志展开状态未记录: ${stored}`)
+    }
+    if (closed === null || !closed.includes('"logDockOpen":false')) throw new Error(`收起日志未记录: ${closed}`)
+    return '已展开 · 错误级别过滤生效 · 展开/收起状态已记忆'
   })
 
   await soft('宿主下发管理器地址配置', async () => {
@@ -257,6 +263,42 @@ try {
     if (!text.includes('趋势')) throw new Error(`标题不含「趋势」: ${text.slice(0, 40)}`)
     await closeOverlay()
     return '已打开'
+  })
+
+  await soft('依赖关系拓扑能打开', async () => {
+    await page.locator('.bc-header').getByRole('button', { name: '更多操作' }).click()
+    await page.waitForTimeout(400)
+    await page.locator('[role="menu"]').getByText('依赖关系…').click()
+    await page.waitForTimeout(800)
+    const dialog = page.getByRole('dialog')
+    if (!(await dialog.count())) throw new Error('对话框没打开')
+    const nodes = await dialog.locator('.bc-dep-node').count()
+    const edges = await dialog.locator('.bc-dep-edge').count()
+    if (nodes === 0) throw new Error('依赖图没有节点')
+    let interaction = ''
+    if (edges > 0) {
+      await dialog.locator('.bc-dep-edge-hit').first().hover()
+      await page.waitForTimeout(300)
+      const activeEdges = await dialog.locator('.bc-dep-edge[data-active="true"]').count()
+      if (activeEdges === 0) throw new Error('边悬停没有高亮')
+      const zoomBefore = await dialog.locator('.bc-dep-graph').getAttribute('viewBox')
+      await dialog.getByRole('button', { name: '放大' }).click()
+      await dialog.getByRole('button', { name: '放大' }).click()
+      await page.waitForTimeout(200)
+      const zoomAfter = await dialog.locator('.bc-dep-graph').getAttribute('viewBox')
+      if (zoomBefore === zoomAfter) throw new Error('缩放没有改变 viewBox')
+      await dialog.getByRole('button', { name: '重置' }).click()
+      interaction = ` · 悬停高亮 ${activeEdges} 边 · 缩放生效`
+    }
+    await dialog.locator('.bc-dep-node').first().click()
+    await page.waitForTimeout(700)
+    const detail = await page.locator('.bc-detail-list').count()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    if (detail === 0) throw new Error('点击节点没有打开单元详情')
+    return `${nodes} 个节点 · ${edges} 条依赖 · 点节点打开详情${interaction}`
   })
 
   await soft('单元 ⋯ 菜单能打开', async () => {
@@ -407,6 +449,35 @@ try {
       if ((await dialog.getByRole('button', { name: '清空历史' }).count()) === 0) {
         throw new Error('缺少清空历史按钮')
       }
+      if (historyRows > 0 && (await dialog.getByText('按天聚合').count()) === 0) {
+        throw new Error('历史列表没有按天聚合提示')
+      }
+      // 导出 CSV：应触发浏览器下载，文件名带 brain-checkup 前缀
+      const exportBtn = dialog.getByRole('button', { name: '导出 CSV' })
+      if ((await exportBtn.count()) === 0) throw new Error('缺少导出 CSV 按钮')
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 10000 }).catch(() => null),
+        exportBtn.first().click(),
+      ])
+      if (download === null) throw new Error('导出 CSV 没有触发下载')
+      const csvName = download.suggestedFilename()
+      if (!csvName.startsWith('brain-checkup-') || !csvName.endsWith('.csv')) {
+        throw new Error(`CSV 文件名异常: ${csvName}`)
+      }
+      extra += ` · CSV ${csvName}`
+      // 导出全量 JSON
+      const jsonBtn = dialog.getByRole('button', { name: '导出 JSON' })
+      if ((await jsonBtn.count()) === 0) throw new Error('缺少导出 JSON 按钮')
+      const [jsonDownload] = await Promise.all([
+        page.waitForEvent('download', { timeout: 10000 }).catch(() => null),
+        jsonBtn.first().click(),
+      ])
+      if (jsonDownload === null) throw new Error('导出 JSON 没有触发下载')
+      const jsonName = jsonDownload.suggestedFilename()
+      if (!jsonName.startsWith('brain-checkup-history-') || !jsonName.endsWith('.json')) {
+        throw new Error(`JSON 文件名异常: ${jsonName}`)
+      }
+      extra += ` · JSON ${jsonName}`
       const copyBtn = dialog.getByRole('button', { name: /复制摘要|已复制/ })
       if ((await copyBtn.count()) === 0) throw new Error('缺少复制摘要按钮')
       await copyBtn.click()
@@ -460,9 +531,12 @@ try {
   await soft('设置页面能打开并保存阈值', async () => {
     await page.locator('.bc-header').getByRole('button', { name: '设置' }).click()
     await page.waitForSelector('.bc-settings', { timeout: 10000 })
-    const inputs = page.locator('.bc-settings-input')
+    const settings = page.locator('.bc-settings')
+    const inputs = settings.locator('.bc-settings-input')
     const count = await inputs.count()
-    if (count !== 4) throw new Error(`设置输入框 ${count}，应为 4`)
+    if (count !== 6) throw new Error(`设置输入框 ${count}，应为 6`)
+    const dockToggle = await settings.getByRole('button', { name: /已开启|已关闭/ }).count()
+    if (dockToggle === 0) throw new Error('日志展开开关缺失')
     const gear = await page.locator('.bc-header').getByRole('button', { name: '设置' }).count()
     if (gear === 0) throw new Error('顶部缺少设置齿轮按钮')
     const pathGroup = await page.locator('.bc-settings-group', { hasText: '路径' }).count()
@@ -471,29 +545,32 @@ try {
     const oldHostNote = await page.getByText('宿主路径配置暂不可用').count()
     if (derived === 0 && oldHostNote === 0) throw new Error('路径组既没有派生信息也没有旧宿主提示')
     // 原样保存，避免改变真实阈值
-    await page.getByRole('button', { name: '保存磁盘阈值' }).click()
+    await settings.getByRole('button', { name: '保存磁盘阈值' }).click()
     await page.waitForTimeout(1200)
     const diskNotice = await page.locator('.bc-settings-notice').innerText().catch(() => '')
-    await page.getByRole('button', { name: '保存趋势阈值' }).click()
+    await settings.getByRole('button', { name: '保存趋势阈值' }).click()
     await page.waitForTimeout(1200)
     const trendNotice = await page.locator('.bc-settings-notice').innerText().catch(() => '')
+    await settings.getByRole('button', { name: '保存定时任务阈值' }).click()
+    await page.waitForTimeout(1200)
+    const cronNotice = await page.locator('.bc-settings-notice').innerText().catch(() => '')
     // 刷新间隔：切 10 秒 → 校验 localStorage → 切回 5 秒
-    await page.getByRole('button', { name: '10 秒' }).click()
+    await settings.getByRole('button', { name: '10 秒' }).click()
     await page.waitForTimeout(300)
     const storedTen = await page.evaluate(() => window.localStorage.getItem('brain.console.prefs.v1'))
-    await page.getByRole('button', { name: '5 秒' }).click()
+    await settings.getByRole('button', { name: '5 秒' }).click()
     await page.waitForTimeout(300)
     const storedFive = await page.evaluate(() => window.localStorage.getItem('brain.console.prefs.v1'))
     const uiNotice = await page.locator('.bc-settings-notice').innerText().catch(() => '')
     // 日志默认行数/级别
-    await page.getByRole('button', { name: '300 行' }).click()
-    await page.getByRole('button', { name: '错误' }).click()
+    await settings.getByRole('button', { name: '300 行' }).click()
+    await settings.getByRole('button', { name: '错误' }).click()
     await page.waitForTimeout(300)
     const logPrefs = await page.evaluate(() => window.localStorage.getItem('brain.console.prefs.v1'))
-    await page.getByRole('button', { name: '120 行' }).click()
-    await page.getByRole('button', { name: '全部' }).click()
+    await settings.getByRole('button', { name: '120 行' }).click()
+    await settings.getByRole('button', { name: '全部' }).click()
     // 分组顺序：第一组下移再移回
-    const orderRows = page.locator('.bc-settings-order-row')
+    const orderRows = settings.locator('.bc-settings-order-row')
     const orderCount = await orderRows.count()
     let orderMoved = false
     if (orderCount >= 2) {
@@ -513,11 +590,12 @@ try {
         guard += 1
       }
     }
-    await page.getByRole('button', { name: '返回面板' }).click()
+    await settings.getByRole('button', { name: '返回面板' }).click()
     await page.waitForTimeout(800)
     const back = await page.locator('.bc-header').count()
     if (!diskNotice.includes('已保存')) throw new Error(`磁盘阈值保存提示: ${diskNotice}`)
     if (!trendNotice.includes('已保存')) throw new Error(`趋势阈值保存提示: ${trendNotice}`)
+    if (!cronNotice.includes('已保存')) throw new Error(`定时任务阈值保存提示: ${cronNotice}`)
     if (back === 0) throw new Error('返回后面板不存在')
     if (storedTen === null || !storedTen.includes('10')) throw new Error(`刷新间隔未持久化: ${storedTen}`)
     if (storedFive === null || !storedFive.includes('5')) throw new Error(`刷新间隔恢复失败: ${storedFive}`)
@@ -525,7 +603,48 @@ try {
     if (logPrefs === null || !logPrefs.includes('"logLines":300') || !logPrefs.includes('"logLevel":"error"')) {
       throw new Error(`日志偏好未持久化: ${logPrefs}`)
     }
-    return `${count} 个输入 · 齿轮入口 · 路径组 ${pathGroup}${derived > 0 ? '（已派生）' : '（旧宿主提示）'} · 保存提示「${diskNotice.trim()} / ${trendNotice.trim()}」· 间隔切 10s→5s · 日志 300/错误 · 分组移动 ${orderMoved} · 返回正常`
+    return `${count} 个输入 · 齿轮入口 · 路径组 ${pathGroup}${derived > 0 ? '（已派生）' : '（旧宿主提示）'} · 保存提示「${diskNotice.trim()} / ${cronNotice.trim()} / ${trendNotice.trim()}」· 间隔切 10s→5s · 日志 300/错误 · 分组移动 ${orderMoved} · 返回正常`
+  })
+
+  await soft('神经全景图能打开并缩放', async () => {
+    await page.locator('.bc-header').getByRole('button', { name: '图谱' }).click()
+    await page.waitForSelector('.bc-graph-canvas', { timeout: 20000 })
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.bc-graph-canvas')
+      return el !== null && Number(el.getAttribute('data-nodes')) > 0
+    }, { timeout: 30000 })
+    const canvas = page.locator('.bc-graph-canvas')
+    const nodes = Number(await canvas.getAttribute('data-nodes'))
+    const edgesBefore = Number(await canvas.getAttribute('data-edges'))
+    const zoomBefore = await canvas.getAttribute('data-zoom')
+    const stats = (await page.locator('.bc-graph-stats').innerText()).trim()
+    if (!stats.includes('边')) throw new Error(`统计行异常: ${stats}`)
+    await page.locator('.bc-graph').getByRole('button', { name: '放大' }).click()
+    await page.waitForTimeout(400)
+    const zoomAfter = await canvas.getAttribute('data-zoom')
+    if (zoomAfter === zoomBefore) throw new Error('放大没有改变缩放')
+    let edgesAfter = edgesBefore
+    const nodeButtons = await page.locator('.bc-graph-node-btn').all()
+    for (const button of nodeButtons.slice(0, 3)) {
+      await button.click()
+      await page.waitForTimeout(1500)
+      edgesAfter = Number(await canvas.getAttribute('data-edges'))
+      if (edgesAfter > edgesBefore) break
+    }
+    if (!(edgesAfter > edgesBefore)) throw new Error(`点击节点未展开边: ${edgesBefore} → ${edgesAfter}`)
+    // 搜索 → 选中 → 详情
+    await page.locator('.bc-graph-search-input').fill('brain')
+    await page.waitForSelector('.bc-graph-search-item', { timeout: 10000 })
+    const searchCount = await page.locator('.bc-graph-search-item').count()
+    await page.locator('.bc-graph-search-item').first().click()
+    await page.waitForTimeout(2000)
+    const selected = (await page.locator('.bc-graph-selected').innerText()).trim()
+    if (!selected.includes('度数')) throw new Error(`选中节点详情缺失: ${selected.slice(0, 80)}`)
+    const selectedId = await canvas.getAttribute('data-selected')
+    if (!selectedId) throw new Error('canvas 未记录选中节点')
+    await page.locator('.bc-graph').getByRole('button', { name: '返回面板' }).click()
+    await page.waitForTimeout(600)
+    return `${nodes} 节点 · ${edgesBefore}→${edgesAfter} 边 · 缩放 ${zoomBefore}→${zoomAfter} · 搜索 ${searchCount} · 选中 ${selectedId.slice(0, 18)}`
   })
 
   await soft('首页分组可折叠且记忆', async () => {
@@ -547,6 +666,8 @@ try {
 
   await soft('磁盘低余量时顶部出现告警', async () => {
     const mock = async (totalGb, freeGb) => {
+      // 先移除旧 handler 再注册新的，避免第二次 mock 未生效时仍命中旧数据
+      await page.unroute('**/storage/summary*')
       await page.route('**/storage/summary*', (route) => route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -559,14 +680,23 @@ try {
           thresholds: { warn_gb: 10, critical_percent: 2 },
         }),
       }))
+      // route 注册是异步的；给 mock 一点时间生效
+      await page.waitForTimeout(250)
     }
     const refresh = async () => {
       await page.locator('.bc-header').getByRole('button', { name: '刷新' }).first().click()
       await page.waitForTimeout(2200)
     }
+    const waitFree = async (gb) => {
+      await page.waitForFunction((value) => {
+        const chip = document.querySelector('.bc-header-alert')
+        return chip !== null && (chip.textContent ?? '').includes(`${value} GB`)
+      }, gb, { timeout: 6000 }).catch(() => {})
+    }
     // 红档：可用 2GB / 总量 653GB → 占比 0.3% < 2%
     await mock(653, 2)
     await refresh()
+    await waitFree('2.0')
     const redChip = page.locator('.bc-header-alert', { hasText: '磁盘可用' })
     const redCount = await redChip.count()
     const redTone = redCount > 0 ? await redChip.first().getAttribute('data-tone') : null
@@ -574,6 +704,7 @@ try {
     // 黄档：可用 8GB / 总量 200GB → 占比 4% ≥ 2%，但 8GB < 10GB
     await mock(200, 8)
     await refresh()
+    await waitFree('8.0')
     const yellowTone = (await redChip.count()) > 0 ? await redChip.first().getAttribute('data-tone') : null
     let opened = 0
     if ((await redChip.count()) > 0) {
