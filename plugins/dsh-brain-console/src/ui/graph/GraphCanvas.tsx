@@ -26,16 +26,10 @@ export interface GraphCanvasProps {
   visibleIds: ReadonlySet<string>
   selectedId: string | null
   hint: string
-  /** 是否绘制节点标签；模块总览只画团标签。 */
-  showNodeLabels?: boolean
-  /** 模块总览的团标签（世界坐标）。 */
-  groupLabels?: readonly { name: string; count: number; radius: number; x: number; y: number; z: number }[]
   /** 点击节点（区分于拖拽）。 */
   onActivate: (id: string) => void
   /** 画布帧循环的唤醒入口，视图层在相机/选中变化后调用。 */
   wakeRef: MutableRefObject<() => void>
-  /** 画布尺寸变化（侧栏/窗口）后通知视图重新取景。 */
-  onResize?: () => void
 }
 
 /**
@@ -100,7 +94,6 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       scene.resize(width, height, dpr)
       labelCanvas.width = Math.max(1, Math.round(width * dpr))
       labelCanvas.height = Math.max(1, Math.round(height * dpr))
-      propsRef.current.onResize?.()
       dirty = true
     }
 
@@ -169,23 +162,21 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       const neighbours = neighboursOf(current.edges, hoveredId)
       const candidates: LabelNode[] = []
       const byId = new Map<string, LabelNode>()
-      if (current.showNodeLabels !== false) {
-        for (const node of current.layout.positionsRef.current) {
-          if (!current.visibleIds.has(node.id)) continue
-          const projected = projectPoint(camera, node, view)
-          if (projected === null) continue
-          if (projected.x < -300 || projected.x > width + 300 || projected.y < -300 || projected.y > height + 300) continue
-          const candidate: LabelNode = {
-            id: node.id,
-            label: node.label,
-            x: projected.x,
-            y: projected.y,
-            radius: Math.max(2, node.radius * current.display.nodeScale * projected.scale),
-            degree: node.degree,
-          }
-          candidates.push(candidate)
-          byId.set(candidate.id, candidate)
+      for (const node of current.layout.positionsRef.current) {
+        if (!current.visibleIds.has(node.id)) continue
+        const projected = projectPoint(camera, node, view)
+        if (projected === null) continue
+        if (projected.x < -300 || projected.x > width + 300 || projected.y < -300 || projected.y > height + 300) continue
+        const candidate: LabelNode = {
+          id: node.id,
+          label: node.label,
+          x: projected.x,
+          y: projected.y,
+          radius: Math.max(2, node.radius * current.display.nodeScale * projected.scale),
+          degree: node.degree,
         }
+        candidates.push(candidate)
+        byId.set(candidate.id, candidate)
       }
       labelContext.font = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif'
       labelContext.textAlign = 'center'
@@ -205,26 +196,6 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         labelContext.globalAlpha = active ? 1 : faded ? 0.12 : alpha
         labelContext.fillStyle = active ? current.palette.labelActive : current.palette.label
         labelContext.fillText(label.text, label.x, labelTop(node))
-      }
-      // 模块总览：在每团投影中心写「团名 · 节点数」。
-      if (current.groupLabels !== undefined && current.groupLabels.length > 0) {
-        labelContext.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif'
-        labelContext.textAlign = 'center'
-        labelContext.textBaseline = 'middle'
-        labelContext.fillStyle = current.palette.labelActive
-        for (const group of current.groupLabels) {
-          const projected = projectPoint(camera, group, view)
-          if (projected === null) continue
-          if (projected.x < -200 || projected.x > width + 200) continue
-          const text = `${group.name} · ${group.count}`
-          const y = Math.max(14, projected.y - group.radius * projected.scale - 10)
-          labelContext.globalAlpha = 0.95
-          labelContext.lineWidth = 3
-          labelContext.strokeStyle = current.palette.bg
-          labelContext.strokeText(text, projected.x, y)
-          labelContext.fillStyle = current.palette.labelActive
-          labelContext.fillText(text, projected.x, y)
-        }
       }
       labelContext.globalAlpha = 1
     }
