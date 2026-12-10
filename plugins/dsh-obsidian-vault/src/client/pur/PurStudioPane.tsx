@@ -118,7 +118,7 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3000)
   }, [])
 
-  const scheduleSave = usePurScheduledSave({
+  const { schedule: scheduleSave, saveNow } = usePurScheduledSave({
     path,
     t,
     askConfirm: ask.askConfirm,
@@ -126,6 +126,17 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     controllerRef,
     clientSettingsRef,
   })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        saveNow()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [saveNow])
 
   const sink = useMemo(
     () =>
@@ -299,8 +310,8 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     return () => {
       cancelled = true
       const controller = controllerRef.current
-      if (controller !== null) {
-        // Best-effort flush of the outgoing document.
+      if (controller !== null && clientSettingsRef.current.autoSaveEnabled) {
+        // Best-effort flush of the outgoing document when autosave is on.
         void saveStudioDocument(path, { elements: controller.state.elements, viewState: controller.state.view }).catch(() => undefined)
       }
     }

@@ -542,6 +542,12 @@ export interface PurClientSettingsDto {
   gridOpacity: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled: boolean
+  /** Whether alignment guides are drawn. */
+  showGuides: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes: number
   /** Snap radius in screen pixels. */
   snapDistance: number
   /** Auto-pan speed ceiling in world units per frame. */
@@ -590,6 +596,12 @@ export interface PurSettingsPatch {
   gridOpacity?: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled?: boolean
+  /** Whether alignment guides are drawn. */
+  showGuides?: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled?: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes?: number
   /** Snap radius in screen pixels. */
   snapDistance?: number
   /** Auto-pan speed ceiling in world units per frame. */
