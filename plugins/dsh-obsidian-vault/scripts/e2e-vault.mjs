@@ -213,7 +213,16 @@ try {
   await page.waitForTimeout(300)
   await shot('05-settings-dialog')
 
-  await page.locator('button[aria-label="打开 Pur Studio"]').click({ force: true })
+  const existingCanvas = page.getByText('新画布.PurStudio', { exact: true }).first()
+  if (await existingCanvas.count() > 0) {
+    await existingCanvas.click()
+    await page.locator('button[aria-label="文件"]').first().click({ force: true })
+  } else {
+    await page.locator('button[aria-label="打开 Pur Studio"]').click({ force: true })
+    await page.waitForTimeout(300)
+    await page.locator('[role="dialog"] input').first().fill('E2E 临时画布')
+    await page.getByRole('button', { name: '确定' }).first().click({ force: true })
+  }
   await page.waitForTimeout(3000)
   assert.equal(chunkRequests.length, 1, `expected one Pūr chunk request, got ${chunkRequests.length}`)
   assert.ok(chunkRequests[0]?.includes('client.pur.js'), 'chunk URL is wrong')
