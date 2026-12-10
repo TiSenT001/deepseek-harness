@@ -37276,7 +37276,7 @@ void main() {
 		* @param props - 当前力参数与回调
 		* @returns 布局浮层
 		*/
-		function GraphLayoutMenu({ forces, onChange, onReset }) {
+		function GraphLayoutMenu({ forces, onChange, onReset, cluster, onCluster }) {
 			const patch = (next) => onChange({
 				...forces,
 				...next
@@ -37327,6 +37327,28 @@ void main() {
 								max: FORCE_RANGES.center.max,
 								step: FORCE_RANGES.center.step,
 								onChange: (value) => patch({ center: value })
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "bc-graph-pop-section",
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-pop-title",
+								children: "分组"
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: "bc-graph-toggle",
+								role: "switch",
+								"aria-checked": cluster,
+								"data-on": cluster || void 0,
+								onClick: () => onCluster(!cluster),
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-graph-toggle-knob" }), "按网络分团"]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: "bc-graph-pop-note",
+								children: "每个 network 一团，关闭后回到单球布局"
 							})
 						]
 					}),
@@ -37470,7 +37492,9 @@ void main() {
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphLayoutMenu, {
 						forces: props.forces,
 						onChange: props.onForces,
-						onReset: props.onResetForces
+						onReset: props.onResetForces,
+						cluster: props.cluster,
+						onCluster: props.onCluster
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-graph-toolbar-spacer" }),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -37510,6 +37534,69 @@ void main() {
 					})
 				]
 			});
+		}
+		//#endregion
+		//#region src/ui/graph/layout/clusters.ts
+		/** 黄金角，用于把团中心均匀铺到球面上。 */
+		const GOLDEN_ANGLE$1 = Math.PI * (3 - Math.sqrt(5));
+		/** 团中心所在球半径：团之间留出足够空隙。 */
+		const CLUSTER_SPHERE_RADIUS = 1500;
+		/**
+		* 按边的主导 network 分团。
+		* @param nodes - 全量节点
+		* @param edges - 全量边
+		* @returns 分团映射与团中心
+		*/
+		function networkClusters(nodes, edges) {
+			const scores = /* @__PURE__ */ new Map();
+			const add = (id, network, weight) => {
+				const map = scores.get(id) ?? /* @__PURE__ */ new Map();
+				map.set(network, (map.get(network) ?? 0) + weight);
+				scores.set(id, map);
+			};
+			for (const edge of edges) {
+				const network = edge.network !== null && edge.network !== void 0 && edge.network.length > 0 ? edge.network : "未分组";
+				const weight = Number.isFinite(edge.weight) ? Math.max(.01, edge.weight) : .01;
+				add(edge.source, network, weight);
+				add(edge.target, network, weight);
+			}
+			const of = /* @__PURE__ */ new Map();
+			const counts = /* @__PURE__ */ new Map();
+			for (const node of nodes) {
+				const map = scores.get(node.id);
+				let best = "未分组";
+				let bestScore = -1;
+				if (map !== void 0) {
+					for (const [network, score] of map) if (score > bestScore) {
+						best = network;
+						bestScore = score;
+					}
+				}
+				of.set(node.id, best);
+				counts.set(best, (counts.get(best) ?? 0) + 1);
+			}
+			const names = [...counts.entries()].map(([name, count]) => ({
+				name,
+				count
+			})).sort((left, right) => right.count - left.count);
+			const centers = /* @__PURE__ */ new Map();
+			const total = Math.max(1, names.length);
+			names.forEach((item, index) => {
+				const y = 1 - 2 * (index + .5) / total;
+				const ring = Math.sqrt(Math.max(0, 1 - y * y));
+				const angle = GOLDEN_ANGLE$1 * index;
+				const radius = CLUSTER_SPHERE_RADIUS + Math.sqrt(item.count) * 10;
+				centers.set(item.name, {
+					x: Math.cos(angle) * ring * radius,
+					y: y * radius,
+					z: Math.sin(angle) * ring * radius
+				});
+			});
+			return {
+				of,
+				centers,
+				names
+			};
 		}
 		//#endregion
 		//#region src/ui/graph/layout/octree.ts
@@ -37860,7 +37947,7 @@ void main() {
 		* @param degreeOf - 可见度数（只统计当前显示的边）
 		* @returns 带初始坐标、零速度与半径的仿真节点
 		*/
-		function seedNodes(nodes, edges, degreeOf, seed) {
+		function seedNodes(nodes, edges, degreeOf, seed, clusters) {
 			const count = Math.max(1, nodes.length);
 			const spacing = Math.cbrt(WORLD_SIZE / count) * .62;
 			const neighbours = /* @__PURE__ */ new Map();
@@ -37912,6 +37999,11 @@ void main() {
 					const angle = index * GOLDEN_ANGLE;
 					return place(x + Math.cos(angle) * spacing * .35, y + Math.sin(angle * 1.7) * spacing * .3, z + Math.sin(angle) * spacing * .35);
 				}
+				const center = clusters === void 0 ? void 0 : clusters.centers.get(clusters.of.get(node.id) ?? "");
+				if (center !== void 0) {
+					const clusterSpread = Math.max(140, spacing * 12);
+					return place(center.x + (hash01(index * 3 + 1) - .5) * clusterSpread, center.y + (hash01(index * 3 + 2) - .5) * clusterSpread, center.z + (hash01(index * 3 + 3) - .5) * clusterSpread);
+				}
 				const spread = spacing * Math.cbrt(count) * 1.5;
 				return place((hash01(index * 3 + 1) - .5) * spread, (hash01(index * 3 + 2) - .5) * spread, (hash01(index * 3 + 3) - .5) * spread);
 			});
@@ -37931,6 +38023,8 @@ void main() {
 			interval;
 			/** 大图的能量衰减更快：全量图约 70 tick 就停止，避免长时间占满主线程。 */
 			alphaDecay;
+			/** 每个节点的团心坐标（xyz 连续存储）；空数组表示不分团。 */
+			clusterPositions;
 			forces;
 			alphaTarget = 0;
 			centerStrength = 0;
@@ -37948,16 +38042,24 @@ void main() {
 			* @param forces - 力参数
 			* @param seed - 上一次布局坐标
 			*/
-			constructor(nodes, edges, forces, seed) {
+			constructor(nodes, edges, forces, seed, clusters) {
 				this.forces = forces;
 				const degree = /* @__PURE__ */ new Map();
 				for (const edge of edges) {
 					degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
 					degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
 				}
-				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed);
+				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, clusters);
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
+				this.clusterPositions = new Float64Array(clusters === void 0 ? 0 : this.nodes.length * 3);
+				if (clusters !== void 0) for (let index = 0; index < this.nodes.length; index += 1) {
+					const center = clusters.centers.get(clusters.of.get(this.nodes[index].id) ?? "");
+					if (center === void 0) continue;
+					this.clusterPositions[index * 3] = center.x;
+					this.clusterPositions[index * 3 + 1] = center.y;
+					this.clusterPositions[index * 3 + 2] = center.z;
+				}
 				this.interval = tickIntervalMs(this.nodes.length);
 				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 60) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
 				this.links = [];
@@ -37966,6 +38068,7 @@ void main() {
 					const source = this.byId.get(edge.source);
 					const target = this.byId.get(edge.target);
 					if (source === void 0 || target === void 0 || source === target) continue;
+					if (clusters !== void 0 && clusters.of.get(edge.source) !== clusters.of.get(edge.target)) continue;
 					this.links.push({
 						source,
 						target,
@@ -38010,7 +38113,16 @@ void main() {
 				this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay;
 				const alpha = this.alpha;
 				const nodes = this.nodes;
-				if (this.centerStrength !== 0) for (const node of nodes) {
+				if (this.clusterPositions.length > 0) {
+					const pull = .08 * alpha;
+					for (let index = 0; index < nodes.length; index += 1) {
+						const node = nodes[index];
+						const base = index * 3;
+						node.vx += (this.clusterPositions[base] - node.x) * pull;
+						node.vy += (this.clusterPositions[base + 1] - node.y) * pull;
+						node.vz += (this.clusterPositions[base + 2] - node.z) * pull;
+					}
+				} else if (this.centerStrength !== 0) for (const node of nodes) {
 					node.vx -= node.x * this.centerStrength * alpha;
 					node.vy -= node.y * this.centerStrength * alpha;
 					node.vz -= node.z * this.centerStrength * alpha;
@@ -38187,16 +38299,21 @@ void main() {
 		* @param input - 可见节点、边与力参数
 		* @returns 坐标引用与拖拽动作
 		*/
-		function useGraphLayout({ nodes, edges, forces }) {
+		function useGraphLayout({ nodes, edges, forces, clusters }) {
 			const simRef = (0, react.useRef)(null);
 			const positionsRef = (0, react.useRef)([]);
 			const forcesRef = (0, react.useRef)(forces);
 			forcesRef.current = forces;
+			const clusterKey = clusters === null || clusters === void 0 ? "" : clusters.names.map((item) => item.name).join(",");
 			const signature = (0, react.useMemo)(() => {
 				const nodeIds = nodes.map((node) => node.id).sort();
 				const edgeKeys = edges.map((edge) => edge.source < edge.target ? `${edge.source}|${edge.target}` : `${edge.target}|${edge.source}`).sort();
-				return `${nodeIds.join("\n")}\u0000${edgeKeys.join("\n")}`;
-			}, [nodes, edges]);
+				return `${clusterKey}\u0000${nodeIds.join("\n")}\u0000${edgeKeys.join("\n")}`;
+			}, [
+				nodes,
+				edges,
+				clusterKey
+			]);
 			/** 已经作用到当前仿真的力参数对象；引用相同说明构造函数已应用过。 */
 			const appliedForces = (0, react.useRef)(forces);
 			(0, react.useEffect)(() => {
@@ -38206,7 +38323,7 @@ void main() {
 					return;
 				}
 				const seed = simRef.current === null ? void 0 : simRef.current.positions();
-				const simulation = new Simulation(nodes, edges, forcesRef.current, seed);
+				const simulation = new Simulation(nodes, edges, forcesRef.current, seed, clusters ?? void 0);
 				if (seed === void 0 && nodes.length <= 5e3) simulation.warmup(WARMUP_TICKS);
 				simRef.current = simulation;
 				positionsRef.current = simulation.nodes;
@@ -38241,7 +38358,10 @@ void main() {
 		* 图谱偏好：力参数存本机 localStorage，只影响浏览效果，不写大脑数据。
 		*/
 		/** 默认偏好。 */
-		const DEFAULT_GRAPH_SETTINGS = { forces: DEFAULT_FORCES };
+		const DEFAULT_GRAPH_SETTINGS = {
+			forces: DEFAULT_FORCES,
+			cluster: true
+		};
 		/** 固定的显示参数：不开放调节，避免工具栏堆开关。 */
 		const GRAPH_DISPLAY = {
 			nodeScale: 1,
@@ -38258,13 +38378,19 @@ void main() {
 				const raw = window.localStorage.getItem(STORAGE_KEY);
 				if (raw !== null) {
 					const parsed = JSON.parse(raw);
-					return { forces: parsed.forces === void 0 ? DEFAULT_GRAPH_SETTINGS.forces : clampForces({
-						...DEFAULT_FORCES,
-						...parsed.forces
-					}) };
+					return {
+						forces: parsed.forces === void 0 ? DEFAULT_GRAPH_SETTINGS.forces : clampForces({
+							...DEFAULT_FORCES,
+							...parsed.forces
+						}),
+						cluster: typeof parsed.cluster === "boolean" ? parsed.cluster : DEFAULT_GRAPH_SETTINGS.cluster
+					};
 				}
 			} catch {}
-			return { forces: { ...DEFAULT_FORCES } };
+			return {
+				forces: { ...DEFAULT_FORCES },
+				cluster: DEFAULT_GRAPH_SETTINGS.cluster
+			};
 		}
 		/**
 		* 合并并保存偏好。
@@ -38273,7 +38399,10 @@ void main() {
 		*/
 		function saveGraphSettings(patch) {
 			const current = loadGraphSettings();
-			const next = { forces: clampForces(patch.forces ?? current.forces) };
+			const next = {
+				forces: clampForces(patch.forces ?? current.forces),
+				cluster: patch.cluster ?? current.cluster
+			};
 			try {
 				window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 			} catch {}
@@ -38625,10 +38754,12 @@ void main() {
 				relations,
 				networks
 			]);
+			const clusters = (0, react.useMemo)(() => data.sample === null ? null : networkClusters(data.sample.nodes, data.sample.edges), [data.sample]);
 			const layout = useGraphLayout({
 				nodes: data.sample?.nodes ?? EMPTY_NODES,
 				edges: data.sample?.edges ?? [],
-				forces: settings.forces
+				forces: settings.forces,
+				clusters: settings.cluster ? clusters : null
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
 			const camera = useOrbitCamera((0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]), layout.isCooling, layout.positionOf);
@@ -38829,7 +38960,9 @@ void main() {
 						},
 						forces: settings.forces,
 						onForces: (forces) => updateSettings({ forces }),
-						onResetForces: () => updateSettings({ forces: DEFAULT_FORCES })
+						onResetForces: () => updateSettings({ forces: DEFAULT_FORCES }),
+						cluster: settings.cluster,
+						onCluster: (cluster) => updateSettings({ cluster })
 					}),
 					data.error !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-backup-error bc-graph-error",

@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { GraphEdge, GraphNode } from '../api.ts'
+import type { GraphClusters } from './clusters.ts'
 import type { GraphForces } from './forces.ts'
 import { Simulation, type SimNode } from './simulation.ts'
 
@@ -12,6 +13,8 @@ export interface GraphLayoutInput {
   nodes: readonly GraphNode[]
   edges: readonly GraphEdge[]
   forces: GraphForces
+  /** 分团信息；null/undefined 表示单球布局。 */
+  clusters?: GraphClusters | null
 }
 
 /** 布局仿真最小接口：力导向仿真与静态球面布局都满足。 */
@@ -45,19 +48,22 @@ const WARMUP_TICKS = 30
  * @param input - 可见节点、边与力参数
  * @returns 坐标引用与拖拽动作
  */
-export function useGraphLayout({ nodes, edges, forces }: GraphLayoutInput): GraphLayoutApi {
+export function useGraphLayout({ nodes, edges, forces, clusters }: GraphLayoutInput): GraphLayoutApi {
   const simRef = useRef<Simulation | null>(null)
   const positionsRef = useRef<readonly SimNode[]>([])
   const forcesRef = useRef(forces)
   forcesRef.current = forces
 
+  const clusterKey = clusters === null || clusters === undefined
+    ? ''
+    : clusters.names.map((item) => item.name).join(',')
   const signature = useMemo(() => {
     const nodeIds = nodes.map((node) => node.id).sort()
     const edgeKeys = edges
       .map((edge) => (edge.source < edge.target ? `${edge.source}|${edge.target}` : `${edge.target}|${edge.source}`))
       .sort()
-    return `${nodeIds.join('\n')}\u0000${edgeKeys.join('\n')}`
-  }, [nodes, edges])
+    return `${clusterKey}\u0000${nodeIds.join('\n')}\u0000${edgeKeys.join('\n')}`
+  }, [nodes, edges, clusterKey])
 
   /** 已经作用到当前仿真的力参数对象；引用相同说明构造函数已应用过。 */
   const appliedForces = useRef(forces)
@@ -69,7 +75,7 @@ export function useGraphLayout({ nodes, edges, forces }: GraphLayoutInput): Grap
       return
     }
     const seed = simRef.current === null ? undefined : simRef.current.positions()
-    const simulation = new Simulation(nodes, edges, forcesRef.current, seed)
+    const simulation = new Simulation(nodes, edges, forcesRef.current, seed, clusters ?? undefined)
     // 首次布局同步预热；沿用旧坐标的重建不需要，否则图会突然散开。
     // 全量图 (>5000) 预热会阻塞首帧，直接交给帧循环渐进收敛。
     if (seed === undefined && nodes.length <= 5000) simulation.warmup(WARMUP_TICKS)

@@ -17,11 +17,14 @@ export interface GraphDisplay {
 export interface GraphSettings {
   /** 力导向参数。 */
   forces: GraphForces
+  /** 按模块分团；false 时回到单球布局。 */
+  cluster: boolean
 }
 
 /** 默认偏好。 */
 export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   forces: DEFAULT_FORCES,
+  cluster: true,
 }
 
 /** 固定的显示参数：不开放调节，避免工具栏堆开关。 */
@@ -45,12 +48,13 @@ export function loadGraphSettings(): GraphSettings {
       const forces = parsed.forces === undefined
         ? DEFAULT_GRAPH_SETTINGS.forces
         : clampForces({ ...DEFAULT_FORCES, ...parsed.forces })
-      return { forces }
+      const cluster = typeof parsed.cluster === 'boolean' ? parsed.cluster : DEFAULT_GRAPH_SETTINGS.cluster
+      return { forces, cluster }
     }
   } catch {
     // localStorage 被禁用或 JSON 损坏：用默认值
   }
-  return { forces: { ...DEFAULT_FORCES } }
+  return { forces: { ...DEFAULT_FORCES }, cluster: DEFAULT_GRAPH_SETTINGS.cluster }
 }
 
 /**
@@ -62,6 +66,7 @@ export function saveGraphSettings(patch: Partial<GraphSettings>): GraphSettings 
   const current = loadGraphSettings()
   const next: GraphSettings = {
     forces: clampForces(patch.forces ?? current.forces),
+    cluster: patch.cluster ?? current.cluster,
   }
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))

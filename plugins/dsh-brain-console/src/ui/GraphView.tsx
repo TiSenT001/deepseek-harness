@@ -11,6 +11,7 @@ import { GraphSidebar } from './graph/GraphSidebar.tsx'
 import { GraphToolbar } from './graph/GraphToolbar.tsx'
 import { BackIcon, PanelIcon } from './graph/icons.tsx'
 import { DEFAULT_FORCES } from './graph/layout/forces.ts'
+import { networkClusters } from './graph/layout/clusters.ts'
 import { useGraphLayout } from './graph/layout/useLayout.ts'
 import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
@@ -71,10 +72,15 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return { nodes, edges }
   }, [data.sample, types, relations, networks])
 
+  const clusters = useMemo(
+    () => (data.sample === null ? null : networkClusters(data.sample.nodes, data.sample.edges)),
+    [data.sample],
+  )
   const layout = useGraphLayout({
     nodes: data.sample?.nodes ?? EMPTY_NODES,
     edges: data.sample?.edges ?? [],
     forces: settings.forces,
+    clusters: settings.cluster ? clusters : null,
   })
   const visibleIds = useMemo(
     () => new Set(visible.nodes.map((node) => node.id)),
@@ -292,6 +298,8 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
         forces={settings.forces}
         onForces={(forces) => updateSettings({ forces })}
         onResetForces={() => updateSettings({ forces: DEFAULT_FORCES })}
+        cluster={settings.cluster}
+        onCluster={(cluster) => updateSettings({ cluster })}
       />
 
       {data.error !== null && (

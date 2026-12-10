@@ -8,6 +8,9 @@ export interface GraphLayoutMenuProps {
   forces: GraphForces
   onChange: (forces: GraphForces) => void
   onReset: () => void
+  /** 是否按网络分团。 */
+  cluster: boolean
+  onCluster: (cluster: boolean) => void
 }
 
 /**
@@ -15,7 +18,7 @@ export interface GraphLayoutMenuProps {
  * @param props - 当前力参数与回调
  * @returns 布局浮层
  */
-export function GraphLayoutMenu({ forces, onChange, onReset }: GraphLayoutMenuProps): JSX.Element {
+export function GraphLayoutMenu({ forces, onChange, onReset, cluster, onCluster }: GraphLayoutMenuProps): JSX.Element {
   const patch = (next: Partial<GraphForces>): void => onChange({ ...forces, ...next })
   return (
     <GraphPopover label="布局" icon={SlidersIcon} width={248}>
@@ -56,6 +59,23 @@ export function GraphLayoutMenu({ forces, onChange, onReset }: GraphLayoutMenuPr
           step={FORCE_RANGES.center.step}
           onChange={(value) => patch({ center: value })}
         />
+      </div>
+      <div className="bc-graph-pop-section">
+        <span className="bc-graph-pop-title">分组</span>
+        <button
+          type="button"
+          className="bc-graph-toggle"
+          role="switch"
+          aria-checked={cluster}
+          data-on={cluster || undefined}
+          onClick={() => onCluster(!cluster)}
+        >
+          <span className="bc-graph-toggle-knob" />
+          按网络分团
+        </button>
+        <span className="bc-graph-pop-note">
+          每个 network 一团，关闭后回到单球布局
+        </span>
       </div>
       <div className="bc-graph-pop-section">
         <span className="bc-graph-pop-title">数据</span>

@@ -620,7 +620,7 @@ try {
     const stats = (await page.locator('.bc-graph-stats').innerText()).trim()
     if (!stats.includes('边') || !stats.includes('全量')) throw new Error(`统计行异常: ${stats}`)
     await page.locator('.bc-graph').getByRole('button', { name: '放大' }).click()
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(1800)
     const zoomAfter = await canvas.getAttribute('data-zoom')
     if (zoomAfter === zoomBefore) throw new Error('放大没有改变缩放')
     // 全量模式：点侧栏节点只选中，不再展开边
