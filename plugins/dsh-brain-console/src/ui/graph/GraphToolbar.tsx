@@ -25,6 +25,8 @@ export interface GraphToolbarProps {
   forces: GraphForces
   onForces: (forces: GraphForces) => void
   onResetForces: () => void
+  /** 总览隐藏力导向布局菜单。 */
+  showLayout?: boolean
   onZoomIn: () => void
   onZoomOut: () => void
   onResetView: () => void
@@ -105,7 +107,9 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
         )}
       </div>
       <GraphFilterMenu {...props.filters} />
-      <GraphLayoutMenu forces={props.forces} onChange={props.onForces} onReset={props.onResetForces} />
+      {props.showLayout !== false && (
+        <GraphLayoutMenu forces={props.forces} onChange={props.onForces} onReset={props.onResetForces} />
+      )}
       <span className="bc-graph-toolbar-spacer" />
       <div className="bc-graph-zoom" role="group" aria-label="视图缩放">
         <span className="bc-graph-value">{props.zoom.toFixed(2)}×</span>

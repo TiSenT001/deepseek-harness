@@ -1,6 +1,6 @@
 /**
- * 神经全景视图：全量节点与边，静态球面布局，只读浏览大脑图谱。
- * 相机、渲染、输入各自独立，本文件只做数据组合与交互编排。
+ * 神经全景视图：全量图谱先按模块分成点云团，点击团块进入模块内部力导向图。
+ * 总览不画边；钻取后只画该模块内部节点/边。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IconButton } from './IconButton.tsx'
@@ -12,6 +12,8 @@ import { GraphToolbar } from './graph/GraphToolbar.tsx'
 import { BackIcon, PanelIcon } from './graph/icons.tsx'
 import { DEFAULT_FORCES } from './graph/layout/forces.ts'
 import { useGraphLayout } from './graph/layout/useLayout.ts'
+import { useModuleLayout } from './graph/layout/useModuleLayout.ts'
+import { buildModules, type GraphModules } from './graph/modules.ts'
 import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
 import { useOrbitCamera } from './graph/useOrbitCamera.ts'
@@ -22,6 +24,11 @@ import { usePalette } from './graph/usePalette.ts'
 const SEARCH_DEBOUNCE_MS = 250
 /** 高度数节点列表长度。 */
 const TOP_NODES = 12
+/** 空数据时的稳定模块集合。 */
+const EMPTY_MODULES: GraphModules = buildModules([])
+/** 空数据时复用的稳定数组。 */
+const EMPTY_NODES: GraphNode[] = []
+const EMPTY_EDGES: GraphEdge[] = []
 
 export interface GraphViewProps {
   /** 回到服务面板。 */
@@ -33,9 +40,6 @@ function networkOf(edge: GraphEdge): string {
   return edge.network === null || edge.network === undefined || edge.network === '' ? '未分组' : edge.network
 }
 
-/** 空数据时复用的稳定数组，避免每次渲染都重建布局输入。 */
-const EMPTY_NODES: readonly GraphNode[] = []
-
 /**
  * 渲染神经全景。
  * @param props - 返回回调
@@ -45,37 +49,57 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [settings, setSettings] = useState<GraphSettings>(loadGraphSettings)
   const data = useGraphData()
   const palette = usePalette()
+  const modules = useMemo(
+    () => (data.sample === null ? EMPTY_MODULES : buildModules(data.sample.nodes)),
+    [data.sample],
+  )
 
   const [types, setTypes] = useState<readonly string[]>([])
   const [relations, setRelations] = useState<readonly string[]>([])
   const [networks, setNetworks] = useState<readonly string[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [activeModule, setActiveModule] = useState<string | null>(null)
   const [sideOpen, setSideOpen] = useState(true)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<readonly GraphNode[]>([])
   const [searching, setSearching] = useState(false)
   const [searchFailed, setSearchFailed] = useState(false)
 
+  // 总览是全部节点；钻取后只保留当前模块。
+  const scopeNodes = useMemo(() => {
+    if (data.sample === null) return EMPTY_NODES
+    if (activeModule === null) return data.sample.nodes
+    return data.sample.nodes.filter((node) => modules.of.get(node.id) === activeModule)
+  }, [data.sample, activeModule, modules])
+
+  const scopeEdges = useMemo(() => {
+    if (data.sample === null || activeModule === null) return EMPTY_EDGES
+    return data.sample.edges.filter((edge) =>
+      modules.of.get(edge.source) === activeModule && modules.of.get(edge.target) === activeModule)
+  }, [data.sample, activeModule, modules])
+
   const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[] } => {
-    const sample = data.sample
-    if (sample === null) return { nodes: [], edges: [] }
     const nodes = types.length === 0
-      ? sample.nodes
-      : sample.nodes.filter((node) => types.includes(node.type))
+      ? scopeNodes
+      : scopeNodes.filter((node) => types.includes(node.type))
     const allowed = new Set(nodes.map((node) => node.id))
-    const edges = sample.edges.filter((edge) =>
+    const edges = scopeEdges.filter((edge) =>
       allowed.has(edge.source)
       && allowed.has(edge.target)
       && (networks.length === 0 || networks.includes(networkOf(edge)))
       && (relations.length === 0 || relations.includes(relationKey(edge.type))))
     return { nodes, edges }
-  }, [data.sample, types, relations, networks])
+  }, [scopeNodes, scopeEdges, types, relations, networks])
 
-  const layout = useGraphLayout({
-    nodes: data.sample?.nodes ?? EMPTY_NODES,
-    edges: data.sample?.edges ?? [],
+  const overview = activeModule === null
+  // 总览用静态点云；钻取用模块内力导向。总览时力导向输入为空，不跑仿真。
+  const moduleLayout = useModuleLayout(overview ? visible.nodes : EMPTY_NODES, modules)
+  const forceLayout = useGraphLayout({
+    nodes: overview ? EMPTY_NODES : visible.nodes,
+    edges: overview ? EMPTY_EDGES : visible.edges,
     forces: settings.forces,
   })
+  const layout = overview ? moduleLayout : forceLayout
   const visibleIds = useMemo(
     () => new Set(visible.nodes.map((node) => node.id)),
     [visible.nodes],
@@ -87,7 +111,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const camera = useOrbitCamera(visiblePoints, layout.isCooling, layout.positionOf)
   const wakeRef = useRef<() => void>(() => {})
   const { fit, focusOn, panBy, zoomBy } = camera
-  const { positionOf } = layout
+  const { positionOf, signature } = layout
 
   const selected = useMemo(
     () => data.sample?.nodes.find((node) => node.id === selectedId) ?? null,
@@ -98,13 +122,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     () => [...visible.nodes].sort((left, right) => right.degree - left.degree).slice(0, TOP_NODES),
     [visible.nodes],
   )
-
   const typeCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const node of data.sample?.nodes ?? []) counts[node.type] = (counts[node.type] ?? 0) + 1
     return counts
   }, [data.sample])
-
   const relationCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const edge of data.sample?.edges ?? []) {
@@ -113,13 +135,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     }
     return counts
   }, [data.sample])
-
   const nodesById = useMemo(() => {
     const index = new Map<string, GraphNode>()
     for (const node of data.sample?.nodes ?? []) index.set(node.id, node)
     return index
   }, [data.sample])
-
   const networkCounts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const edge of data.sample?.edges ?? []) {
@@ -130,30 +150,61 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       .sort((left, right) => right[1] - left[1])
       .map(([name, count]) => ({ name, count }))
   }, [data.sample])
-
   const networkTotal = networkCounts.length
   const updateSettings = useCallback((patch: Partial<GraphSettings>): void => {
     setSettings(saveGraphSettings(patch))
   }, [])
 
-  // 全量数据加载完成后重新取景。
+  // 全量加载完成或切换模块后重新取景。
   useEffect(() => {
     fit()
     wakeRef.current()
-  }, [data.loadToken, fit])
+  }, [data.loadToken, activeModule, fit])
 
-  const centerOn = useCallback((id: string): void => {
-    focusOn(id)
-    wakeRef.current()
-  }, [focusOn])
+  // 搜索/侧栏点节点：先钻取到所在模块，等布局就位后再定位。
+  const pendingFocus = useRef<string | null>(null)
+  const activateNode = useCallback((id: string): void => {
+    const module = modules.of.get(id) ?? null
+    if (overview && module !== null) {
+      setActiveModule(module)
+      setSelectedId(id)
+      pendingFocus.current = id
+      return
+    }
+    setSelectedId(id)
+  }, [modules, overview])
 
   const focusNode = useCallback((id: string): void => {
     setSelectedId(id)
+    const module = modules.of.get(id) ?? null
+    if (module !== null && module !== activeModule) {
+      setActiveModule(module)
+      pendingFocus.current = id
+      return
+    }
     if (positionOf(id) !== undefined) {
       focusOn(id, 0.6)
       wakeRef.current()
     }
-  }, [focusOn, positionOf])
+  }, [activeModule, focusOn, modules, positionOf])
+
+  useEffect(() => {
+    const id = pendingFocus.current
+    if (id === null || overview) return
+    if (positionOf(id) === undefined) return
+    pendingFocus.current = null
+    setSelectedId(id)
+    focusOn(id, 0.6)
+    wakeRef.current()
+  }, [activeModule, overview, positionOf, signature, focusOn])
+
+  const backToOverview = useCallback((): void => {
+    pendingFocus.current = null
+    setActiveModule(null)
+    setSelectedId(null)
+    fit()
+    wakeRef.current()
+  }, [fit])
 
   useEffect(() => {
     const text = query.trim()
@@ -224,18 +275,25 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [panBy, zoomBy])
 
-  const filtered = types.length > 0 || relations.length > 0 || networks.length > 0
   const statsText = data.sample === null
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
-    : `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边${filtered ? ` · 当前 ${visible.nodes.length} 节点 / ${visible.edges.length} 边` : ''}`
+    : overview
+      ? `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · ${modules.list.length} 个模块`
+      : `模块 ${activeModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边`
 
   const empty = data.sample !== null && visible.nodes.length === 0
+  const groupLabels = overview
+    ? modules.list.map((item) => ({ name: item.name, count: item.count, ...item.center }))
+    : []
 
   return (
     <div className="bc-graph">
       <div className="bc-graph-head">
         <IconButton label="返回面板" icon={BackIcon} onClick={onBack} />
         <h2 className="bc-graph-title">神经全景</h2>
+        {activeModule !== null && (
+          <button type="button" className="bc-graph-action" onClick={backToOverview}>← 全部模块</button>
+        )}
         <span className="bc-graph-stats">{statsText}</span>
         <span className="bc-graph-side-toggle">
           <IconButton
@@ -286,12 +344,13 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
             setNetworks([])
           },
         }}
-        onZoomIn={() => { zoomBy(1.2); wakeRef.current() }}
-        onZoomOut={() => { zoomBy(1 / 1.2); wakeRef.current() }}
-        onResetView={() => { fit(); wakeRef.current() }}
         forces={settings.forces}
         onForces={(forces) => updateSettings({ forces })}
         onResetForces={() => updateSettings({ forces: DEFAULT_FORCES })}
+        showLayout={!overview}
+        onZoomIn={() => { zoomBy(1.2); wakeRef.current() }}
+        onZoomOut={() => { zoomBy(1 / 1.2); wakeRef.current() }}
+        onResetView={() => { fit(); wakeRef.current() }}
       />
 
       {data.error !== null && (
@@ -310,19 +369,26 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           edges={visible.edges}
           visibleIds={visibleIds}
           selectedId={selectedId}
-          hint="滚轮缩放 · 拖拽旋转 · 中键或 Shift 拖拽平移 · 点击节点查看完整字段"
-          onActivate={setSelectedId}
+          showNodeLabels={!overview}
+          groupLabels={groupLabels}
+          hint={overview
+            ? '滚轮缩放 · 拖拽旋转 · 点击点云进入模块 · 悬停节点看详情'
+            : '滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段'}
+          onActivate={activateNode}
           wakeRef={wakeRef}
         />
         {sideOpen && (
           <GraphSidebar
             selected={selected}
-            edges={data.sample?.edges ?? []}
+            edges={overview ? EMPTY_EDGES : (data.sample?.edges ?? EMPTY_EDGES)}
             nodesById={nodesById}
-            onCenter={centerOn}
+            onCenter={(id) => {
+              focusOn(id)
+              wakeRef.current()
+            }}
             onClear={() => setSelectedId(null)}
             topNodes={topNodes}
-            onSelect={(id) => setSelectedId(id)}
+            onSelect={activateNode}
             stats={{ nodes: visible.nodes.length, edges: visible.edges.length, networks: networkTotal }}
           />
         )}
