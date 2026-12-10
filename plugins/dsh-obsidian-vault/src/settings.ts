@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS = {
   gridOpacity: 1,
   snapEnabled: true,
   showGuides: true,
-  autoSaveEnabled: true,
+  autoSaveEnabled: false,
   autoSaveMinutes: 1,
   snapDistance: 8,
   autoPanMaxSpeed: 12,

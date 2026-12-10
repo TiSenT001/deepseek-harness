@@ -58,7 +58,7 @@ function draftOf(dto: PurClientSettingsDto): CanvasSettingsDraft {
     gridOpacity: dto.gridOpacity === undefined ? '1' : String(dto.gridOpacity),
     snapEnabled: dto.snapEnabled ?? true,
     showGuides: dto.showGuides ?? true,
-    autoSaveEnabled: dto.autoSaveEnabled ?? true,
+    autoSaveEnabled: dto.autoSaveEnabled ?? false,
     autoSaveMinutes: dto.autoSaveMinutes === undefined ? '1' : String(dto.autoSaveMinutes),
     snapDistance: dto.snapDistance === undefined ? '8' : String(dto.snapDistance),
     autoPanMaxSpeed: dto.autoPanMaxSpeed === undefined ? '12' : String(dto.autoPanMaxSpeed),
