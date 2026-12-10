@@ -39,6 +39,15 @@ function usableSeed(seed: LayoutSeed | undefined): LayoutSeed | undefined {
 /** 黄金角，用于球面方向与邻居偏移。 */
 const GOLDEN_ANGLE = 2.399963229728653
 
+/** 确定性 0…1 伪随机（整数 hash），避免使用 Math.random 导致每次布局不同。 */
+function hash01(value: number): number {
+  let x = Math.imul(value ^ 0x9e3779b9, 0x85ebca6b)
+  x ^= x >>> 13
+  x = Math.imul(x, 0xc2b2ae35)
+  x ^= x >>> 16
+  return (x >>> 0) / 4294967296
+}
+
 /**
  * 生成仿真节点。
  * @param nodes - 采样/展开合并后的节点
@@ -108,15 +117,13 @@ export function seedNodes(
         z + Math.sin(angle) * spacing * 0.35,
       )
     }
-    // Fibonacci 球面方向 + 立方根半径：均匀填满球体，而不是只铺一层壳。
-    const unitY = 1 - (2 * (index + 0.5)) / count
-    const ring = Math.sqrt(Math.max(0, 1 - unitY * unitY))
-    const angle = index * GOLDEN_ANGLE
-    const radiusFromCenter = spacing * Math.cbrt(index + 0.5)
+    // 全量图不用球面壳：均匀随机铺在立方体里，让力导向按链接自己收成簇，
+    // 而不是先摆成一个球再被球面约束住。
+    const spread = spacing * Math.cbrt(count) * 1.5
     return place(
-      Math.cos(angle) * ring * radiusFromCenter,
-      unitY * radiusFromCenter,
-      Math.sin(angle) * ring * radiusFromCenter,
+      (hash01(index * 3 + 1) - 0.5) * spread,
+      (hash01(index * 3 + 2) - 0.5) * spread,
+      (hash01(index * 3 + 3) - 0.5) * spread,
     )
   })
 }

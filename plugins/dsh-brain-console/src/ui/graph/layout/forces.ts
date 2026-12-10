@@ -37,10 +37,10 @@ export interface GraphForces {
 
 /** 默认力参数。 */
 export const DEFAULT_FORCES: GraphForces = {
-  center: 0.1,
-  repel: 10,
+  center: 0.02,
+  repel: 6,
   link: 1,
-  linkDistance: 240,
+  linkDistance: 180,
   dataDriven: true,
   axisField: 'none',
   axisStrength: 0.5,

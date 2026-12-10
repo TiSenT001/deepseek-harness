@@ -13011,6 +13011,86 @@ window.__ModuleLoader__.load({
 		*/
 		Color.NAMES = _colorKeywords;
 		/**
+		* This class can be used to define a linear fog that grows linearly denser
+		* with the distance.
+		*
+		* ```js
+		* const scene = new THREE.Scene();
+		* scene.fog = new THREE.Fog( 0xcccccc, 10, 15 );
+		* ```
+		*/
+		var Fog = class Fog {
+			/**
+			* Constructs a new fog.
+			*
+			* @param {number|Color} color - The fog's color.
+			* @param {number} [near=1] - The minimum distance to start applying fog.
+			* @param {number} [far=1000] - The maximum distance at which fog stops being calculated and applied.
+			*/
+			constructor(color, near = 1, far = 1e3) {
+				/**
+				* This flag can be used for type testing.
+				*
+				* @type {boolean}
+				* @readonly
+				* @default true
+				*/
+				this.isFog = true;
+				/**
+				* The name of the fog.
+				*
+				* @type {string}
+				*/
+				this.name = "";
+				/**
+				* The fog's color.
+				*
+				* @type {Color}
+				*/
+				this.color = new Color(color);
+				/**
+				* The minimum distance to start applying fog. Objects that are less than
+				* `near` units from the active camera won't be affected by fog.
+				*
+				* @type {number}
+				* @default 1
+				*/
+				this.near = near;
+				/**
+				* The maximum distance at which fog stops being calculated and applied.
+				* Objects that are more than `far` units away from the active camera won't
+				* be affected by fog.
+				*
+				* @type {number}
+				* @default 1000
+				*/
+				this.far = far;
+			}
+			/**
+			* Returns a new fog with copied values from this instance.
+			*
+			* @return {Fog} A clone of this instance.
+			*/
+			clone() {
+				return new Fog(this.color, this.near, this.far);
+			}
+			/**
+			* Serializes the fog into JSON.
+			*
+			* @param {?(Object|string)} meta - An optional value holding meta information about the serialization.
+			* @return {Object} A JSON object representing the serialized fog
+			*/
+			toJSON() {
+				return {
+					type: "Fog",
+					name: this.name,
+					color: this.color.getHex(),
+					near: this.near,
+					far: this.far
+				};
+			}
+		};
+		/**
 		* Scenes allow you to set up what is to be rendered and where by three.js.
 		* This is where you place 3D objects like meshes, lines or lights.
 		*
@@ -35536,7 +35616,7 @@ void main() {
 					powerPreference: "high-performance"
 				});
 				this.renderer.setClearColor(0, 0);
-				this.scene.fog = null;
+				this.scene.fog = new Fog(1776416, 1, 2);
 				this.nodeMaterial = new ShaderMaterial({
 					vertexShader: NODE_VERTEX,
 					fragmentShader: NODE_FRAGMENT,
@@ -35585,6 +35665,7 @@ void main() {
 				this.colors.edgeActive.setStyle(palette.edgeActive);
 				this.colors.nodeActive.setStyle(palette.nodeActive);
 				this.colors.ring.setStyle(palette.ring);
+				if (this.scene.fog instanceof Fog) this.scene.fog.color.setStyle(palette.bg);
 				this.edgeDirty = true;
 			}
 			/** 更新画布尺寸与像素比。 */
@@ -35694,6 +35775,10 @@ void main() {
 				this.nodeMaterial.uniforms.uMaxSize.value = 140 * dpr;
 				const near = Math.max(NEAR, camera.distance * .15);
 				const far = camera.distance * 2.4;
+				if (this.scene.fog instanceof Fog) {
+					this.scene.fog.near = camera.distance * .55;
+					this.scene.fog.far = camera.distance * 1.55;
+				}
 				this.nodeMaterial.uniforms.uNear.value = near;
 				this.nodeMaterial.uniforms.uFar.value = far;
 				this.arrowMaterial.uniforms.uNear.value = near;
@@ -35793,7 +35878,8 @@ void main() {
 					transparent: true,
 					opacity: 1,
 					depthTest: true,
-					depthWrite: false
+					depthWrite: false,
+					fog: true
 				});
 				material.resolution.set(1, 1);
 				const object = new LineSegments2(geometry, material);
@@ -36982,10 +37068,10 @@ void main() {
 		*/
 		/** 默认力参数。 */
 		const DEFAULT_FORCES = {
-			center: .1,
-			repel: 10,
+			center: .02,
+			repel: 6,
 			link: 1,
-			linkDistance: 240,
+			linkDistance: 180,
 			dataDriven: true,
 			axisField: "none",
 			axisStrength: .5
@@ -37747,6 +37833,14 @@ void main() {
 		}
 		/** 黄金角，用于球面方向与邻居偏移。 */
 		const GOLDEN_ANGLE = 2.399963229728653;
+		/** 确定性 0…1 伪随机（整数 hash），避免使用 Math.random 导致每次布局不同。 */
+		function hash01(value) {
+			let x = Math.imul(value ^ 2654435769, 2246822507);
+			x ^= x >>> 13;
+			x = Math.imul(x, 3266489909);
+			x ^= x >>> 16;
+			return (x >>> 0) / 4294967296;
+		}
 		/**
 		* 生成仿真节点。
 		* @param nodes - 采样/展开合并后的节点
@@ -37807,11 +37901,8 @@ void main() {
 					const angle = index * GOLDEN_ANGLE;
 					return place(x + Math.cos(angle) * spacing * .35, y + Math.sin(angle * 1.7) * spacing * .3, z + Math.sin(angle) * spacing * .35);
 				}
-				const unitY = 1 - 2 * (index + .5) / count;
-				const ring = Math.sqrt(Math.max(0, 1 - unitY * unitY));
-				const angle = index * GOLDEN_ANGLE;
-				const radiusFromCenter = spacing * Math.cbrt(index + .5);
-				return place(Math.cos(angle) * ring * radiusFromCenter, unitY * radiusFromCenter, Math.sin(angle) * ring * radiusFromCenter);
+				const spread = spacing * Math.cbrt(count) * 1.5;
+				return place((hash01(index * 3 + 1) - .5) * spread, (hash01(index * 3 + 2) - .5) * spread, (hash01(index * 3 + 3) - .5) * spread);
 			});
 		}
 		//#endregion
@@ -37857,7 +37948,7 @@ void main() {
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
 				this.interval = tickIntervalMs(this.nodes.length);
-				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 35) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
+				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 60) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
 				this.links = [];
 				const forceEdges = edges.length > 12e3 ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, 8e3) : edges;
 				for (const edge of forceEdges) {
@@ -37966,6 +38057,22 @@ void main() {
 					} else {
 						node.z = node.fz;
 						node.vz = 0;
+					}
+				}
+				if (nodes.length > 5e3) {
+					let radiusSum = 0;
+					for (const node of nodes) radiusSum += Math.hypot(node.x, node.y, node.z);
+					const limit = Math.max(200, radiusSum / nodes.length * 2.2);
+					for (const node of nodes) {
+						const radius = Math.hypot(node.x, node.y, node.z);
+						if (radius <= limit) continue;
+						const scale = limit / radius;
+						node.x *= scale;
+						node.y *= scale;
+						node.z *= scale;
+						node.vx *= .2;
+						node.vy *= .2;
+						node.vz *= .2;
 					}
 				}
 				if (this.axisAmount > 0) {

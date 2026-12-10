@@ -196,7 +196,9 @@ export class GraphScene3D {
       powerPreference: 'high-performance',
     })
     this.renderer.setClearColor(0x000000, 0)
-    this.scene.fog = null
+    // 远景雾把背半球的长边压回底色：边是屏幕空间扁带，没有深度遮挡，
+    // 不淡出时前后两层会叠成“扁平薄片”。
+    this.scene.fog = new THREE.Fog(0x1b1b20, 1, 2)
 
     this.nodeMaterial = new THREE.ShaderMaterial({
       vertexShader: NODE_VERTEX,
@@ -248,6 +250,7 @@ export class GraphScene3D {
     this.colors.edgeActive.setStyle(palette.edgeActive)
     this.colors.nodeActive.setStyle(palette.nodeActive)
     this.colors.ring.setStyle(palette.ring)
+    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.setStyle(palette.bg)
     this.edgeDirty = true
   }
 
@@ -381,6 +384,11 @@ export class GraphScene3D {
     this.nodeMaterial.uniforms.uMaxSize!.value = 140 * dpr
     const near = Math.max(NEAR, camera.distance * 0.15)
     const far = camera.distance * 2.4
+    // 景深：前半段保持原色，越靠背半球越接近底色。
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.near = camera.distance * 0.55
+      this.scene.fog.far = camera.distance * 1.55
+    }
     this.nodeMaterial.uniforms.uNear!.value = near
     this.nodeMaterial.uniforms.uFar!.value = far
     this.arrowMaterial.uniforms.uNear!.value = near
@@ -486,6 +494,7 @@ export class GraphScene3D {
       opacity: 1,
       depthTest: true,
       depthWrite: false,
+      fog: true,
     })
     material.resolution.set(1, 1)
     const object = new LineSegments2(geometry, material)

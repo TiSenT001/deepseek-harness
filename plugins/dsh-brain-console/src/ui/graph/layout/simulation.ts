@@ -104,7 +104,7 @@ export class Simulation {
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
     this.interval = tickIntervalMs(this.nodes.length)
     this.alphaDecay = this.nodes.length > 5000
-      ? 1 - Math.pow(0.001, 1 / 35)
+      ? 1 - Math.pow(0.001, 1 / 60)
       : this.nodes.length > 2000
         ? 1 - Math.pow(0.001, 1 / 120)
         : ALPHA_DECAY
@@ -228,6 +228,25 @@ export class Simulation {
       } else {
         node.z = node.fz
         node.vz = 0
+      }
+    }
+
+    // 极少数无链接节点会被斥力甩到主簇外，形成悬空的“扁平长边”。
+    // 以平均半径为软边界把远端节点拉回，避免边飞成一圈薄片。
+    if (nodes.length > 5000) {
+      let radiusSum = 0
+      for (const node of nodes) radiusSum += Math.hypot(node.x, node.y, node.z)
+      const limit = Math.max(200, (radiusSum / nodes.length) * 2.2)
+      for (const node of nodes) {
+        const radius = Math.hypot(node.x, node.y, node.z)
+        if (radius <= limit) continue
+        const scale = limit / radius
+        node.x *= scale
+        node.y *= scale
+        node.z *= scale
+        node.vx *= 0.2
+        node.vy *= 0.2
+        node.vz *= 0.2
       }
     }
 
