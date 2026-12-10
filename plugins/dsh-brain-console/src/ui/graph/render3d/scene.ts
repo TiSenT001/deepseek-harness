@@ -451,7 +451,7 @@ export class GraphScene3D {
         tierFactor: tierFactorOf(edge.tier),
         alpha: 1,
       })
-      if (relationDirected(edge.type)) this.arrowPairs.push(pairIndex)
+      // Obsidian 风格不画方向箭头；方向在悬停提示与右侧关联边列表里显示。
     }
 
     // 重建宽度桶：每桶容量按当前边总数预留（最坏情况全部落入同一桶）。
@@ -679,7 +679,8 @@ export class GraphScene3D {
     const key = `edge:${edge.type ?? ''}`
     const cached = this.relationColors.get(key)
     if (cached !== undefined) return cached
-    const color = new THREE.Color(relationColor(edge.type))
+    // Obsidian 风格：关系色保留但大幅去饱和，整体读作灰阶细线。
+    const color = new THREE.Color(relationColor(edge.type)).lerp(new THREE.Color('#9aa0aa'), 0.62)
     this.relationColors.set(key, color)
     return color
   }

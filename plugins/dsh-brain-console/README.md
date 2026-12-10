@@ -125,7 +125,7 @@ src/
       GraphToolbar.tsx / GraphSidebar.tsx / GraphPopover.tsx
       layout/         三维八叉树斥力、球面种子与仿真生命周期
       render/         标签避让与主题调色板
-      render3d/       three.js 场景（节点/细连线/方向箭头着色器）与指针输入
+      render3d/       three.js 场景（节点/灰阶细连线/方向信息）与指针输入
     TrendDialog.tsx   趋势图（状态/图表在 trend/）
     types/            按领域拆分的类型（manager/backup/checkup/maintenance）
     styles/           按域拆分的 CSS 片段（base/panel/trend/graph/settings/cards/dialogs/log/responsive）
@@ -205,8 +205,8 @@ icon: (size: number) => <BrainConsoleIcon size={size} />
   权重越高目标距离越短、拉得越紧，层级 core/working/peripheral 依次放松，
   关系类型中 `LEADS_TO`/`CAUSED` 收紧让链对齐、`ANALOGOUS_TO` 放宽做跨区桥接；布局菜单可切回纯度数驱动；「连线力」单独控制弹簧强度。
 - **渲染**：three.js WebGL 绘制——所有节点合批成一个 `Points`（着色器画圆点、按深度衰减大小），
-  所有连线合批成 `LineSegments2`（宽度 0.3–0.95px、低不透明度，颜色按关系类型、透明度按 core/working/peripheral 层级），
-  方向性关系（`DEPENDS_ON` / `LEADS_TO` / `CAUSED` / `SUPPORTS`）在终点前画小箭头。
+  所有连线合批成 `LineSegments2`（宽度 0.3–0.95px、低不透明度，关系色去饱和成灰阶细线，透明度按 core/working/peripheral 层级），
+  方向性关系不画箭头：方向在悬停提示与右侧关联边列表里显示。
   节点按后端 13 种类型使用固定色阶，概念节点的亮核半径按 `mastery` 相对全量图最大值缩放。
   标签画在独立 2D 叠加层，按度数排序并做矩形避让。
 - **相机**：滚轮以光标为锚点缩放、左键拖拽旋转、中键或 Shift 拖拽平移；取景按 98 分位包围球收敛，

@@ -25,8 +25,6 @@ export interface GraphToolbarProps {
   forces: GraphForces
   onForces: (forces: GraphForces) => void
   onResetForces: () => void
-  cluster: boolean
-  onCluster: (cluster: boolean) => void
   onZoomIn: () => void
   onZoomOut: () => void
   onResetView: () => void
@@ -107,13 +105,7 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
         )}
       </div>
       <GraphFilterMenu {...props.filters} />
-      <GraphLayoutMenu
-        forces={props.forces}
-        onChange={props.onForces}
-        onReset={props.onResetForces}
-        cluster={props.cluster}
-        onCluster={props.onCluster}
-      />
+      <GraphLayoutMenu forces={props.forces} onChange={props.onForces} onReset={props.onResetForces} />
       <span className="bc-graph-toolbar-spacer" />
       <div className="bc-graph-zoom" role="group" aria-label="视图缩放">
         <span className="bc-graph-value">{props.zoom.toFixed(2)}×</span>

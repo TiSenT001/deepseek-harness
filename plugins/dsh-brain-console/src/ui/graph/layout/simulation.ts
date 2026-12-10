@@ -5,7 +5,6 @@
  * 坐标由仿真原地维护，渲染层只读，不参与 React 状态。
  */
 import type { GraphEdge, GraphNode } from '../api.ts'
-import type { GraphClusters } from './clusters.ts'
 import {
   ALPHA_DECAY, ALPHA_MIN, REHEAT_ALPHA, VELOCITY_DECAY,
   AXIS_BLEND, AXIS_SPAN_MULTIPLIER,
@@ -70,8 +69,6 @@ export class Simulation {
   private readonly interval: number
   /** 大图的能量衰减更快：全量图约 70 tick 就停止，避免长时间占满主线程。 */
   private readonly alphaDecay: number
-  /** 每个节点的团心坐标（xyz 连续存储）；空数组表示不分团。 */
-  private readonly clusterPositions: Float64Array
   private forces: GraphForces
   private alphaTarget = 0
   private centerStrength = 0
@@ -95,7 +92,6 @@ export class Simulation {
     edges: readonly GraphEdge[],
     forces: GraphForces,
     seed?: LayoutSeed,
-    clusters?: GraphClusters,
   ) {
     this.forces = forces
     const degree = new Map<string, number>()
@@ -103,19 +99,9 @@ export class Simulation {
       degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
       degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
     }
-    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, clusters)
+    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed)
     this.byId = new Map(this.nodes.map((node) => [node.id, node]))
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
-    this.clusterPositions = new Float64Array(clusters === undefined ? 0 : this.nodes.length * 3)
-    if (clusters !== undefined) {
-      for (let index = 0; index < this.nodes.length; index += 1) {
-        const center = clusters.centers.get(clusters.of.get(this.nodes[index]!.id) ?? '')
-        if (center === undefined) continue
-        this.clusterPositions[index * 3] = center.x
-        this.clusterPositions[index * 3 + 1] = center.y
-        this.clusterPositions[index * 3 + 2] = center.z
-      }
-    }
     this.interval = tickIntervalMs(this.nodes.length)
     this.alphaDecay = this.nodes.length > 5000
       ? 1 - Math.pow(0.001, 1 / 60)
@@ -133,8 +119,6 @@ export class Simulation {
       const source = this.byId.get(edge.source)
       const target = this.byId.get(edge.target)
       if (source === undefined || target === undefined || source === target) continue
-      // 分团时只让团内边参与受力：跨团边仍渲染，但不把两个团拉回一起。
-      if (clusters !== undefined && clusters.of.get(edge.source) !== clusters.of.get(edge.target)) continue
       this.links.push({
         source,
         target,
@@ -175,17 +159,7 @@ export class Simulation {
     const alpha = this.alpha
     const nodes = this.nodes
 
-    if (this.clusterPositions.length > 0) {
-      // 分团：每个节点被拉向自己的团心，团内再由链接自行收成小球。
-      const pull = 0.08 * alpha
-      for (let index = 0; index < nodes.length; index += 1) {
-        const node = nodes[index]!
-        const base = index * 3
-        node.vx += (this.clusterPositions[base]! - node.x) * pull
-        node.vy += (this.clusterPositions[base + 1]! - node.y) * pull
-        node.vz += (this.clusterPositions[base + 2]! - node.z) * pull
-      }
-    } else if (this.centerStrength !== 0) {
+    if (this.centerStrength !== 0) {
       for (const node of nodes) {
         node.vx -= node.x * this.centerStrength * alpha
         node.vy -= node.y * this.centerStrength * alpha

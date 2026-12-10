@@ -3,7 +3,6 @@
  * 其余按 Fibonacci 球面方向铺满球体。不使用随机数，同一份数据每次种子一致。
  */
 import type { GraphEdge, GraphNode } from '../api.ts'
-import type { GraphClusters } from './clusters.ts'
 import type { SimNode } from './simulation.ts'
 
 /** 参考空间尺度：只用来定种子间距，不做取景。 */
@@ -62,7 +61,6 @@ export function seedNodes(
   edges: readonly GraphEdge[],
   degreeOf: (node: GraphNode) => number,
   seed?: LayoutSeed,
-  clusters?: GraphClusters,
 ): SimNode[] {
   const count = Math.max(1, nodes.length)
   const spacing = Math.cbrt(WORLD_SIZE / count) * 0.62
@@ -117,18 +115,6 @@ export function seedNodes(
         x + Math.cos(angle) * spacing * 0.35,
         y + Math.sin(angle * 1.7) * spacing * 0.3,
         z + Math.sin(angle) * spacing * 0.35,
-      )
-    }
-    // 分团时先落在各自团心附近，团内再由链接收成小球。
-    const center = clusters === undefined
-      ? undefined
-      : clusters.centers.get(clusters.of.get(node.id) ?? '')
-    if (center !== undefined) {
-      const clusterSpread = Math.max(140, spacing * 12)
-      return place(
-        center.x + (hash01(index * 3 + 1) - 0.5) * clusterSpread,
-        center.y + (hash01(index * 3 + 2) - 0.5) * clusterSpread,
-        center.z + (hash01(index * 3 + 3) - 0.5) * clusterSpread,
       )
     }
     // 全量图不用球面壳：均匀随机铺在立方体里，让力导向按链接自己收成簇，
