@@ -1,6 +1,6 @@
 /**
- * 神经全景视图：全局采样 + 点击展开，只读浏览大脑图谱。
- * 布局、相机、渲染、输入各自独立，本文件只做数据组合与交互编排。
+ * 神经全景视图：全量节点与边，静态球面布局，只读浏览大脑图谱。
+ * 相机、渲染、输入各自独立，本文件只做数据组合与交互编排。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IconButton } from './IconButton.tsx'
@@ -10,9 +10,8 @@ import { GraphCanvas } from './graph/GraphCanvas.tsx'
 import { GraphSidebar } from './graph/GraphSidebar.tsx'
 import { GraphToolbar } from './graph/GraphToolbar.tsx'
 import { BackIcon, PanelIcon } from './graph/icons.tsx'
-import { DEFAULT_FORCES } from './graph/layout/forces.ts'
-import { useGraphLayout } from './graph/layout/useLayout.ts'
-import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
+import { useSphereLayout } from './graph/layout/useSphereLayout.ts'
+import { GRAPH_DISPLAY } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
 import { useOrbitCamera } from './graph/useOrbitCamera.ts'
 import { useGraphData } from './graph/useGraphData.ts'
@@ -33,9 +32,8 @@ function networkOf(edge: GraphEdge): string {
   return edge.network === null || edge.network === undefined || edge.network === '' ? '未分组' : edge.network
 }
 
-/** 空采样时复用的稳定数组，避免每次渲染都重建布局输入。 */
+/** 空数据时复用的稳定数组，避免每次渲染都重建布局输入。 */
 const EMPTY_NODES: readonly GraphNode[] = []
-const EMPTY_EDGES: readonly GraphEdge[] = []
 
 /**
  * 渲染神经全景。
@@ -43,8 +41,7 @@ const EMPTY_EDGES: readonly GraphEdge[] = []
  * @returns 图谱视图
  */
 export function GraphView({ onBack }: GraphViewProps): JSX.Element {
-  const [settings, setSettings] = useState<GraphSettings>(loadGraphSettings)
-  const data = useGraphData(settings.density, settings.minWeight)
+  const data = useGraphData()
   const palette = usePalette()
 
   const [types, setTypes] = useState<readonly string[]>([])
@@ -68,17 +65,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       allowed.has(edge.source)
       && allowed.has(edge.target)
       && (networks.length === 0 || networks.includes(networkOf(edge)))
-      && (relations.length === 0 || relations.includes(relationKey(edge.type)))
-      && edge.weight >= settings.minWeight)
+      && (relations.length === 0 || relations.includes(relationKey(edge.type))))
     return { nodes, edges }
-  }, [data.sample, types, relations, networks, settings.minWeight])
+  }, [data.sample, types, relations, networks])
 
-  const layout = useGraphLayout({
-    nodes: data.sample?.nodes ?? EMPTY_NODES,
-    edges: data.sample?.edges ?? EMPTY_EDGES,
-    forces: settings.forces,
-  })
-  // 布局跑全部采样节点：类型/网络筛选只影响绘制，不会把整张图重排。
+  const layout = useSphereLayout(data.sample?.nodes ?? EMPTY_NODES)
   const visibleIds = useMemo(
     () => new Set(visible.nodes.map((node) => node.id)),
     [visible.nodes],
@@ -90,7 +81,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const camera = useOrbitCamera(visiblePoints, layout.isCooling, layout.positionOf)
   const wakeRef = useRef<() => void>(() => {})
   const { fit, focusOn, panBy, zoomBy } = camera
-  const { positionOf, signature } = layout
+  const { positionOf } = layout
 
   const selected = useMemo(
     () => data.sample?.nodes.find((node) => node.id === selectedId) ?? null,
@@ -135,54 +126,25 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   }, [data.sample])
 
   const networkTotal = networkCounts.length
-  const updateSettings = useCallback((patch: Partial<GraphSettings>): void => {
-    setSettings(saveGraphSettings(patch))
-  }, [])
 
-  // 新的全局采样完成后重新取景；展开邻居时保持当前视野。
+  // 全量数据加载完成后重新取景。
   useEffect(() => {
     fit()
     wakeRef.current()
   }, [data.loadToken, fit])
-
-  const expandedRef = useRef(new Set<string>())
-  useEffect(() => {
-    expandedRef.current = new Set()
-  }, [data.loadToken])
-
-  const activate = useCallback((id: string): void => {
-    setSelectedId(id)
-    if (expandedRef.current.has(id)) return
-    expandedRef.current.add(id)
-    void data.expand(id, settings.minWeight)
-  }, [data, settings.minWeight])
 
   const centerOn = useCallback((id: string): void => {
     focusOn(id)
     wakeRef.current()
   }, [focusOn])
 
-  /** 搜索命中可能不在当前采样里：先展开，再滑过去。 */
-  const pendingFocus = useRef<string | null>(null)
   const focusNode = useCallback((id: string): void => {
     setSelectedId(id)
     if (positionOf(id) !== undefined) {
       focusOn(id, 0.6)
       wakeRef.current()
-      return
     }
-    pendingFocus.current = id
-    void data.expand(id, settings.minWeight)
-  }, [data, focusOn, positionOf, settings.minWeight])
-
-  useEffect(() => {
-    const id = pendingFocus.current
-    if (id === null) return
-    if (positionOf(id) === undefined) return
-    pendingFocus.current = null
-    focusOn(id, 0.6)
-    wakeRef.current()
-  }, [signature, positionOf, focusOn])
+  }, [focusOn, positionOf])
 
   useEffect(() => {
     const text = query.trim()
@@ -253,15 +215,12 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [panBy, zoomBy])
 
-  const totals = data.sample?.totals
-  const statsText = totals === undefined
-    ? (data.loading ? '正在采样…' : '尚无数据')
-    : `${visible.edges.length} 边 / ${visible.nodes.length} 节点 · 全库 ${totals.edges} 边${data.loading ? ' · 采样中…' : ''}`
+  const filtered = types.length > 0 || relations.length > 0 || networks.length > 0
+  const statsText = data.sample === null
+    ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
+    : `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边${filtered ? ` · 当前 ${visible.nodes.length} 节点 / ${visible.edges.length} 边` : ''}`
 
   const empty = data.sample !== null && visible.nodes.length === 0
-  const expandingLabel = data.expanding === null
-    ? null
-    : (data.sample?.nodes.find((node) => node.id === data.expanding)?.label ?? data.expanding)
 
   return (
     <div className="bc-graph">
@@ -317,13 +276,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
             setRelations([])
             setNetworks([])
           },
-          settings,
-          onDensity: (density) => updateSettings({ density }),
-          onMinWeight: (minWeight) => updateSettings({ minWeight }),
         }}
-        forces={settings.forces}
-        onForces={(forces) => updateSettings({ forces })}
-        onResetForces={() => updateSettings({ forces: DEFAULT_FORCES })}
         onZoomIn={() => { zoomBy(1.2); wakeRef.current() }}
         onZoomOut={() => { zoomBy(1 / 1.2); wakeRef.current() }}
         onResetView={() => { fit(); wakeRef.current() }}
@@ -345,31 +298,29 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           edges={visible.edges}
           visibleIds={visibleIds}
           selectedId={selectedId}
-          expandingLabel={expandingLabel}
-          hint="滚轮缩放 · 拖拽旋转 · 中键或 Shift 拖拽平移 · 点击节点展开邻居 · 悬停节点或连线看完整字段"
-          onActivate={activate}
+          hint="滚轮缩放 · 拖拽旋转 · 中键或 Shift 拖拽平移 · 点击节点查看完整字段"
+          onActivate={setSelectedId}
           wakeRef={wakeRef}
         />
         {sideOpen && (
           <GraphSidebar
             selected={selected}
-            edges={data.sample?.edges ?? EMPTY_EDGES}
+            edges={data.sample?.edges ?? []}
             nodesById={nodesById}
-            onExpand={(id) => { void data.expand(id, settings.minWeight) }}
             onCenter={centerOn}
             onClear={() => setSelectedId(null)}
             topNodes={topNodes}
-            onSelect={activate}
+            onSelect={(id) => setSelectedId(id)}
             stats={{ nodes: visible.nodes.length, edges: visible.edges.length, networks: networkTotal }}
           />
         )}
         {empty && (
           <div className="bc-graph-overlay">
-            <span>{types.length > 0 || networks.length > 0 ? '当前筛选没有节点' : '还没有可显示的图数据'}</span>
+            <span>{types.length > 0 || networks.length > 0 || relations.length > 0 ? '当前筛选没有节点' : '还没有可显示的图数据'}</span>
           </div>
         )}
         {data.sample === null && data.loading && (
-          <div className="bc-graph-overlay"><span>正在采样神经图谱…</span></div>
+          <div className="bc-graph-overlay"><span>正在加载全量神经图谱…</span></div>
         )}
       </div>
     </div>

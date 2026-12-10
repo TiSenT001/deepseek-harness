@@ -25,8 +25,6 @@ export interface GraphCanvasProps {
   /** 当前筛选下可见的节点 id。 */
   visibleIds: ReadonlySet<string>
   selectedId: string | null
-  /** 正在展开的节点名；显示提示用。 */
-  expandingLabel: string | null
   hint: string
   /** 点击节点（区分于拖拽）。 */
   onActivate: (id: string) => void
@@ -350,9 +348,6 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         <span className="bc-graph-tooltip-title" ref={tipTitleRef} />
         <span className="bc-graph-tooltip-meta" ref={tipMetaRef} />
       </div>
-      {props.expandingLabel !== null && (
-        <div className="bc-graph-expanding">正在展开 {props.expandingLabel}…</div>
-      )}
       <div className="bc-graph-hint">{props.hint}</div>
       {failed !== null && <div className="bc-graph-overlay"><span>{failed}</span></div>}
     </div>

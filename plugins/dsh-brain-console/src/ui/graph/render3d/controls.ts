@@ -47,6 +47,8 @@ const DRAG_THRESHOLD = 4
 const HIT_TOLERANCE = 5
 /** 边命中容差（屏幕像素）；比节点更紧，避免空白处到处命中。 */
 const EDGE_HIT_TOLERANCE = 4
+/** 超过这个边数不做屏幕空间边命中：全量图逐帧投影 2.4 万条边会拖慢悬停。 */
+const EDGE_HIT_MAX = 8000
 
 /** 点到线段的屏幕距离。 */
 function distanceToSegment(
@@ -128,6 +130,8 @@ export function attachGraphControls(
 
   /** 节点未命中时，按屏幕空间点到线段的距离找最近的边。 */
   const pickEdge = (clientX: number, clientY: number): GraphEdge | null => {
+    const edges = state.edges()
+    if (edges.length > EDGE_HIT_MAX) return null
     const camera = state.camera()
     const view = state.view()
     const point = local({ clientX, clientY })

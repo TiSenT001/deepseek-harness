@@ -14,10 +14,16 @@ export interface GraphLayoutInput {
   forces: GraphForces
 }
 
+/** 布局仿真最小接口：力导向仿真与静态球面布局都满足。 */
+export interface LayoutSimulation {
+  readonly nodes: readonly SimNode[]
+  advance: (now: number) => { cooling: boolean; ticked: boolean }
+}
+
 /** 布局句柄：画布读坐标，视图中转拖拽动作。 */
 export interface GraphLayoutApi {
   /** 当前仿真；为空表示没有可布局的节点。 */
-  simRef: { current: Simulation | null }
+  simRef: { current: LayoutSimulation | null }
   /** 节点坐标数组，仿真原地改写。 */
   positionsRef: { current: readonly SimNode[] }
   /** 节点集 + 边集签名；变化表示需要重新取景。 */

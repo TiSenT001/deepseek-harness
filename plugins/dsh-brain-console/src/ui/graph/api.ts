@@ -32,6 +32,7 @@ export interface GraphSample {
   edge_count: number
   totals: { edges: number; nodes: number }
   sample: {
+    mode?: string
     max_edges: number
     max_nodes: number
     min_weight: number
@@ -73,6 +74,10 @@ export const loadGraphSample = (
   minWeight: number,
 ): Promise<GraphSample> =>
   graphGet<GraphSample>('sample', { max_edges: maxEdges, max_nodes: maxNodes, min_weight: minWeight })
+
+/** 拉取全量图：所有未遗忘节点与边，不采样。 */
+export const loadGraphAll = (): Promise<GraphSample> =>
+  graphGet<GraphSample>('all', { max_edges: 200000, min_weight: 0 })
 
 /** 搜索节点：结果可能缺 degree，补 1 供布局使用。 */
 export const searchGraphNodes = async (query: string, limit = 12): Promise<GraphNode[]> => {

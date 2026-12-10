@@ -24,17 +24,17 @@ export interface SceneStats {
 }
 
 /** 连线最小/最大屏幕宽度（CSS 像素），按权重插值；深色背景下保持纤细可读。 */
-const EDGE_MIN_WIDTH = 0.7
-const EDGE_MAX_WIDTH = 2.6
+const EDGE_MIN_WIDTH = 0.2
+const EDGE_MAX_WIDTH = 0.7
 /** 高亮时线宽放大倍数。 */
-const EDGE_HIGHLIGHT_SCALE = 1.5
+const EDGE_HIGHLIGHT_SCALE = 1.25
 /** `Line2` 只支持单一材质线宽，按目标宽度分桶，每桶一个对象。 */
 const EDGE_WIDTH_BUCKETS = 5
 /** 分桶覆盖的宽度上限（含高亮放大）。 */
 const EDGE_MAX_BUCKET_WIDTH = EDGE_MAX_WIDTH * EDGE_HIGHLIGHT_SCALE
 /** 箭头长度与半宽（CSS 像素）。 */
-const ARROW_LENGTH = 9
-const ARROW_HALF_WIDTH = 4.5
+const ARROW_LENGTH = 5
+const ARROW_HALF_WIDTH = 2.2
 
 /** 节点着色器：按深度衰减点大小，并按掌握度画亮核。 */
 const NODE_VERTEX = `
@@ -500,7 +500,7 @@ export class GraphScene3D {
     display: GraphDisplay,
     dpr: number,
   ): void {
-    const dim = neighbours !== null ? 0.15 : 1
+    const dim = neighbours !== null ? 0.06 : 1
     const linkAlpha = Math.min(1, display.linkOpacity * 2)
     const cursors = new Array<number>(this.edgeBuckets.length)
     for (let i = 0; i < cursors.length; i += 1) cursors[i] = 0
@@ -525,9 +525,9 @@ export class GraphScene3D {
       bucket.positions[pBase + 4] = to.y
       bucket.positions[pBase + 5] = to.z
       const source = highlighted ? this.colors.edgeActive : pair.color
-      // 深色背景下保留较高亮度下限：权重与层级只做轻微变化，避免颜色被压成暗灰。
-      const weightLift = 0.72 + 0.28 * weight
-      const tierLift = 0.84 + 0.16 * pair.tierFactor
+      // 深色背景下保留亮度下限，但整体压低：全量边只做背景结构，不抢节点。
+      const weightLift = 0.35 + 0.15 * weight
+      const tierLift = 0.55 + 0.12 * pair.tierFactor
       const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift)
       const fade = highlighted ? 1 : dim
       const cBase = cursor * 6

@@ -1,9 +1,7 @@
 /** 图谱工具栏：搜索、筛选收纳、布局收纳与缩放。 */
 import { useState } from 'react'
 import { GraphFilterMenu, type GraphFilterMenuProps } from './GraphFilterMenu.tsx'
-import { GraphLayoutMenu } from './GraphLayoutMenu.tsx'
 import { ClearIcon, ResetIcon, SearchIcon, ZoomInIcon, ZoomOutIcon } from './icons.tsx'
-import type { GraphForces } from './layout/forces.ts'
 
 /** 一条搜索命中。 */
 export interface GraphSearchHit {
@@ -22,9 +20,6 @@ export interface GraphToolbarProps {
   onQuery: (value: string) => void
   onPick: (id: string) => void
   filters: GraphFilterMenuProps
-  forces: GraphForces
-  onForces: (forces: GraphForces) => void
-  onResetForces: () => void
   onZoomIn: () => void
   onZoomOut: () => void
   onResetView: () => void
@@ -105,7 +100,6 @@ export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
         )}
       </div>
       <GraphFilterMenu {...props.filters} />
-      <GraphLayoutMenu forces={props.forces} onChange={props.onForces} onReset={props.onResetForces} />
       <span className="bc-graph-toolbar-spacer" />
       <div className="bc-graph-zoom" role="group" aria-label="视图缩放">
         <span className="bc-graph-value">{props.zoom.toFixed(2)}×</span>

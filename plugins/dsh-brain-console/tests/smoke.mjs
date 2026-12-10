@@ -618,20 +618,18 @@ try {
     const edgesBefore = Number(await canvas.getAttribute('data-edges'))
     const zoomBefore = await canvas.getAttribute('data-zoom')
     const stats = (await page.locator('.bc-graph-stats').innerText()).trim()
-    if (!stats.includes('边')) throw new Error(`统计行异常: ${stats}`)
+    if (!stats.includes('边') || !stats.includes('全量')) throw new Error(`统计行异常: ${stats}`)
     await page.locator('.bc-graph').getByRole('button', { name: '放大' }).click()
     await page.waitForTimeout(400)
     const zoomAfter = await canvas.getAttribute('data-zoom')
     if (zoomAfter === zoomBefore) throw new Error('放大没有改变缩放')
-    let edgesAfter = edgesBefore
+    // 全量模式：点侧栏节点只选中，不再展开边
     const nodeButtons = await page.locator('.bc-graph-node-btn').all()
-    for (const button of nodeButtons.slice(0, 3)) {
-      await button.click()
-      await page.waitForTimeout(1500)
-      edgesAfter = Number(await canvas.getAttribute('data-edges'))
-      if (edgesAfter > edgesBefore) break
-    }
-    if (!(edgesAfter > edgesBefore)) throw new Error(`点击节点未展开边: ${edgesBefore} → ${edgesAfter}`)
+    if (nodeButtons.length === 0) throw new Error('侧栏没有节点按钮')
+    await nodeButtons[0].click()
+    await page.waitForTimeout(800)
+    const pickedId = await canvas.getAttribute('data-selected')
+    if (!pickedId) throw new Error('点击节点后没有选中')
     // 搜索 → 选中 → 详情
     await page.locator('.bc-graph-search-input').fill('brain')
     await page.waitForSelector('.bc-graph-search-item', { timeout: 10000 })
@@ -644,7 +642,7 @@ try {
     if (!selectedId) throw new Error('canvas 未记录选中节点')
     await page.locator('.bc-graph').getByRole('button', { name: '返回面板' }).click()
     await page.waitForTimeout(600)
-    return `${nodes} 节点 · ${edgesBefore}→${edgesAfter} 边 · 缩放 ${zoomBefore}→${zoomAfter} · 搜索 ${searchCount} · 选中 ${selectedId.slice(0, 18)}`
+    return `全量 ${nodes} 节点 / ${edgesBefore} 边 · 缩放 ${zoomBefore}→${zoomAfter} · 搜索 ${searchCount} · 选中 ${selectedId.slice(0, 18)}`
   })
 
   await soft('首页分组可折叠且记忆', async () => {

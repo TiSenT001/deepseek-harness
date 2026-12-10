@@ -14,7 +14,6 @@ export interface GraphSidebarProps {
   edges: readonly GraphEdge[]
   /** 采样节点索引；用于把边的另一端解析成标签。 */
   nodesById: ReadonlyMap<string, GraphNode>
-  onExpand: (id: string) => void
   onCenter: (id: string) => void
   onClear: () => void
   topNodes: readonly GraphNode[]
@@ -37,7 +36,7 @@ function edgeDetail(edge: GraphEdge): string {
  * @returns 侧栏
  */
 export function GraphSidebar(props: GraphSidebarProps): JSX.Element {
-  const { selected, edges, nodesById, onExpand, onCenter, onClear, topNodes, onSelect, stats } = props
+  const { selected, edges, nodesById, onCenter, onClear, topNodes, onSelect, stats } = props
   const incident = selected === null
     ? []
     : edges
@@ -65,7 +64,6 @@ export function GraphSidebar(props: GraphSidebarProps): JSX.Element {
             <div><dt>ID</dt><dd title={selected.id}>{selected.id}</dd></div>
           </dl>
           <div className="bc-graph-selected-actions">
-            <button type="button" className="bc-graph-action" onClick={() => onExpand(selected.id)}>展开邻居</button>
             <button type="button" className="bc-graph-action" onClick={() => onCenter(selected.id)}>居中</button>
           </div>
         </section>
@@ -74,7 +72,7 @@ export function GraphSidebar(props: GraphSidebarProps): JSX.Element {
       {selected !== null && (
         <section className="bc-graph-side-section">
           <h3 className="bc-graph-side-title">关联边 {incident.length}</h3>
-          {incident.length === 0 && <p className="bc-graph-side-empty">当前采样没有关联边</p>}
+          {incident.length === 0 && <p className="bc-graph-side-empty">没有关联边</p>}
           {incident.length > 0 && (
             <ul className="bc-graph-edge-list">
               {incident.slice(0, MAX_INCIDENT_EDGES).map((edge) => {

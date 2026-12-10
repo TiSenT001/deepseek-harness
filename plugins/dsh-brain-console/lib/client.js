@@ -474,7 +474,7 @@ window.__ModuleLoader__.load({
 			lastLogUnit: "",
 			logDockOpen: false
 		};
-		const STORAGE_KEY$2 = "brain.console.prefs.v1";
+		const STORAGE_KEY$1 = "brain.console.prefs.v1";
 		const listeners = /* @__PURE__ */ new Set();
 		const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 		/**
@@ -483,7 +483,7 @@ window.__ModuleLoader__.load({
 		*/
 		function loadPrefs() {
 			try {
-				const raw = window.localStorage.getItem(STORAGE_KEY$2);
+				const raw = window.localStorage.getItem(STORAGE_KEY$1);
 				if (raw !== null) {
 					const parsed = JSON.parse(raw);
 					const prefs = { ...DEFAULT_PREFS };
@@ -513,7 +513,7 @@ window.__ModuleLoader__.load({
 				...patch
 			};
 			try {
-				window.localStorage.setItem(STORAGE_KEY$2, JSON.stringify(next));
+				window.localStorage.setItem(STORAGE_KEY$1, JSON.stringify(next));
 			} catch {}
 			for (const listener of listeners) listener(next);
 			return next;
@@ -1146,11 +1146,11 @@ window.__ModuleLoader__.load({
 		/**
 		* 设置页的一个分组容器：标题 + 说明 + 内容；可选折叠并记住状态。
 		*/
-		const STORAGE_KEY$1 = "brain.settings.collapsed.v1";
+		const STORAGE_KEY = "brain.settings.collapsed.v1";
 		/** 读取折叠状态表（标题 → 是否折叠）。 */
 		function readStored() {
 			try {
-				const raw = window.localStorage.getItem(STORAGE_KEY$1);
+				const raw = window.localStorage.getItem(STORAGE_KEY);
 				const parsed = raw === null ? null : JSON.parse(raw);
 				return typeof parsed === "object" && parsed !== null ? parsed : {};
 			} catch {
@@ -1160,7 +1160,7 @@ window.__ModuleLoader__.load({
 		/** 写入折叠状态。 */
 		function writeStored(value) {
 			try {
-				window.localStorage.setItem(STORAGE_KEY$1, JSON.stringify(value));
+				window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
 			} catch {}
 		}
 		/**
@@ -1856,16 +1856,10 @@ window.__ModuleLoader__.load({
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			return await response.json();
 		}
-		/**
-		* 拉取全局采样图。
-		* @param maxEdges - 采样边上限
-		* @param maxNodes - 采样节点上限
-		* @param minWeight - 最小边权
-		*/
-		const loadGraphSample = (maxEdges, maxNodes, minWeight) => graphGet("sample", {
-			max_edges: maxEdges,
-			max_nodes: maxNodes,
-			min_weight: minWeight
+		/** 拉取全量图：所有未遗忘节点与边，不采样。 */
+		const loadGraphAll = () => graphGet("all", {
+			max_edges: 2e5,
+			min_weight: 0
 		});
 		/** 搜索节点：结果可能缺 degree，补 1 供布局使用。 */
 		const searchGraphNodes = async (query, limit = 12) => {
@@ -1877,19 +1871,6 @@ window.__ModuleLoader__.load({
 				degree: typeof node.degree === "number" ? node.degree : 1
 			}));
 		};
-		/**
-		* 从某个节点展开邻居。
-		* @param concept - 起始节点 id
-		* @param depth - 跳数
-		* @param maxEdges - 边上限
-		* @param minWeight - 最小边权；与当前筛选保持一致，展开的边不会被立刻过滤掉
-		*/
-		const loadGraphNeighbors = (concept, depth = 1, maxEdges = 40, minWeight = .1) => graphGet("neighbors", {
-			concept,
-			depth,
-			max_edges: maxEdges,
-			min_weight: minWeight
-		});
 		/** 近裁剪面。 */
 		const NEAR = .5;
 		/** 远裁剪面。 */
@@ -2417,6 +2398,8 @@ window.__ModuleLoader__.load({
 		const HIT_TOLERANCE = 5;
 		/** 边命中容差（屏幕像素）；比节点更紧，避免空白处到处命中。 */
 		const EDGE_HIT_TOLERANCE = 4;
+		/** 超过这个边数不做屏幕空间边命中：全量图逐帧投影 2.4 万条边会拖慢悬停。 */
+		const EDGE_HIT_MAX = 8e3;
 		/** 点到线段的屏幕距离。 */
 		function distanceToSegment(px, py, ax, ay, bx, by) {
 			const dx = bx - ax;
@@ -2486,6 +2469,7 @@ window.__ModuleLoader__.load({
 			};
 			/** 节点未命中时，按屏幕空间点到线段的距离找最近的边。 */
 			const pickEdge = (clientX, clientY) => {
+				if (state.edges().length > EDGE_HIT_MAX) return null;
 				const camera = state.camera();
 				const view = state.view();
 				const point = local({
@@ -35416,17 +35400,17 @@ void main() {
 		* 每帧只写动态缓冲，不新建几何体；颜色与宽度按关系类型、权重、层级与悬停状态刷新。
 		*/
 		/** 连线最小/最大屏幕宽度（CSS 像素），按权重插值；深色背景下保持纤细可读。 */
-		const EDGE_MIN_WIDTH = .7;
-		const EDGE_MAX_WIDTH = 2.6;
+		const EDGE_MIN_WIDTH = .2;
+		const EDGE_MAX_WIDTH = .7;
 		/** 高亮时线宽放大倍数。 */
-		const EDGE_HIGHLIGHT_SCALE = 1.5;
+		const EDGE_HIGHLIGHT_SCALE = 1.25;
 		/** `Line2` 只支持单一材质线宽，按目标宽度分桶，每桶一个对象。 */
 		const EDGE_WIDTH_BUCKETS = 5;
 		/** 分桶覆盖的宽度上限（含高亮放大）。 */
 		const EDGE_MAX_BUCKET_WIDTH = EDGE_MAX_WIDTH * EDGE_HIGHLIGHT_SCALE;
 		/** 箭头长度与半宽（CSS 像素）。 */
-		const ARROW_LENGTH = 9;
-		const ARROW_HALF_WIDTH = 4.5;
+		const ARROW_LENGTH = 5;
+		const ARROW_HALF_WIDTH = 2.2;
 		/** 节点着色器：按深度衰减点大小，并按掌握度画亮核。 */
 		const NODE_VERTEX = `
 attribute float aSize;
@@ -35824,7 +35808,7 @@ void main() {
 			}
 			/** 把当前帧的边端点、颜色按宽度写回各桶缓冲。 */
 			writeEdgeBuffers(nodes, neighbours, hoveredEdge, display, dpr) {
-				const dim = neighbours !== null ? .15 : 1;
+				const dim = neighbours !== null ? .06 : 1;
 				const linkAlpha = Math.min(1, display.linkOpacity * 2);
 				const cursors = new Array(this.edgeBuckets.length);
 				for (let i = 0; i < cursors.length; i += 1) cursors[i] = 0;
@@ -35848,8 +35832,8 @@ void main() {
 					bucket.positions[pBase + 4] = to.y;
 					bucket.positions[pBase + 5] = to.z;
 					const source = highlighted ? this.colors.edgeActive : pair.color;
-					const weightLift = .72 + .28 * weight;
-					const tierLift = .84 + .16 * pair.tierFactor;
+					const weightLift = .35 + .15 * weight;
+					const tierLift = .55 + .12 * pair.tierFactor;
 					const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift);
 					const fade = highlighted ? 1 : dim;
 					const cBase = cursor * 6;
@@ -36337,14 +36321,6 @@ void main() {
 							ref: tipMetaRef
 						})]
 					}),
-					props.expandingLabel !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-expanding",
-						children: [
-							"正在展开 ",
-							props.expandingLabel,
-							"…"
-						]
-					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: "bc-graph-hint",
 						children: props.hint
@@ -36482,38 +36458,6 @@ void main() {
 				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M14.5 5.5 8 12l6.5 6.5" })
 			});
 		}
-		/** 布局参数：滑杆。 */
-		function SlidersIcon({ size = 14 }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				width: size,
-				height: size,
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.7",
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-				"aria-hidden": "true",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", { d: "M5 6h14M5 12h14M5 18h14" }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "9",
-						cy: "6",
-						r: "2"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "15",
-						cy: "12",
-						r: "2"
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
-						cx: "8",
-						cy: "18",
-						r: "2"
-					})
-				]
-			});
-		}
 		/** 清除输入：叉。 */
 		function ClearIcon({ size = 12 }) {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
@@ -36546,7 +36490,7 @@ void main() {
 		* @returns 侧栏
 		*/
 		function GraphSidebar(props) {
-			const { selected, edges, nodesById, onExpand, onCenter, onClear, topNodes, onSelect, stats } = props;
+			const { selected, edges, nodesById, onCenter, onClear, topNodes, onSelect, stats } = props;
 			const incident = selected === null ? [] : edges.filter((edge) => edge.source === selected.id || edge.target === selected.id).sort((left, right) => right.weight - left.weight);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("aside", {
 				className: "bc-graph-side",
@@ -36599,19 +36543,14 @@ void main() {
 									})] })
 								]
 							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: "bc-graph-selected-actions",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "bc-graph-action",
-									onClick: () => onExpand(selected.id),
-									children: "展开邻居"
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
 									type: "button",
 									className: "bc-graph-action",
 									onClick: () => onCenter(selected.id),
 									children: "居中"
-								})]
+								})
 							})
 						]
 					}),
@@ -36624,7 +36563,7 @@ void main() {
 							}),
 							incident.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 								className: "bc-graph-side-empty",
-								children: "当前采样没有关联边"
+								children: "没有关联边"
 							}),
 							incident.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
 								className: "bc-graph-edge-list",
@@ -36817,342 +36756,8 @@ void main() {
 			});
 		}
 		//#endregion
-		//#region src/ui/graph/GraphRange.tsx
-		/**
-		* 渲染一行滑杆。
-		* @param props - 范围与回调
-		* @returns 滑杆行
-		*/
-		function GraphRange({ label, value, min, max, step, onChange, format }) {
-			const text = format === void 0 ? value.toFixed(2) : format(value);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-				className: "bc-graph-range",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: "bc-graph-range-label",
-						children: label
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-						type: "range",
-						min,
-						max,
-						step,
-						value,
-						"aria-label": label,
-						onChange: (event) => onChange(Number(event.target.value))
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-						className: "bc-graph-range-value",
-						children: text
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/graph/layout/forces.ts
-		/**
-		* 力导向参数与换算：沿用 d3-force 语义与 Obsidian 图谱的滑块映射。
-		*
-		* 滑块是 0…1 的位置值，仿真收到的是换算后的力度；斥力按滑块值的立方放大，
-		* 因此默认位置 10 对应 charge ≈ -1000，与参考实现一致。
-		*/
-		/** 方向轴可选字段及菜单标签。 */
-		const AXIS_FIELDS = [
-			{
-				key: "none",
-				label: "不排列"
-			},
-			{
-				key: "degree",
-				label: "度数"
-			},
-			{
-				key: "mastery",
-				label: "掌握度"
-			},
-			{
-				key: "type",
-				label: "类型"
-			}
-		];
-		/** 默认力参数。 */
-		const DEFAULT_FORCES = {
-			center: .1,
-			repel: 10,
-			link: 1,
-			linkDistance: 240,
-			dataDriven: true,
-			axisField: "none",
-			axisStrength: .5
-		};
-		/** 轴强度滑块到每 tick 位置插值比例的换算。 */
-		const AXIS_BLEND = .15;
-		/** 能量低于此值即休眠（d3 alphaMin）。 */
-		const ALPHA_MIN = .001;
-		/** 每 tick 向目标能量靠近的比例：约 300 tick 冷却。 */
-		const ALPHA_DECAY = 1 - Math.pow(.001, 1 / 300);
-		/** 每 tick 保留的速度比例（d3 velocityDecay）。 */
-		const VELOCITY_DECAY = .6;
-		/** 改力或拖拽注入的能量。 */
-		const REHEAT_ALPHA = .3;
-		/** Barnes-Hut 张开角。 */
-		const THETA = .9;
-		/** 碰撞消解比例，只改速度不改坐标。 */
-		const COLLIDE_STRENGTH = .5;
-		/** 力参数的可调范围，供滑块与持久化校验共用。 */
-		const FORCE_RANGES = {
-			center: {
-				min: 0,
-				max: 1,
-				step: .02
-			},
-			repel: {
-				min: 1,
-				max: 20,
-				step: .5
-			},
-			link: {
-				min: .1,
-				max: 2,
-				step: .05
-			},
-			linkDistance: {
-				min: 80,
-				max: 480,
-				step: 10
-			},
-			axisStrength: {
-				min: 0,
-				max: 1,
-				step: .05
-			}
-		};
-		/** 合法的轴字段集合，供校验。 */
-		const AXIS_FIELD_KEYS = new Set([
-			"none",
-			"degree",
-			"mastery",
-			"type"
-		]);
-		/** Obsidian 的滑块到力度换算 `(0.01^(1-p) - 0.01) / 0.99`。 */
-		function sliderForce(position) {
-			return (Math.pow(.01, 1 - Math.min(1, Math.max(0, position))) - .01) / .99;
-		}
-		/** 斥力滑块转电荷大小：默认 10 → 1000。 */
-		function chargeOf(repel) {
-			return Math.max(0, repel) ** 3;
-		}
-		/** d3 的连线强度 `1 / min(degSource, degTarget)`。 */
-		function linkStrengthOf(sourceDegree, targetDegree) {
-			return 1 / Math.max(1, Math.min(sourceDegree, targetDegree));
-		}
-		/** d3 的连线偏置：端点按度数分摊修正量。 */
-		function linkBiasOf(sourceDegree, targetDegree) {
-			const sum = sourceDegree + targetDegree;
-			return sum === 0 ? .5 : sourceDegree / sum;
-		}
-		/** 权重 → 强度乘数：权重越高拉得越紧（0.5…1.5）。 */
-		function edgeWeightStrength(weight) {
-			return .5 + (Number.isFinite(weight) ? Math.min(1, Math.max(0, weight)) : 0);
-		}
-		/** 权重 → 距离乘数：权重越高目标越短（1.25…0.65）。 */
-		function edgeWeightDistance(weight) {
-			return 1.25 - .6 * (Number.isFinite(weight) ? Math.min(1, Math.max(0, weight)) : 0);
-		}
-		const TIER_STRENGTH = {
-			core: 1.15,
-			working: 1,
-			peripheral: .7
-		};
-		const TIER_DISTANCE = {
-			core: .85,
-			working: 1,
-			peripheral: 1.25
-		};
-		/** 层级 → 强度乘数：主干最紧，外围最松。 */
-		function edgeTierStrength(tier) {
-			if (tier === null || tier === void 0 || tier.length === 0) return .9;
-			return TIER_STRENGTH[tier] ?? .9;
-		}
-		/** 层级 → 距离乘数：主干最短，外围最长。 */
-		function edgeTierDistance(tier) {
-			if (tier === null || tier === void 0 || tier.length === 0) return 1.1;
-			return TIER_DISTANCE[tier] ?? 1.1;
-		}
-		/**
-		* 关系类型 → 距离乘数：因果/导向链收紧，类比放宽做跨区桥接。
-		* 对称关系与未知关系保持中性。
-		*/
-		function edgeRelationDistance(type) {
-			switch (relationKey(type)) {
-				case "LEADS_TO":
-				case "CAUSED": return .8;
-				case "DEPENDS_ON": return .9;
-				case "ANALOGOUS_TO": return 1.15;
-				default: return 1;
-			}
-		}
-		/**
-		* 合成一条边的强度与距离乘数。
-		* @param weight - 边权重
-		* @param tier - 边层级
-		* @param relationType - 边关系类型
-		* @returns 乘到全局力参数上的两个系数
-		*/
-		function edgeForceFactors(weight, tier, relationType) {
-			return {
-				strengthFactor: edgeWeightStrength(weight) * edgeTierStrength(tier),
-				distanceFactor: edgeWeightDistance(weight) * edgeTierDistance(tier) * edgeRelationDistance(relationType)
-			};
-		}
-		/** 每 tick 速度上限：斥力越大允许越快，避免大图瞬移。 */
-		function speedCapOf(repel) {
-			return 60 * Math.pow(Math.max(1, repel) / 20, .2);
-		}
-		/**
-		* 按节点数决定 tick 间隔：大图降帧而不是卡死主线程。
-		* @param nodeCount - 当前图节点数
-		* @returns 两次 tick 之间的毫秒数
-		*/
-		function tickIntervalMs(nodeCount) {
-			if (nodeCount <= 600) return 1e3 / 60;
-			if (nodeCount <= 1500) return 1e3 / 40;
-			if (nodeCount <= 3e3) return 1e3 / 25;
-			return 1e3 / 15;
-		}
-		/**
-		* 把任意来源的力参数夹进合法范围。
-		* @param forces - 待校验的力参数
-		* @returns 合法的力参数副本
-		*/
-		function clampForces(forces) {
-			const pick = (value, min, max, fallback) => Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-			return {
-				center: pick(forces.center, FORCE_RANGES.center.min, FORCE_RANGES.center.max, DEFAULT_FORCES.center),
-				repel: pick(forces.repel, FORCE_RANGES.repel.min, FORCE_RANGES.repel.max, DEFAULT_FORCES.repel),
-				link: pick(forces.link, FORCE_RANGES.link.min, FORCE_RANGES.link.max, DEFAULT_FORCES.link),
-				linkDistance: pick(forces.linkDistance, FORCE_RANGES.linkDistance.min, FORCE_RANGES.linkDistance.max, DEFAULT_FORCES.linkDistance),
-				dataDriven: typeof forces.dataDriven === "boolean" ? forces.dataDriven : DEFAULT_FORCES.dataDriven,
-				axisField: AXIS_FIELD_KEYS.has(forces.axisField) ? forces.axisField : DEFAULT_FORCES.axisField,
-				axisStrength: pick(forces.axisStrength, FORCE_RANGES.axisStrength.min, FORCE_RANGES.axisStrength.max, DEFAULT_FORCES.axisStrength)
-			};
-		}
-		/**
-		* 把每个节点的选定字段映射到 [0,1] 的归一化轴坐标；'none' 全 0.5（力关闭时不会用到）。
-		* 度数取对数压缩长尾，掌握度缺失的节点落在中间，类型按字典序稳定铺到 [0,1]。
-		* @param nodes - 仿真节点
-		* @param field - 选定字段
-		* @returns 与节点等长的归一化值数组
-		*/
-		function axisValuesOf(nodes, field) {
-			const values = new Float64Array(nodes.length);
-			if (field === "none") {
-				values.fill(.5);
-				return values;
-			}
-			if (field === "degree") {
-				let max = 0;
-				for (const node of nodes) if (node.degree > max) max = node.degree;
-				if (max <= 0) {
-					values.fill(.5);
-					return values;
-				}
-				const norm = Math.log(1 + max);
-				for (let i = 0; i < nodes.length; i++) values[i] = Math.log(1 + nodes[i].degree) / norm;
-				return values;
-			}
-			if (field === "mastery") {
-				for (let i = 0; i < nodes.length; i++) {
-					const mastery = nodes[i].mastery;
-					values[i] = typeof mastery === "number" && Number.isFinite(mastery) ? Math.min(1, Math.max(0, mastery / 100)) : .5;
-				}
-				return values;
-			}
-			const distinct = [...new Set(nodes.map((node) => node.type))].sort();
-			const index = /* @__PURE__ */ new Map();
-			distinct.forEach((type, i) => {
-				index.set(type, distinct.length > 1 ? i / (distinct.length - 1) : .5);
-			});
-			for (let i = 0; i < nodes.length; i++) values[i] = index.get(nodes[i].type) ?? .5;
-			return values;
-		}
-		//#endregion
-		//#region src/ui/graph/settings.ts
-		/**
-		* 图谱偏好：采样规模、最小权重与力参数，存本机 localStorage。
-		* 只影响浏览效果，不写大脑数据。
-		*/
-		/** 可选的采样边数。 */
-		const DENSITY_OPTIONS = [
-			600,
-			1e3,
-			1500,
-			2e3,
-			3e3
-		];
-		/** 最小权重的滑块范围。 */
-		const MIN_WEIGHT_RANGE = {
-			min: 0,
-			max: 1,
-			step: .05
-		};
-		/** 默认偏好。 */
-		const DEFAULT_GRAPH_SETTINGS = {
-			density: 1500,
-			minWeight: .1,
-			forces: DEFAULT_FORCES
-		};
-		/** 固定的显示参数：不开放调节，避免工具栏堆开关。 */
-		const GRAPH_DISPLAY = {
-			nodeScale: 1,
-			linkOpacity: .5,
-			textFade: 0
-		};
-		const STORAGE_KEY = "brain.graph.settings.v1";
-		/**
-		* 读取偏好；损坏或非法值回退默认。
-		* @returns 当前偏好
-		*/
-		function loadGraphSettings() {
-			try {
-				const raw = window.localStorage.getItem(STORAGE_KEY);
-				if (raw !== null) {
-					const parsed = JSON.parse(raw);
-					return {
-						density: typeof parsed.density === "number" && DENSITY_OPTIONS.includes(parsed.density) ? parsed.density : DEFAULT_GRAPH_SETTINGS.density,
-						minWeight: typeof parsed.minWeight === "number" && Number.isFinite(parsed.minWeight) ? Math.min(1, Math.max(0, parsed.minWeight)) : DEFAULT_GRAPH_SETTINGS.minWeight,
-						forces: parsed.forces === void 0 ? DEFAULT_GRAPH_SETTINGS.forces : clampForces({
-							...DEFAULT_FORCES,
-							...parsed.forces
-						})
-					};
-				}
-			} catch {}
-			return {
-				...DEFAULT_GRAPH_SETTINGS,
-				forces: { ...DEFAULT_FORCES }
-			};
-		}
-		/**
-		* 合并并保存偏好。
-		* @param patch - 要更新的字段
-		* @returns 保存后的完整偏好
-		*/
-		function saveGraphSettings(patch) {
-			const current = loadGraphSettings();
-			const next = {
-				density: patch.density ?? current.density,
-				minWeight: patch.minWeight ?? current.minWeight,
-				forces: clampForces(patch.forces ?? current.forces)
-			};
-			try {
-				window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-			} catch {}
-			return next;
-		}
-		//#endregion
 		//#region src/ui/graph/GraphFilterMenu.tsx
-		/** 图谱筛选浮层：节点类型、关系类型、网络与采样参数，同时充当颜色图例。 */
+		/** 图谱筛选浮层：节点类型、关系类型与网络，同时充当颜色图例。 */
 		/** 有计数的节点类型；未登记的新类型追加在末尾。 */
 		function nodeTypeChips(typeCounts) {
 			const items = NODE_TYPE_ITEMS.filter((item) => (typeCounts[item.key] ?? 0) > 0).map((item) => ({
@@ -37193,7 +36798,7 @@ void main() {
 		* @returns 筛选浮层
 		*/
 		function GraphFilterMenu(props) {
-			const { typeCounts, relationCounts, networkCounts, selectedTypes, selectedRelations, selectedNetworks, onToggleType, onToggleRelation, onToggleNetwork, onClear, settings, onDensity, onMinWeight } = props;
+			const { typeCounts, relationCounts, networkCounts, selectedTypes, selectedRelations, selectedNetworks, onToggleType, onToggleRelation, onToggleNetwork, onClear } = props;
 			const active = selectedTypes.size + selectedRelations.size + selectedNetworks.size;
 			const types = nodeTypeChips(typeCounts);
 			const relations = relationChips(relationCounts);
@@ -37277,36 +36882,6 @@ void main() {
 							}, network.name))
 						})]
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-pop-section",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-pop-title",
-								children: "采样"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-								className: "bc-graph-field",
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "边数上限" }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
-									className: "bc-graph-select",
-									value: settings.density,
-									"aria-label": "采样边数",
-									onChange: (event) => onDensity(Number(event.target.value)),
-									children: DENSITY_OPTIONS.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-										value,
-										children: value
-									}, value))
-								})]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
-								label: "最小权重",
-								value: settings.minWeight,
-								min: MIN_WEIGHT_RANGE.min,
-								max: MIN_WEIGHT_RANGE.max,
-								step: MIN_WEIGHT_RANGE.step,
-								onChange: onMinWeight
-							})
-						]
-					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: "bc-graph-pop-footer",
 						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
@@ -37316,132 +36891,6 @@ void main() {
 							onClick: onClear,
 							children: "清除筛选"
 						})
-					})
-				]
-			});
-		}
-		//#endregion
-		//#region src/ui/graph/GraphLayoutMenu.tsx
-		/** 图谱布局浮层：斥力、连线长度与向心，改完只加热仿真，不重建、不重新采样。 */
-		/**
-		* 渲染布局参数入口与面板。
-		* @param props - 当前力参数与回调
-		* @returns 布局浮层
-		*/
-		function GraphLayoutMenu({ forces, onChange, onReset }) {
-			const patch = (next) => onChange({
-				...forces,
-				...next
-			});
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(GraphPopover, {
-				label: "布局",
-				icon: SlidersIcon,
-				width: 248,
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-pop-section",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-pop-title",
-								children: "力导向"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
-								label: "斥力",
-								value: forces.repel,
-								min: FORCE_RANGES.repel.min,
-								max: FORCE_RANGES.repel.max,
-								step: FORCE_RANGES.repel.step,
-								format: (value) => value.toFixed(1),
-								onChange: (value) => patch({ repel: value })
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
-								label: "连线长度",
-								value: forces.linkDistance,
-								min: FORCE_RANGES.linkDistance.min,
-								max: FORCE_RANGES.linkDistance.max,
-								step: FORCE_RANGES.linkDistance.step,
-								format: (value) => String(Math.round(value)),
-								onChange: (value) => patch({ linkDistance: value })
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
-								label: "向心",
-								value: forces.center,
-								min: FORCE_RANGES.center.min,
-								max: FORCE_RANGES.center.max,
-								step: FORCE_RANGES.center.step,
-								onChange: (value) => patch({ center: value })
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-pop-section",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-pop-title",
-								children: "数据"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: "bc-graph-toggle",
-								role: "switch",
-								"aria-checked": forces.dataDriven,
-								"data-on": forces.dataDriven || void 0,
-								onClick: () => patch({ dataDriven: !forces.dataDriven }),
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-graph-toggle-knob" }), "按权重/层级/关系调节边长与强度"]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-pop-note",
-								children: "关闭后所有边使用统一长度与强度（纯度数驱动）"
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-pop-section",
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-pop-title",
-								children: "方向轴"
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-								className: "bc-graph-pop-chips",
-								children: AXIS_FIELDS.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "bc-graph-chip",
-									"data-active": forces.axisField === item.key ? "true" : void 0,
-									onClick: () => patch({ axisField: item.key }),
-									children: item.label
-								}, item.key))
-							}),
-							forces.axisField !== "none" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphRange, {
-								label: "轴向强度",
-								value: forces.axisStrength,
-								min: FORCE_RANGES.axisStrength.min,
-								max: FORCE_RANGES.axisStrength.max,
-								step: FORCE_RANGES.axisStrength.step,
-								onChange: (value) => patch({ axisStrength: value })
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: "bc-graph-pop-note",
-								children: "字段相近的节点沿横向收拢到同一带，纵向仍自由聚类"
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: "bc-graph-pop-footer",
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "bc-graph-pop-action",
-							onClick: onReset,
-							children: "恢复默认"
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: "bc-graph-pop-note",
-							children: [
-								"默认 斥力 ",
-								DEFAULT_FORCES.repel,
-								" · 长度 ",
-								DEFAULT_FORCES.linkDistance
-							]
-						})]
 					})
 				]
 			});
@@ -37539,11 +36988,6 @@ void main() {
 						]
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphFilterMenu, { ...props.filters }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphLayoutMenu, {
-						forces: props.forces,
-						onChange: props.onForces,
-						onReset: props.onResetForces
-					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { className: "bc-graph-toolbar-spacer" }),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: "bc-graph-zoom",
@@ -37584,704 +37028,93 @@ void main() {
 			});
 		}
 		//#endregion
-		//#region src/ui/graph/layout/octree.ts
-		/**
-		* 三维 Barnes-Hut 八叉树斥力与网格碰撞，语义对齐 d3-force 的 manyBody / collide。
-		*
-		* 两点都在 `vx` / `vy` / `vz` 上累加速度，不直接改坐标：碰撞在预测位置
-		* （x + vx）上评估，避免与连线力互相抢坐标造成图整体塌缩。
-		*/
-		/** 张开角的平方。 */
-		const THETA2 = THETA * THETA;
-		/** 最近距离的平方。 */
-		const DISTANCE_MIN2 = 900;
-		/** 八叉树最大深度：重合点必须能在有限层停下。 */
-		const MAX_DEPTH = 28;
-		/** 确定性微扰，取代随机 jiggle；保证返回值非零，避免除零。 */
-		function jiggle(seed) {
-			const value = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-			const fraction = value - Math.floor(value) - .5;
-			return fraction === 0 ? 1e-7 : fraction * 1e-6;
-		}
-		function makeOctant(x0, y0, z0, side) {
-			return {
-				x0,
-				y0,
-				z0,
-				x1: x0 + side,
-				y1: y0 + side,
-				z1: z0 + side,
-				indices: [],
-				children: null,
-				value: 0,
-				cx: 0,
-				cy: 0,
-				cz: 0
-			};
-		}
-		/** 每个 tick 重建一次的空间索引。 */
-		var Octree = class {
-			root;
-			nodes;
-			constructor(nodes) {
-				this.nodes = nodes;
-				let minX = Infinity;
-				let minY = Infinity;
-				let minZ = Infinity;
-				let maxX = -Infinity;
-				let maxY = -Infinity;
-				let maxZ = -Infinity;
-				for (const node of nodes) {
-					minX = Math.min(minX, node.x);
-					minY = Math.min(minY, node.y);
-					minZ = Math.min(minZ, node.z);
-					maxX = Math.max(maxX, node.x);
-					maxY = Math.max(maxY, node.y);
-					maxZ = Math.max(maxZ, node.z);
-				}
-				if (!Number.isFinite(minX)) {
-					minX = 0;
-					minY = 0;
-					minZ = 0;
-					maxX = 1;
-					maxY = 1;
-					maxZ = 1;
-				}
-				const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1);
-				const side = 2 ** Math.ceil(Math.log2(span));
-				const cx = (minX + maxX) / 2;
-				const cy = (minY + maxY) / 2;
-				const cz = (minZ + maxZ) / 2;
-				this.root = makeOctant(cx - side / 2, cy - side / 2, cz - side / 2, side);
-				for (let index = 0; index < nodes.length; index += 1) this.insert(this.root, index, 0);
-			}
-			insert(octant, index, depth) {
-				if (octant.children === null && (octant.indices.length === 0 || depth >= MAX_DEPTH)) {
-					octant.indices.push(index);
-					return;
-				}
-				if (octant.children === null) {
-					const side = (octant.x1 - octant.x0) / 2;
-					const mx = octant.x0 + side;
-					const my = octant.y0 + side;
-					const mz = octant.z0 + side;
-					octant.children = [
-						makeOctant(octant.x0, octant.y0, octant.z0, side),
-						makeOctant(mx, octant.y0, octant.z0, side),
-						makeOctant(octant.x0, my, octant.z0, side),
-						makeOctant(mx, my, octant.z0, side),
-						makeOctant(octant.x0, octant.y0, mz, side),
-						makeOctant(mx, octant.y0, mz, side),
-						makeOctant(octant.x0, my, mz, side),
-						makeOctant(mx, my, mz, side)
-					];
-					const pending = octant.indices;
-					octant.indices = [];
-					for (const existing of pending) this.insert(octant, existing, depth);
-				}
-				const node = this.nodes[index];
-				const mx = (octant.x0 + octant.x1) / 2;
-				const my = (octant.y0 + octant.y1) / 2;
-				const mz = (octant.z0 + octant.z1) / 2;
-				const indexOfChild = (node.x >= mx ? 1 : 0) + (node.y >= my ? 2 : 0) + (node.z >= mz ? 4 : 0);
-				this.insert(octant.children[indexOfChild], index, depth + 1);
-			}
-			/** 后序遍历：父节点看到的子树电荷已经算好。 */
-			visitAfter(callback) {
-				const walk = (octant) => {
-					if (octant.children !== null) for (const child of octant.children) walk(child);
-					callback(octant);
-				};
-				walk(this.root);
-			}
-			/** 前序遍历：回到 true 表示整棵子树已被聚合成一个电荷。 */
-			visit(callback) {
-				const walk = (octant) => {
-					if (callback(octant)) return;
-					if (octant.children !== null) for (const child of octant.children) walk(child);
-				};
-				walk(this.root);
-			}
-		};
-		/**
-		* 用 Barnes-Hut 近似计算三维斥力并写进速度。
-		* @param nodes - 参与斥力的点
-		* @param alpha - 当前能量
-		* @param strength - 每点电荷（负值表示排斥）
-		*/
-		function repelForce(nodes, alpha, strength) {
-			if (nodes.length === 0) return;
-			const tree = new Octree(nodes);
-			tree.visitAfter((octant) => {
-				let value = octant.indices.length * strength;
-				let weightX = 0;
-				let weightY = 0;
-				let weightZ = 0;
-				for (const index of octant.indices) {
-					const node = nodes[index];
-					weightX += node.x * strength;
-					weightY += node.y * strength;
-					weightZ += node.z * strength;
-				}
-				if (octant.children !== null) for (const child of octant.children) {
-					if (child.value === 0) continue;
-					value += child.value;
-					weightX += child.cx * child.value;
-					weightY += child.cy * child.value;
-					weightZ += child.cz * child.value;
-				}
-				octant.value = value;
-				if (value !== 0) {
-					octant.cx = weightX / value;
-					octant.cy = weightY / value;
-					octant.cz = weightZ / value;
-				}
-			});
-			for (let index = 0; index < nodes.length; index += 1) {
-				const node = nodes[index];
-				tree.visit((octant) => {
-					if (octant.value === 0) return true;
-					let x = octant.cx - node.x;
-					let y = octant.cy - node.y;
-					let z = octant.cz - node.z;
-					const width = octant.x1 - octant.x0;
-					let distance2 = x * x + y * y + z * z;
-					if (octant.children !== null) {
-						if (width * width * THETA2 < distance2) {
-							if (x === 0) {
-								x = jiggle(index);
-								distance2 += x * x;
-							}
-							if (y === 0) {
-								y = jiggle(index + .5);
-								distance2 += y * y;
-							}
-							if (z === 0) {
-								z = jiggle(index + .25);
-								distance2 += z * z;
-							}
-							if (distance2 < DISTANCE_MIN2) distance2 = Math.sqrt(DISTANCE_MIN2 * distance2);
-							node.vx += x * octant.value * alpha / distance2;
-							node.vy += y * octant.value * alpha / distance2;
-							node.vz += z * octant.value * alpha / distance2;
-							return true;
-						}
-						return false;
-					}
-					for (const other of octant.indices) {
-						if (other === index) continue;
-						const point = nodes[other];
-						x = point.x - node.x;
-						y = point.y - node.y;
-						z = point.z - node.z;
-						if (x === 0) x = jiggle(index);
-						if (y === 0) y = jiggle(other);
-						if (z === 0) z = jiggle(index + other);
-						distance2 = x * x + y * y + z * z;
-						if (distance2 < DISTANCE_MIN2) distance2 = Math.sqrt(DISTANCE_MIN2 * distance2);
-						node.vx += x * strength * alpha / distance2;
-						node.vy += y * strength * alpha / distance2;
-						node.vz += z * strength * alpha / distance2;
-					}
-					return true;
-				});
-			}
-		}
-		/**
-		* 精确成对斥力：小图省掉建树开销，也用作 Barnes-Hut 的对照实现。
-		* @param nodes - 参与斥力的点
-		* @param alpha - 当前能量
-		* @param strength - 每点电荷（负值表示排斥）
-		*/
-		function repelForceNaive(nodes, alpha, strength) {
-			for (let left = 0; left < nodes.length; left += 1) for (let right = left + 1; right < nodes.length; right += 1) {
-				const a = nodes[left];
-				const b = nodes[right];
-				let x = b.x - a.x;
-				let y = b.y - a.y;
-				let z = b.z - a.z;
-				if (x === 0) x = jiggle(left);
-				if (y === 0) y = jiggle(right);
-				if (z === 0) z = jiggle(left + right);
-				let distance2 = x * x + y * y + z * z;
-				if (distance2 < DISTANCE_MIN2) distance2 = Math.sqrt(DISTANCE_MIN2 * distance2);
-				const weight = strength * alpha / distance2;
-				a.vx += x * weight;
-				a.vy += y * weight;
-				a.vz += z * weight;
-				b.vx -= x * weight;
-				b.vy -= y * weight;
-				b.vz -= z * weight;
-			}
-		}
-		/**
-		* 防止节点球体穿插（d3 forceCollide 的三维版本）：在预测位置用网格找邻居，只改速度。
-		* @param nodes - 参与碰撞的点
-		* @param radiusOf - 下标 → 世界半径
-		* @param strength - 每次消解的重叠比例
-		*/
-		function collideForce(nodes, radiusOf, strength = COLLIDE_STRENGTH) {
-			const count = nodes.length;
-			if (count === 0) return;
-			let maxRadius = 0;
-			const predictedX = new Float64Array(count);
-			const predictedY = new Float64Array(count);
-			const predictedZ = new Float64Array(count);
-			const radii = new Float64Array(count);
-			for (let index = 0; index < count; index += 1) {
-				const node = nodes[index];
-				predictedX[index] = node.x + node.vx;
-				predictedY[index] = node.y + node.vy;
-				predictedZ[index] = node.z + node.vz;
-				radii[index] = radiusOf(index);
-				maxRadius = Math.max(maxRadius, radii[index]);
-			}
-			if (maxRadius <= 0) return;
-			const cell = maxRadius * 2;
-			const buckets = /* @__PURE__ */ new Map();
-			const cellX = new Int32Array(count);
-			const cellY = new Int32Array(count);
-			const cellZ = new Int32Array(count);
-			const keyOf = (x, y, z) => Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) | 0;
-			for (let index = 0; index < count; index += 1) {
-				cellX[index] = Math.floor(predictedX[index] / cell);
-				cellY[index] = Math.floor(predictedY[index] / cell);
-				cellZ[index] = Math.floor(predictedZ[index] / cell);
-				const key = keyOf(cellX[index], cellY[index], cellZ[index]);
-				const bucket = buckets.get(key);
-				if (bucket === void 0) buckets.set(key, [index]);
-				else bucket.push(index);
-			}
-			for (let index = 0; index < count; index += 1) {
-				const xi = predictedX[index];
-				const yi = predictedY[index];
-				const zi = predictedZ[index];
-				const ri = radii[index];
-				const baseX = cellX[index];
-				const baseY = cellY[index];
-				const baseZ = cellZ[index];
-				const node = nodes[index];
-				for (let offsetX = -1; offsetX <= 1; offsetX += 1) for (let offsetY = -1; offsetY <= 1; offsetY += 1) for (let offsetZ = -1; offsetZ <= 1; offsetZ += 1) {
-					const bucket = buckets.get(keyOf(baseX + offsetX, baseY + offsetY, baseZ + offsetZ));
-					if (bucket === void 0) continue;
-					for (const other of bucket) {
-						if (other <= index) continue;
-						let x = xi - predictedX[other];
-						let y = yi - predictedY[other];
-						let z = zi - predictedZ[other];
-						if (x === 0) x = jiggle(index);
-						if (y === 0) y = jiggle(other);
-						if (z === 0) z = jiggle(index + other);
-						const reach = ri + radii[other];
-						const distance = Math.sqrt(x * x + y * y + z * z);
-						if (distance >= reach) continue;
-						const shift = (reach - distance) / distance * strength * .5;
-						node.vx += x * shift;
-						node.vy += y * shift;
-						node.vz += z * shift;
-						const point = nodes[other];
-						point.vx -= x * shift;
-						point.vy -= y * shift;
-						point.vz -= z * shift;
-					}
-				}
-			}
-		}
-		//#endregion
 		//#region src/ui/graph/layout/seed.ts
-		/** 参考空间尺度：只用来定种子间距，不做取景。 */
-		const WORLD_SIZE = 680 * 600 * 600;
 		/** 节点世界半径：度数越大越大，夹在 5…24。 */
 		function nodeRadiusOf(degree) {
 			return Math.max(5, Math.min(3 * Math.sqrt(degree + 1), 24));
 		}
-		/** 种子点全挤在一起时视为无效：否则整图会塌成一个点。 */
-		function usableSeed(seed) {
-			if (seed === void 0 || seed.size < 2) return void 0;
-			let minX = Infinity;
-			let maxX = -Infinity;
-			let minY = Infinity;
-			let maxY = -Infinity;
-			let minZ = Infinity;
-			let maxZ = -Infinity;
-			for (const point of seed.values()) {
-				minX = Math.min(minX, point.x);
-				maxX = Math.max(maxX, point.x);
-				minY = Math.min(minY, point.y);
-				maxY = Math.max(maxY, point.y);
-				minZ = Math.min(minZ, point.z);
-				maxZ = Math.max(maxZ, point.z);
-			}
-			return maxX - minX + (maxY - minY) + (maxZ - minZ) < 1 ? void 0 : seed;
-		}
-		/** 黄金角，用于球面方向与邻居偏移。 */
-		const GOLDEN_ANGLE = 2.399963229728653;
+		//#endregion
+		//#region src/ui/graph/layout/useSphereLayout.ts
 		/**
-		* 生成仿真节点。
-		* @param nodes - 采样/展开合并后的节点
-		* @param edges - 节点之间的边
-		* @param seed - 上一次布局的坐标（展开或改筛选时保持稳定）
-		* @param degreeOf - 可见度数（只统计当前显示的边）
-		* @returns 带初始坐标、零速度与半径的仿真节点
+		* 静态球面布局：全量图不做力导向，按 Fibonacci 球面均匀铺点。
+		* 位置只由节点集决定，切换筛选不重排；帧循环无需 tick。
 		*/
-		function seedNodes(nodes, edges, degreeOf, seed) {
-			const count = Math.max(1, nodes.length);
-			const spacing = Math.cbrt(WORLD_SIZE / count) * .62;
-			const neighbours = /* @__PURE__ */ new Map();
-			for (const edge of edges) {
-				const list = neighbours.get(edge.source);
-				if (list === void 0) neighbours.set(edge.source, [edge.target]);
-				else list.push(edge.target);
-				const reverse = neighbours.get(edge.target);
-				if (reverse === void 0) neighbours.set(edge.target, [edge.source]);
-				else reverse.push(edge.source);
-			}
-			const previous = usableSeed(seed);
-			const placed = /* @__PURE__ */ new Map();
-			return nodes.map((node, index) => {
-				const degree = degreeOf(node);
-				const radius = nodeRadiusOf(degree);
-				const place = (x, y, z) => {
-					placed.set(node.id, {
-						x,
-						y,
-						z
-					});
-					return {
-						id: node.id,
-						label: node.label,
-						type: node.type,
-						degree,
-						mastery: typeof node.mastery === "number" ? node.mastery : null,
-						state: typeof node.state === "string" && node.state.length > 0 ? node.state : null,
-						radius,
-						x,
-						y,
-						z,
-						vx: 0,
-						vy: 0,
-						vz: 0,
-						fx: null,
-						fy: null,
-						fz: null
-					};
+		/** 黄金角，用于球面均匀采样。 */
+		const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+		/**
+		* 把节点铺到球面。
+		* @param nodes - 全量节点
+		* @returns 带坐标的布局节点
+		*/
+		function sphereNodes(nodes) {
+			const total = nodes.length;
+			if (total === 0) return [];
+			const ordered = [...nodes].sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+			const sphereRadius = Math.max(600, 220 + 78 * Math.cbrt(total));
+			return ordered.map((node, index) => {
+				const y = 1 - 2 * (index + .5) / total;
+				const ring = Math.sqrt(Math.max(0, 1 - y * y));
+				const angle = GOLDEN_ANGLE * index;
+				return {
+					id: node.id,
+					label: node.label,
+					type: node.type,
+					degree: node.degree,
+					mastery: node.mastery ?? null,
+					state: node.state ?? null,
+					radius: nodeRadiusOf(node.degree),
+					x: Math.cos(angle) * ring * sphereRadius,
+					y: y * sphereRadius,
+					z: Math.sin(angle) * ring * sphereRadius,
+					vx: 0,
+					vy: 0,
+					vz: 0,
+					fx: null,
+					fy: null,
+					fz: null
 				};
-				const known = previous?.get(node.id);
-				if (known !== void 0) return place(known.x, known.y, known.z);
-				const anchors = (neighbours.get(node.id) ?? []).map((id) => placed.get(id)).filter((point) => point !== void 0);
-				if (anchors.length > 0) {
-					const x = anchors.reduce((sum, point) => sum + point.x, 0) / anchors.length;
-					const y = anchors.reduce((sum, point) => sum + point.y, 0) / anchors.length;
-					const z = anchors.reduce((sum, point) => sum + point.z, 0) / anchors.length;
-					const angle = index * GOLDEN_ANGLE;
-					return place(x + Math.cos(angle) * spacing * .35, y + Math.sin(angle * 1.7) * spacing * .3, z + Math.sin(angle) * spacing * .35);
-				}
-				const unitY = 1 - 2 * (index + .5) / count;
-				const ring = Math.sqrt(Math.max(0, 1 - unitY * unitY));
-				const angle = index * GOLDEN_ANGLE;
-				const radiusFromCenter = spacing * Math.cbrt(index + .5);
-				return place(Math.cos(angle) * ring * radiusFromCenter, unitY * radiusFromCenter, Math.sin(angle) * ring * radiusFromCenter);
 			});
 		}
-		//#endregion
-		//#region src/ui/graph/layout/simulation.ts
-		/** 超过这个节点数改用 Barnes-Hut。 */
-		const QUADTREE_THRESHOLD = 300;
-		var Simulation = class {
-			/** 实时节点；tick 原地改写。 */
-			nodes;
-			/** 当前能量。 */
-			alpha = 1;
-			links;
-			byId;
-			radiusOf;
-			interval;
-			forces;
-			alphaTarget = 0;
-			centerStrength = 0;
-			chargeStrength = 0;
-			/** 轴投影强度 0…1：0 等于纯力导向，1 表示 X 完全由字段决定。 */
-			axisAmount = 0;
-			/** 轴投影总跨度（世界单位）。 */
-			axisSpan = 0;
-			/** 各节点归一化轴坐标 [0,1]，与 nodes 等长。 */
-			axisTargets = new Float64Array(0);
-			lastTick = 0;
-			/**
-			* @param nodes - 参与布局的节点
-			* @param edges - 参与布局的边
-			* @param forces - 力参数
-			* @param seed - 上一次布局坐标
-			*/
-			constructor(nodes, edges, forces, seed) {
-				this.forces = forces;
-				const degree = /* @__PURE__ */ new Map();
-				for (const edge of edges) {
-					degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
-					degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
-				}
-				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed);
-				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
-				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
-				this.interval = tickIntervalMs(this.nodes.length);
-				this.links = [];
-				for (const edge of edges) {
-					const source = this.byId.get(edge.source);
-					const target = this.byId.get(edge.target);
-					if (source === void 0 || target === void 0 || source === target) continue;
-					this.links.push({
-						source,
-						target,
-						bias: linkBiasOf(source.degree, target.degree),
-						baseStrength: linkStrengthOf(source.degree, target.degree),
-						strength: 0,
-						distance: forces.linkDistance,
-						weight: edge.weight,
-						tier: edge.tier,
-						relationType: edge.type
-					});
-				}
-				this.applyForces();
-			}
-			/** 能量未衰减到阈值时为 true（还需要继续 tick）。 */
-			get cooling() {
-				return this.alpha >= ALPHA_MIN;
-			}
-			/** 按节流间隔推进一步；返回是否仍在冷却，以及本帧是否真的前进。 */
-			advance(now) {
-				if (!this.cooling) return {
+		/**
+		* 静态球面布局的布局句柄。
+		* @param nodes - 全量节点
+		* @returns 与力导向布局相同的接口
+		*/
+		function useSphereLayout(nodes) {
+			const positions = (0, react.useMemo)(() => sphereNodes(nodes), [nodes]);
+			const positionsRef = (0, react.useRef)(positions);
+			positionsRef.current = positions;
+			const signature = (0, react.useMemo)(() => `${nodes.length}:${nodes[0]?.id ?? ""}:${nodes[nodes.length - 1]?.id ?? ""}`, [nodes]);
+			const simRef = (0, react.useRef)(null);
+			simRef.current = positions.length === 0 ? null : {
+				nodes: positions,
+				advance: () => ({
 					cooling: false,
 					ticked: false
-				};
-				if (now - this.lastTick < this.interval) return {
-					cooling: true,
-					ticked: false
-				};
-				this.lastTick = now;
-				this.step();
-				return {
-					cooling: this.cooling,
-					ticked: true
-				};
-			}
-			/** 同步跑若干步，首屏先铺开再画，避免从种子球闪一下。 */
-			warmup(ticks) {
-				for (let index = 0; index < ticks && this.cooling; index += 1) this.step();
-			}
-			/** 推进一步：先累加速度，再按预测位置消解碰撞，最后积分。 */
-			step() {
-				this.alpha += (this.alphaTarget - this.alpha) * ALPHA_DECAY;
-				const alpha = this.alpha;
-				const nodes = this.nodes;
-				if (this.centerStrength !== 0) for (const node of nodes) {
-					node.vx -= node.x * this.centerStrength * alpha;
-					node.vy -= node.y * this.centerStrength * alpha;
-					node.vz -= node.z * this.centerStrength * alpha;
-				}
-				for (const link of this.links) {
-					const source = link.source;
-					const target = link.target;
-					const x = target.x + target.vx - source.x - source.vx;
-					const y = target.y + target.vy - source.y - source.vy;
-					const z = target.z + target.vz - source.z - source.vz;
-					const length = Math.sqrt(x * x + y * y + z * z);
-					if (length === 0) continue;
-					const pull = (length - link.distance) / length * alpha * link.strength;
-					const fx = x * pull * (1 - this.axisAmount);
-					const fy = y * pull;
-					const fz = z * pull;
-					target.vx -= fx * link.bias;
-					target.vy -= fy * link.bias;
-					target.vz -= fz * link.bias;
-					source.vx += fx * (1 - link.bias);
-					source.vy += fy * (1 - link.bias);
-					source.vz += fz * (1 - link.bias);
-				}
-				if (this.chargeStrength !== 0) if (nodes.length > QUADTREE_THRESHOLD) repelForce(nodes, alpha, this.chargeStrength);
-				else repelForceNaive(nodes, alpha, this.chargeStrength);
-				collideForce(nodes, this.radiusOf);
-				const cap = speedCapOf(this.forces.repel);
-				const axisAmount = this.axisAmount;
-				for (const node of nodes) {
-					if (axisAmount > 0 && node.fx === null) node.vx *= 1 - axisAmount;
-					const speed = Math.sqrt(node.vx * node.vx + node.vy * node.vy + node.vz * node.vz);
-					if (speed > cap) {
-						const scale = cap / speed;
-						node.vx *= scale;
-						node.vy *= scale;
-						node.vz *= scale;
-					}
-					if (node.fx === null) {
-						node.vx *= VELOCITY_DECAY;
-						node.x += node.vx;
-					} else {
-						node.x = node.fx;
-						node.vx = 0;
-					}
-					if (node.fy === null) {
-						node.vy *= VELOCITY_DECAY;
-						node.y += node.vy;
-					} else {
-						node.y = node.fy;
-						node.vy = 0;
-					}
-					if (node.fz === null) {
-						node.vz *= VELOCITY_DECAY;
-						node.z += node.vz;
-					} else {
-						node.z = node.fz;
-						node.vz = 0;
-					}
-				}
-				if (this.axisAmount > 0) {
-					let minY = Infinity;
-					let maxY = -Infinity;
-					let minZ = Infinity;
-					let maxZ = -Infinity;
-					for (const node of nodes) {
-						if (node.y < minY) minY = node.y;
-						if (node.y > maxY) maxY = node.y;
-						if (node.z < minZ) minZ = node.z;
-						if (node.z > maxZ) maxZ = node.z;
-					}
-					const span = Math.max(maxY - minY, maxZ - minZ, this.axisSpan);
-					const targets = this.axisTargets;
-					const blend = this.axisAmount * AXIS_BLEND;
-					for (let i = 0; i < nodes.length; i++) {
-						const node = nodes[i];
-						if (node.fx !== null) continue;
-						const targetX = (targets[i] - .5) * span;
-						node.x += (targetX - node.x) * blend;
-					}
-				}
-			}
-			/** 改力参数：不重建，只热更新并重新升温。 */
-			setForces(forces) {
-				this.forces = forces;
-				this.applyForces();
-				this.alpha = Math.max(this.alpha, REHEAT_ALPHA);
-				this.lastTick = 0;
-			}
-			/**
-			* 钉住节点并保持高温，供拖拽使用。
-			* @param id - 节点 id
-			* @param x - 钉住的世界坐标 X
-			* @param y - 钉住的世界坐标 Y
-			* @param z - 钉住的世界坐标 Z
-			*/
-			pin(id, x, y, z) {
-				const node = this.byId.get(id);
-				if (node === void 0) return;
-				node.fx = x;
-				node.fy = y;
-				node.fz = z;
-				this.alpha = Math.max(this.alpha, REHEAT_ALPHA);
-				this.alphaTarget = REHEAT_ALPHA;
-			}
-			/** 跟随指针移动钉住的节点。 */
-			movePin(id, x, y, z) {
-				const node = this.byId.get(id);
-				if (node === void 0) return;
-				node.fx = x;
-				node.fy = y;
-				node.fz = z;
-			}
-			/** 松手：交还受力，能量自然冷却。 */
-			unpin(id) {
-				const node = this.byId.get(id);
-				if (node === void 0) return;
-				node.fx = null;
-				node.fy = null;
-				node.fz = null;
-				this.alphaTarget = 0;
-			}
-			/** 当前坐标表，供下一次重建复用。 */
-			positions() {
-				return new Map(this.nodes.map((node) => [node.id, {
-					x: node.x,
-					y: node.y,
-					z: node.z
-				}]));
-			}
-			applyForces() {
-				this.centerStrength = this.forces.center === 0 ? 0 : sliderForce(this.forces.center);
-				this.chargeStrength = this.forces.repel === 0 ? 0 : -chargeOf(this.forces.repel);
-				this.axisAmount = this.forces.axisField === "none" ? 0 : this.forces.axisStrength;
-				this.axisSpan = this.forces.linkDistance * 5;
-				this.axisTargets = axisValuesOf(this.nodes, this.forces.axisField);
-				const linkForce = this.forces.link === 0 ? 0 : sliderForce(this.forces.link);
-				const dataDriven = this.forces.dataDriven !== false;
-				for (const link of this.links) {
-					const factors = dataDriven ? edgeForceFactors(link.weight, link.tier, link.relationType) : {
-						strengthFactor: 1,
-						distanceFactor: 1
-					};
-					link.strength = link.baseStrength * linkForce * factors.strengthFactor;
-					link.distance = this.forces.linkDistance * factors.distanceFactor;
-				}
-			}
-		};
-		//#endregion
-		//#region src/ui/graph/layout/useLayout.ts
-		/**
-		* 布局生命周期：节点集变化时重建仿真（沿用旧坐标），力参数变化只热更新。
-		* 帧循环由画布统一驱动，这里不自己跑 requestAnimationFrame。
-		*/
-		/** 首屏同步预热的步数：铺开种子球，避免第一帧挤在原点。 */
-		const WARMUP_TICKS = 30;
-		/**
-		* 管理仿真会话。
-		* @param input - 可见节点、边与力参数
-		* @returns 坐标引用与拖拽动作
-		*/
-		function useGraphLayout({ nodes, edges, forces }) {
-			const simRef = (0, react.useRef)(null);
-			const positionsRef = (0, react.useRef)([]);
-			const forcesRef = (0, react.useRef)(forces);
-			forcesRef.current = forces;
-			const signature = (0, react.useMemo)(() => {
-				const nodeIds = nodes.map((node) => node.id).sort();
-				const edgeKeys = edges.map((edge) => edge.source < edge.target ? `${edge.source}|${edge.target}` : `${edge.target}|${edge.source}`).sort();
-				return `${nodeIds.join("\n")}\u0000${edgeKeys.join("\n")}`;
-			}, [nodes, edges]);
-			/** 已经作用到当前仿真的力参数对象；引用相同说明构造函数已应用过。 */
-			const appliedForces = (0, react.useRef)(forces);
-			(0, react.useEffect)(() => {
-				if (nodes.length === 0) {
-					simRef.current = null;
-					positionsRef.current = [];
-					return;
-				}
-				const seed = simRef.current === null ? void 0 : simRef.current.positions();
-				const simulation = new Simulation(nodes, edges, forcesRef.current, seed);
-				if (seed === void 0) simulation.warmup(WARMUP_TICKS);
-				simRef.current = simulation;
-				positionsRef.current = simulation.nodes;
-				appliedForces.current = forcesRef.current;
-			}, [signature]);
-			(0, react.useEffect)(() => {
-				if (appliedForces.current === forces) return;
-				appliedForces.current = forces;
-				simRef.current?.setForces(forces);
-			}, [forces]);
+				})
+			};
+			const byId = (0, react.useMemo)(() => new Map(positions.map((node) => [node.id, node])), [positions]);
+			const positionOf = (0, react.useCallback)((id) => byId.get(id), [byId]);
+			const noop = (0, react.useCallback)(() => {}, []);
 			return {
 				simRef,
 				positionsRef,
 				signature,
-				pin: (0, react.useCallback)((id) => {
-					const node = simRef.current?.nodes.find((candidate) => candidate.id === id);
-					if (node !== void 0) simRef.current?.pin(id, node.x, node.y, node.z);
-				}, []),
-				movePin: (0, react.useCallback)((id, x, y, z) => {
-					simRef.current?.movePin(id, x, y, z);
-				}, []),
-				unpin: (0, react.useCallback)((id) => {
-					simRef.current?.unpin(id);
-				}, []),
-				positionOf: (0, react.useCallback)((id) => simRef.current?.nodes.find((node) => node.id === id), []),
-				isCooling: (0, react.useCallback)(() => simRef.current?.cooling === true, [])
+				pin: noop,
+				movePin: noop,
+				unpin: noop,
+				positionOf,
+				isCooling: () => false
 			};
 		}
+		//#endregion
+		//#region src/ui/graph/settings.ts
+		/** 固定的显示参数：不开放调节。 */
+		const GRAPH_DISPLAY = {
+			nodeScale: 1,
+			linkOpacity: .14,
+			textFade: 0
+		};
 		//#endregion
 		//#region src/ui/graph/useOrbitCamera.ts
 		/**
@@ -38470,68 +37303,16 @@ void main() {
 		//#endregion
 		//#region src/ui/graph/useGraphData.ts
 		/**
-		* 图谱数据：全局采样 + 点击展开邻居的合并。
-		*
-		* 采样走宿主的同源代理（`/brain-console/api/graph/*`），只读；
-		* 权重与密度变化去抖后重新采样，展开结果按无向边去重后并入当前图。
+		* 全量图谱数据：一次拉取所有未遗忘节点与边，不做采样。
 		*/
-		/** 采样参数变化后的去抖窗口：拖滑块不会每个刻度打一次请求。 */
-		const DEBOUNCE_MS = 300;
-		/** 全局采样最多保留的节点数（服务端上限 2000）。 */
-		const MAX_NODES = 1200;
-		/** 单次展开返回的最大边数。 */
-		const EXPAND_EDGES = 60;
-		/** 无向边键。 */
-		function edgeKey(edge) {
-			return edge.source < edge.target ? `${edge.source}|${edge.target}` : `${edge.target}|${edge.source}`;
-		}
-		/** 合并展开结果：节点按 id、边按无向对去重，度数按合并后的边重算。 */
-		function mergeGraph(current, neighbours) {
-			const nodes = [...current.nodes];
-			const known = new Set(nodes.map((node) => node.id));
-			for (const node of neighbours.nodes) {
-				if (known.has(node.id)) continue;
-				known.add(node.id);
-				nodes.push({
-					...node,
-					degree: typeof node.degree === "number" ? node.degree : 1
-				});
-			}
-			const edges = [...current.edges];
-			const seen = new Set(edges.map(edgeKey));
-			for (const edge of neighbours.edges) {
-				const key = edgeKey(edge);
-				if (seen.has(key)) continue;
-				seen.add(key);
-				edges.push(edge);
-			}
-			const degree = /* @__PURE__ */ new Map();
-			for (const edge of edges) {
-				degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
-				degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
-			}
-			return {
-				...current,
-				nodes: nodes.map((node) => ({
-					...node,
-					degree: degree.get(node.id) ?? 1
-				})),
-				edges,
-				node_count: nodes.length,
-				edge_count: edges.length
-			};
-		}
 		/**
-		* 管理全局采样与点击展开。
-		* @param density - 采样边上限
-		* @param minWeight - 最小边权
-		* @returns 图数据与展开动作
+		* 管理全量图谱加载。
+		* @returns 图数据与重试动作
 		*/
-		function useGraphData(density, minWeight) {
+		function useGraphData() {
 			const [sample, setSample] = (0, react.useState)(null);
 			const [loading, setLoading] = (0, react.useState)(true);
 			const [error, setError] = (0, react.useState)(null);
-			const [expanding, setExpanding] = (0, react.useState)(null);
 			const [loadToken, setLoadToken] = (0, react.useState)(0);
 			const [attempt, setAttempt] = (0, react.useState)(0);
 			/** 最新一次请求的序号：慢请求回来时丢弃旧结果。 */
@@ -38541,50 +37322,29 @@ void main() {
 				const request = sequence.current + 1;
 				sequence.current = request;
 				setLoading(true);
-				const delay = sample === null ? 0 : DEBOUNCE_MS;
-				const timer = window.setTimeout(() => {
-					(async () => {
-						try {
-							const data = await loadGraphSample(density, MAX_NODES, minWeight);
-							if (cancelled || sequence.current !== request) return;
-							setSample(data);
-							setError(null);
-							setLoadToken((token) => token + 1);
-							setLoading(false);
-						} catch (e) {
-							if (cancelled || sequence.current !== request) return;
-							setError(reasonOf(e));
-							setLoading(false);
-						}
-					})();
-				}, delay);
+				(async () => {
+					try {
+						const data = await loadGraphAll();
+						if (cancelled || sequence.current !== request) return;
+						setSample(data);
+						setError(null);
+						setLoadToken((token) => token + 1);
+						setLoading(false);
+					} catch (e) {
+						if (cancelled || sequence.current !== request) return;
+						setError(reasonOf(e));
+						setLoading(false);
+					}
+				})();
 				return () => {
 					cancelled = true;
-					window.clearTimeout(timer);
 				};
-			}, [
-				density,
-				minWeight,
-				attempt
-			]);
+			}, [attempt]);
 			return {
 				sample,
 				loading,
 				error,
-				expanding,
 				loadToken,
-				expand: (0, react.useCallback)(async (id, minWeight) => {
-					setExpanding(id);
-					try {
-						const neighbours = await loadGraphNeighbors(id, 1, EXPAND_EDGES, minWeight);
-						setSample((current) => current === null ? current : mergeGraph(current, neighbours));
-						setError(null);
-					} catch (e) {
-						setError(reasonOf(e));
-					} finally {
-						setExpanding((current) => current === id ? null : current);
-					}
-				}, []),
 				reload: () => setAttempt((value) => value + 1)
 			};
 		}
@@ -38652,8 +37412,8 @@ void main() {
 		//#endregion
 		//#region src/ui/GraphView.tsx
 		/**
-		* 神经全景视图：全局采样 + 点击展开，只读浏览大脑图谱。
-		* 布局、相机、渲染、输入各自独立，本文件只做数据组合与交互编排。
+		* 神经全景视图：全量节点与边，静态球面布局，只读浏览大脑图谱。
+		* 相机、渲染、输入各自独立，本文件只做数据组合与交互编排。
 		*/
 		/** 搜索去抖窗口。 */
 		const SEARCH_DEBOUNCE_MS = 250;
@@ -38663,17 +37423,15 @@ void main() {
 		function networkOf(edge) {
 			return edge.network === null || edge.network === void 0 || edge.network === "" ? "未分组" : edge.network;
 		}
-		/** 空采样时复用的稳定数组，避免每次渲染都重建布局输入。 */
+		/** 空数据时复用的稳定数组，避免每次渲染都重建布局输入。 */
 		const EMPTY_NODES = [];
-		const EMPTY_EDGES = [];
 		/**
 		* 渲染神经全景。
 		* @param props - 返回回调
 		* @returns 图谱视图
 		*/
 		function GraphView({ onBack }) {
-			const [settings, setSettings] = (0, react.useState)(loadGraphSettings);
-			const data = useGraphData(settings.density, settings.minWeight);
+			const data = useGraphData();
 			const palette = usePalette();
 			const [types, setTypes] = (0, react.useState)([]);
 			const [relations, setRelations] = (0, react.useState)([]);
@@ -38694,25 +37452,20 @@ void main() {
 				const allowed = new Set(nodes.map((node) => node.id));
 				return {
 					nodes,
-					edges: sample.edges.filter((edge) => allowed.has(edge.source) && allowed.has(edge.target) && (networks.length === 0 || networks.includes(networkOf(edge))) && (relations.length === 0 || relations.includes(relationKey(edge.type))) && edge.weight >= settings.minWeight)
+					edges: sample.edges.filter((edge) => allowed.has(edge.source) && allowed.has(edge.target) && (networks.length === 0 || networks.includes(networkOf(edge))) && (relations.length === 0 || relations.includes(relationKey(edge.type))))
 				};
 			}, [
 				data.sample,
 				types,
 				relations,
-				networks,
-				settings.minWeight
+				networks
 			]);
-			const layout = useGraphLayout({
-				nodes: data.sample?.nodes ?? EMPTY_NODES,
-				edges: data.sample?.edges ?? EMPTY_EDGES,
-				forces: settings.forces
-			});
+			const layout = useSphereLayout(data.sample?.nodes ?? EMPTY_NODES);
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
 			const camera = useOrbitCamera((0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]), layout.isCooling, layout.positionOf);
 			const wakeRef = (0, react.useRef)(() => {});
 			const { fit, focusOn, panBy, zoomBy } = camera;
-			const { positionOf, signature } = layout;
+			const { positionOf } = layout;
 			const selected = (0, react.useMemo)(() => data.sample?.nodes.find((node) => node.id === selectedId) ?? null, [data.sample, selectedId]);
 			const topNodes = (0, react.useMemo)(() => [...visible.nodes].sort((left, right) => right.degree - left.degree).slice(0, TOP_NODES), [visible.nodes]);
 			const typeCounts = (0, react.useMemo)(() => {
@@ -38745,56 +37498,21 @@ void main() {
 				}));
 			}, [data.sample]);
 			const networkTotal = networkCounts.length;
-			const updateSettings = (0, react.useCallback)((patch) => {
-				setSettings(saveGraphSettings(patch));
-			}, []);
 			(0, react.useEffect)(() => {
 				fit();
 				wakeRef.current();
 			}, [data.loadToken, fit]);
-			const expandedRef = (0, react.useRef)(/* @__PURE__ */ new Set());
-			(0, react.useEffect)(() => {
-				expandedRef.current = /* @__PURE__ */ new Set();
-			}, [data.loadToken]);
-			const activate = (0, react.useCallback)((id) => {
-				setSelectedId(id);
-				if (expandedRef.current.has(id)) return;
-				expandedRef.current.add(id);
-				data.expand(id, settings.minWeight);
-			}, [data, settings.minWeight]);
 			const centerOn = (0, react.useCallback)((id) => {
 				focusOn(id);
 				wakeRef.current();
 			}, [focusOn]);
-			/** 搜索命中可能不在当前采样里：先展开，再滑过去。 */
-			const pendingFocus = (0, react.useRef)(null);
 			const focusNode = (0, react.useCallback)((id) => {
 				setSelectedId(id);
 				if (positionOf(id) !== void 0) {
 					focusOn(id, .6);
 					wakeRef.current();
-					return;
 				}
-				pendingFocus.current = id;
-				data.expand(id, settings.minWeight);
-			}, [
-				data,
-				focusOn,
-				positionOf,
-				settings.minWeight
-			]);
-			(0, react.useEffect)(() => {
-				const id = pendingFocus.current;
-				if (id === null) return;
-				if (positionOf(id) === void 0) return;
-				pendingFocus.current = null;
-				focusOn(id, .6);
-				wakeRef.current();
-			}, [
-				signature,
-				positionOf,
-				focusOn
-			]);
+			}, [focusOn, positionOf]);
 			(0, react.useEffect)(() => {
 				const text = query.trim();
 				if (text.length === 0) {
@@ -38859,10 +37577,9 @@ void main() {
 				window.addEventListener("keydown", onKeyDown);
 				return () => window.removeEventListener("keydown", onKeyDown);
 			}, [panBy, zoomBy]);
-			const totals = data.sample?.totals;
-			const statsText = totals === void 0 ? data.loading ? "正在采样…" : "尚无数据" : `${visible.edges.length} 边 / ${visible.nodes.length} 节点 · 全库 ${totals.edges} 边${data.loading ? " · 采样中…" : ""}`;
+			const filtered = types.length > 0 || relations.length > 0 || networks.length > 0;
+			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边${filtered ? ` · 当前 ${visible.nodes.length} 节点 / ${visible.edges.length} 边` : ""}`;
 			const empty = data.sample !== null && visible.nodes.length === 0;
-			const expandingLabel = data.expanding === null ? null : data.sample?.nodes.find((node) => node.id === data.expanding)?.label ?? data.expanding;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: "bc-graph",
 				children: [
@@ -38924,14 +37641,8 @@ void main() {
 								setTypes([]);
 								setRelations([]);
 								setNetworks([]);
-							},
-							settings,
-							onDensity: (density) => updateSettings({ density }),
-							onMinWeight: (minWeight) => updateSettings({ minWeight })
+							}
 						},
-						forces: settings.forces,
-						onForces: (forces) => updateSettings({ forces }),
-						onResetForces: () => updateSettings({ forces: DEFAULT_FORCES }),
 						onZoomIn: () => {
 							zoomBy(1.2);
 							wakeRef.current();
@@ -38967,22 +37678,18 @@ void main() {
 								edges: visible.edges,
 								visibleIds,
 								selectedId,
-								expandingLabel,
-								hint: "滚轮缩放 · 拖拽旋转 · 中键或 Shift 拖拽平移 · 点击节点展开邻居 · 悬停节点或连线看完整字段",
-								onActivate: activate,
+								hint: "滚轮缩放 · 拖拽旋转 · 中键或 Shift 拖拽平移 · 点击节点查看完整字段",
+								onActivate: setSelectedId,
 								wakeRef
 							}),
 							sideOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {
 								selected,
-								edges: data.sample?.edges ?? EMPTY_EDGES,
+								edges: data.sample?.edges ?? [],
 								nodesById,
-								onExpand: (id) => {
-									data.expand(id, settings.minWeight);
-								},
 								onCenter: centerOn,
 								onClear: () => setSelectedId(null),
 								topNodes,
-								onSelect: activate,
+								onSelect: (id) => setSelectedId(id),
 								stats: {
 									nodes: visible.nodes.length,
 									edges: visible.edges.length,
@@ -38991,11 +37698,11 @@ void main() {
 							}),
 							empty && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: "bc-graph-overlay",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: types.length > 0 || networks.length > 0 ? "当前筛选没有节点" : "还没有可显示的图数据" })
+								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: types.length > 0 || networks.length > 0 || relations.length > 0 ? "当前筛选没有节点" : "还没有可显示的图数据" })
 							}),
 							data.sample === null && data.loading && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: "bc-graph-overlay",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "正在采样神经图谱…" })
+								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: "正在加载全量神经图谱…" })
 							})
 						]
 					})

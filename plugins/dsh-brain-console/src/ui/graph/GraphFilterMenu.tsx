@@ -1,8 +1,6 @@
-/** 图谱筛选浮层：节点类型、关系类型、网络与采样参数，同时充当颜色图例。 */
+/** 图谱筛选浮层：节点类型、关系类型与网络，同时充当颜色图例。 */
 import { GraphPopover } from './GraphPopover.tsx'
-import { GraphRange } from './GraphRange.tsx'
 import { FilterIcon } from './icons.tsx'
-import { DENSITY_OPTIONS, MIN_WEIGHT_RANGE, type GraphSettings } from './settings.ts'
 import {
   NODE_TYPE_ITEMS, RELATION_ITEMS, relationColor, typeColor,
 } from './theme.ts'
@@ -20,9 +18,6 @@ export interface GraphFilterMenuProps {
   onToggleRelation: (key: string) => void
   onToggleNetwork: (name: string) => void
   onClear: () => void
-  settings: GraphSettings
-  onDensity: (density: number) => void
-  onMinWeight: (weight: number) => void
 }
 
 /** 有计数的节点类型；未登记的新类型追加在末尾。 */
@@ -57,7 +52,7 @@ function relationChips(relationCounts: Readonly<Record<string, number>>): { key:
 export function GraphFilterMenu(props: GraphFilterMenuProps): JSX.Element {
   const {
     typeCounts, relationCounts, networkCounts, selectedTypes, selectedRelations, selectedNetworks,
-    onToggleType, onToggleRelation, onToggleNetwork, onClear, settings, onDensity, onMinWeight,
+    onToggleType, onToggleRelation, onToggleNetwork, onClear,
   } = props
   const active = selectedTypes.size + selectedRelations.size + selectedNetworks.size
   const types = nodeTypeChips(typeCounts)
@@ -126,28 +121,6 @@ export function GraphFilterMenu(props: GraphFilterMenuProps): JSX.Element {
           </div>
         </div>
       )}
-      <div className="bc-graph-pop-section">
-        <span className="bc-graph-pop-title">采样</span>
-        <label className="bc-graph-field">
-          <span>边数上限</span>
-          <select
-            className="bc-graph-select"
-            value={settings.density}
-            aria-label="采样边数"
-            onChange={(event) => onDensity(Number(event.target.value))}
-          >
-            {DENSITY_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
-        <GraphRange
-          label="最小权重"
-          value={settings.minWeight}
-          min={MIN_WEIGHT_RANGE.min}
-          max={MIN_WEIGHT_RANGE.max}
-          step={MIN_WEIGHT_RANGE.step}
-          onChange={onMinWeight}
-        />
-      </div>
       <div className="bc-graph-pop-footer">
         <button
           type="button"
