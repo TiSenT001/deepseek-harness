@@ -56,7 +56,7 @@ if ([string]::IsNullOrWhiteSpace($DshHome)) { $DshHome = Join-Path $RepoRoot '.d
 $ProfileDir = Join-Path $DshHome "profiles\$Profile"
 $BetterSidebar = Join-Path $RepoRoot 'plugins\dsh-better-sidebar-src'
 $SidebarRepo = 'https://github.com/omdsh-dev/DSH-better-sidebar.git'
-$SidebarCommit = '83faf70'
+$SidebarCommit = '168ac3443194e1e65f6e84fa17e489455cdd1b95'
 
 function Step([string]$message) { Write-Host "`n== $message" -ForegroundColor Cyan }
 function Info([string]$message) { Write-Host "   $message" }
@@ -108,13 +108,47 @@ if (-not $SkipInstall) {
   Invoke-Action 'pnpm install (repository)' { Push-Location $RepoRoot; try { pnpm install } finally { Pop-Location } }
 } else { Info 'skipped (-SkipInstall)' }
 
+Step 'Local plugin builds'
+# lib/ is git-ignored: a fresh checkout (or an upgraded one) has no plugin
+# artifacts, and the profile links these directories directly. Build each
+# plugin from the repository's own tooling (the plugin dirs are not workspace
+# members, so their scripts resolve tsdown from the root .bin via PATH).
+$pluginRoot = Join-Path $RepoRoot 'plugins'
+$rootBin = Join-Path $RepoRoot 'node_modules\.bin'
+if (Test-Path -LiteralPath $pluginRoot) {
+  $env:PATH = "$rootBin;$env:PATH"
+  foreach ($plugin in (Get-ChildItem -LiteralPath $pluginRoot -Directory)) {
+    $manifest = Join-Path $plugin.FullName 'package.json'
+    if (-not (Test-Path -LiteralPath $manifest)) { continue }
+    $package = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    if ($package.name -eq 'dsh-better-sidebar') { continue }
+    if ($null -eq $package.scripts -or $null -eq $package.scripts.build) { continue }
+    if (-not $SkipInstall) {
+      Invoke-Action "pnpm install ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm install } finally { Pop-Location } }
+    }
+    Invoke-Action "pnpm run build ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm run build } finally { Pop-Location } }
+  }
+} else { Info 'no plugins directory' }
+
 Step 'Third-party plugin: dsh-better-sidebar'
 if (-not $SkipSidebar) {
   if (-not (Test-Path (Join-Path $BetterSidebar '.git'))) {
     Invoke-Action "clone $SidebarRepo" { & git clone $SidebarRepo $BetterSidebar }
     Invoke-Action "checkout $SidebarCommit" { & git -C $BetterSidebar checkout $SidebarCommit }
   } else {
-    Info "already present at $BetterSidebar"
+    # An existing checkout may sit on the previous pin; upgrading the host
+    # without moving the sidebar leaves a version the new host refuses.
+    $head = (& git -C $BetterSidebar rev-parse HEAD).Trim()
+    if ($head -ne $SidebarCommit) {
+      $sidebarDirty = (& git -C $BetterSidebar status --porcelain) -join "`n"
+      if ($sidebarDirty.Trim().Length -eq 0) {
+        Invoke-Action "checkout $SidebarCommit (was $head)" { & git -C $BetterSidebar checkout $SidebarCommit; if ($LASTEXITCODE -ne 0) { throw 'git checkout failed' } }
+      } else {
+        Warn "sidebar checkout is at $head, not $SidebarCommit, and has local changes; leave it as-is"
+      }
+    } else {
+      Info "already present at $SidebarCommit"
+    }
   }
   $patch = Join-Path $PSScriptRoot 'patches\dsh-better-sidebar.patch'
   if (Test-Path -LiteralPath $patch) {
@@ -124,6 +158,12 @@ if (-not $SkipSidebar) {
     } else {
       Warn 'sidebar checkout has local changes; patch not applied'
     }
+  }
+  # The profile links this package; pnpm does not install a link target's own
+  # dependencies, so the checkout needs its dependency tree before the host
+  # can import it (yaml, ws, ...).
+  if (-not $SkipInstall) {
+    Invoke-Action 'pnpm install (dsh-better-sidebar)' { Push-Location $BetterSidebar; try { pnpm install } finally { Pop-Location } }
   }
 } else { Info 'skipped (-SkipSidebar)' }
 
