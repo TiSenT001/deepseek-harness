@@ -37988,7 +37988,8 @@ void main() {
 				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, void 0, this.radialTargets);
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
-				this.interval = tickIntervalMs(this.nodes.length);
+				const baseInterval = tickIntervalMs(this.nodes.length);
+				this.interval = persistent ? Math.max(baseInterval, this.nodes.length > 8e3 ? 1e3 : this.nodes.length > 3e3 ? 500 : baseInterval) : baseInterval;
 				if (attractors === void 0) this.attractors = null;
 				else {
 					const values = new Float64Array(this.nodes.length * 3);
@@ -38003,7 +38004,7 @@ void main() {
 				}
 				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 40) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
 				this.links = [];
-				const forceEdges = edges.length > 12e3 ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, 8e3) : edges;
+				const forceEdges = edges.length > (persistent ? 3e3 : 12e3) ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, persistent ? 3e3 : 8e3) : edges;
 				for (const edge of forceEdges) {
 					const source = this.byId.get(edge.source);
 					const target = this.byId.get(edge.target);

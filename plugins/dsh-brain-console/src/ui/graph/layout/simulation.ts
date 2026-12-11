@@ -126,7 +126,11 @@ export class Simulation {
     this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, undefined, this.radialTargets)
     this.byId = new Map(this.nodes.map((node) => [node.id, node]))
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
-    this.interval = tickIntervalMs(this.nodes.length)
+    const baseInterval = tickIntervalMs(this.nodes.length)
+    // 持续动画不需要 8fps 的完整力计算：大图降到 2–4fps，避免占满主线程。
+    this.interval = persistent
+      ? Math.max(baseInterval, this.nodes.length > 8000 ? 1000 : this.nodes.length > 3000 ? 500 : baseInterval)
+      : baseInterval
     if (attractors === undefined) {
       this.attractors = null
     } else {
@@ -149,8 +153,8 @@ export class Simulation {
     // 全量图的边只取权重最高的一批参与受力：渲染仍保留全部边，
     // 但 2.4 万条边逐 tick 算弹簧会把主线程拖死。
     // 全量图边多，力计算取权重最高的一批；渲染仍保留全部边。
-    const forceEdges = edges.length > 12000
-      ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, 8000)
+    const forceEdges = edges.length > (persistent ? 3000 : 12000)
+      ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, persistent ? 3000 : 8000)
       : edges
     for (const edge of forceEdges) {
       const source = this.byId.get(edge.source)
