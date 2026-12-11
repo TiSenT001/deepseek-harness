@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ScmCommit, ScmCommitDetail, ScmOperation, ScmSnapshot } from '@deepseek-ai/dsh-scm/types'
-import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ScmView } from '../src/client/ScmView.tsx'
 import { en } from '../src/client/locales.ts'
@@ -79,6 +79,11 @@ const standard: GlobalStandardProps & SessionStandardProps = {
   useSessionRetainInfo: frameworkUnused,
   useResource: frameworkUnused,
   useWorkspaces: frameworkUnused,
+  useDocumentPortal: frameworkUnused,
+  useDocumentViewport: frameworkUnused,
+  useTheme: frameworkUnused,
+  useMediaQuery: frameworkUnused,
+  useMobile: frameworkUnused,
   useContextMenu: frameworkUnused,
   useConversation: frameworkUnused,
   useInput: frameworkUnused,
@@ -122,6 +127,7 @@ function mount(repoSnapshot = snapshot()) {
   const props: ViewProps = {
     ...standard,
     inspectCall: undefined,
+    inspectRequest: undefined,
     viewRequest: null,
     openView: () => {},
     completeViewRequest: () => {},
