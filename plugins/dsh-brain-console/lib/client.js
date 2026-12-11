@@ -23669,7 +23669,7 @@ window.__ModuleLoader__.load({
 		if (typeof window !== "undefined") if (window.__THREE__) warn("WARNING: Multiple instances of Three.js being imported.");
 		else window.__THREE__ = "187";
 		//#endregion
-		//#region node_modules/three/build/three.module.js
+		//#region node_modules/.pnpm/three@0.187.0/node_modules/three/build/three.module.js
 		/**
 		* @license
 		* Copyright 2010-2026 Three.js Authors
@@ -34409,7 +34409,7 @@ void main() {
 			}
 		};
 		//#endregion
-		//#region node_modules/three/examples/jsm/lines/LineSegmentsGeometry.js
+		//#region node_modules/.pnpm/three@0.187.0/node_modules/three/examples/jsm/lines/LineSegmentsGeometry.js
 		const _box$1 = new Box3();
 		const _vector = new Vector3();
 		/**
@@ -34629,7 +34629,7 @@ void main() {
 			toJSON() {}
 		};
 		//#endregion
-		//#region node_modules/three/examples/jsm/lines/LineMaterial.js
+		//#region node_modules/.pnpm/three@0.187.0/node_modules/three/examples/jsm/lines/LineMaterial.js
 		UniformsLib.line = {
 			worldUnits: { value: 1 },
 			linewidth: { value: 1 },
@@ -35241,7 +35241,7 @@ void main() {
 			}
 		};
 		//#endregion
-		//#region node_modules/three/examples/jsm/lines/LineSegments2.js
+		//#region node_modules/.pnpm/three@0.187.0/node_modules/three/examples/jsm/lines/LineSegments2.js
 		const _viewport = new Vector4();
 		const _start = new Vector3();
 		const _end = new Vector3();
