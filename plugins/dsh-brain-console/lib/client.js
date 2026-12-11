@@ -35501,13 +35501,24 @@ uniform float uScale;
 uniform float uMaxSize;
 uniform float uNear;
 uniform float uFar;
+uniform float uTime;
+uniform float uDrift;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vMastery;
+vec3 driftOffset(vec3 p) {
+  float amp = uDrift * 18.0;
+  return vec3(
+    sin(uTime * 0.45 + p.y * 0.01 + p.z * 0.013),
+    cos(uTime * 0.37 + p.x * 0.011 + p.z * 0.009),
+    sin(uTime * 0.52 + p.x * 0.012 + p.y * 0.01)
+  ) * amp;
+}
 void main() {
   vColor = aColor;
   vMastery = aMastery;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec3 pos = position + driftOffset(position);
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   float depth = max(0.1, -mv.z);
   gl_PointSize = clamp(aSize * uScale / depth, 2.0, uMaxSize);
   float fade = mix(0.5, 1.0, clamp((uFar - depth) / max(1.0, uFar - uNear), 0.0, 1.0));
@@ -35562,6 +35573,8 @@ void main() {
 			renderer;
 			scene = new Scene();
 			camera = new PerspectiveCamera(50, 1, NEAR, FAR);
+			driftTime = { value: 0 };
+			driftAmount = { value: 0 };
 			nodeGeometry = new BufferGeometry();
 			arrowGeometry = new BufferGeometry();
 			/** 悬停/选中的光晕：最多两个点，画在节点下面。 */
@@ -35627,7 +35640,9 @@ void main() {
 						uScale: { value: 1 },
 						uMaxSize: { value: 64 },
 						uNear: { value: 1 },
-						uFar: { value: 2 }
+						uFar: { value: 2 },
+						uTime: this.driftTime,
+						uDrift: this.driftAmount
 					}
 				});
 				this.arrowMaterial = new ShaderMaterial({
@@ -35710,6 +35725,10 @@ void main() {
 			* @param display - 显示参数
 			* @returns 实际绘制的节点与边数量
 			*/
+			/** 收敛后由 GPU 顶点着色器做低幅漂移，避免 CPU 逐帧改写坐标。 */
+			setDrift(enabled) {
+				this.driftAmount.value = enabled ? 1 : 0;
+			}
 			render(view, camera, hoveredId, selectedId, hoveredEdge, display) {
 				if (this.disposed) return {
 					nodes: 0,
@@ -35783,6 +35802,7 @@ void main() {
 				this.nodeMaterial.uniforms.uFar.value = far;
 				this.arrowMaterial.uniforms.uNear.value = near;
 				this.arrowMaterial.uniforms.uFar.value = far;
+				this.driftTime.value = performance.now() / 1e3;
 				this.renderer.render(this.scene, this.camera);
 				return {
 					nodes: drawnNodes,
@@ -35881,6 +35901,21 @@ void main() {
 					fog: true
 				});
 				material.resolution.set(1, 1);
+				material.onBeforeCompile = (shader) => {
+					shader.uniforms.uTime = this.driftTime;
+					shader.uniforms.uDrift = this.driftAmount;
+					shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
+uniform float uTime;
+uniform float uDrift;
+vec3 driftOffset(vec3 p) {
+  float amp = uDrift * 18.0;
+  return vec3(
+    sin(uTime * 0.45 + p.y * 0.01 + p.z * 0.013),
+    cos(uTime * 0.37 + p.x * 0.011 + p.z * 0.009),
+    sin(uTime * 0.52 + p.x * 0.012 + p.y * 0.01)
+  ) * amp;
+}`).replace("vec4 start = modelViewMatrix * vec4( instanceStart, 1.0 );", "vec3 ds = driftOffset(instanceStart); vec4 start = modelViewMatrix * vec4( instanceStart + ds, 1.0 );").replace("vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );", "vec3 de = driftOffset(instanceEnd); vec4 end = modelViewMatrix * vec4( instanceEnd + de, 1.0 );");
+				};
 				const object = new LineSegments2(geometry, material);
 				object.frustumCulled = false;
 				object.renderOrder = 0;
@@ -36226,6 +36261,7 @@ void main() {
 					const byId = /* @__PURE__ */ new Map();
 					for (const node of current.layout.positionsRef.current) {
 						if (!current.visibleIds.has(node.id)) continue;
+						if (node.degree < 10 && node.id !== hoveredId && node.id !== selectedId && !(neighbours?.has(node.id) ?? false)) continue;
 						const projected = projectPoint(camera, node, view);
 						if (projected === null) continue;
 						if (projected.x < -300 || projected.x > width + 300 || projected.y < -300 || projected.y > height + 300) continue;
@@ -36266,6 +36302,7 @@ void main() {
 					const camera = current.camera.cameraRef.current;
 					const view = current.camera.viewRef.current;
 					scene.sync(current.layout.positionsRef.current, current.edges, current.visibleIds);
+					scene.setDrift(!current.layout.isCooling());
 					const stats = scene.render(view, camera, hoverRef.current, current.selectedId, hoveredEdgeRef.current, current.display);
 					const labelKey = `${hoverRef.current ?? ""}|${current.selectedId ?? ""}`;
 					const now = performance.now();
@@ -37947,6 +37984,8 @@ void main() {
 			smoothMotion;
 			smoothFrom;
 			smoothTo;
+			/** 收敛后仍保留轻微呼吸动画，让画面持续更新。 */
+			ambient;
 			/** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
 			attractors;
 			/** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
@@ -37968,8 +38007,9 @@ void main() {
 			* @param forces - 力参数
 			* @param seed - 上一次布局坐标
 			*/
-			constructor(nodes, edges, forces, seed, attractors, persistent = false) {
+			constructor(nodes, edges, forces, seed, attractors, persistent = false, ambient = false) {
 				this.persistent = persistent;
+				this.ambient = ambient;
 				this.alphaTarget = persistent ? .02 : 0;
 				this.forces = forces;
 				const degree = /* @__PURE__ */ new Map();
@@ -38036,10 +38076,16 @@ void main() {
 			}
 			/** 按节流间隔推进一步；返回是否仍在冷却，以及本帧是否真的前进。 */
 			advance(now) {
-				if (!this.cooling) return {
-					cooling: false,
-					ticked: false
-				};
+				if (!this.cooling) {
+					if (!this.ambient) return {
+						cooling: false,
+						ticked: false
+					};
+					return {
+						cooling: true,
+						ticked: true
+					};
+				}
 				if (now - this.lastTick < this.interval) {
 					this.smooth(now);
 					return {
@@ -38065,10 +38111,16 @@ void main() {
 				}
 				this.lastTick = now;
 				this.step();
-				if (!this.cooling) return {
-					cooling: false,
-					ticked: true
-				};
+				if (!this.cooling) {
+					if (this.ambient) return {
+						cooling: true,
+						ticked: true
+					};
+					return {
+						cooling: false,
+						ticked: true
+					};
+				}
 				for (let index = 0; index < this.nodes.length; index += 1) {
 					const node = this.nodes[index];
 					to[index * 3] = node.x;
@@ -38309,7 +38361,7 @@ void main() {
 		* @param input - 可见节点、边与力参数
 		* @returns 坐标引用与拖拽动作
 		*/
-		function useGraphLayout({ nodes, edges, forces, attractors, persistent = false }) {
+		function useGraphLayout({ nodes, edges, forces, attractors, persistent = false, ambient = false }) {
 			const simRef = (0, react.useRef)(null);
 			const positionsRef = (0, react.useRef)([]);
 			const forcesRef = (0, react.useRef)(forces);
@@ -38328,7 +38380,7 @@ void main() {
 					return;
 				}
 				const seed = simRef.current === null ? void 0 : simRef.current.positions();
-				const simulation = new Simulation(nodes, edges, forcesRef.current, seed, attractors, persistent);
+				const simulation = new Simulation(nodes, edges, forcesRef.current, seed, attractors, persistent, ambient);
 				if (seed === void 0 && nodes.length <= 5e3) simulation.warmup(WARMUP_TICKS);
 				simRef.current = simulation;
 				positionsRef.current = simulation.nodes;
@@ -38750,7 +38802,8 @@ void main() {
 			const layout = useGraphLayout({
 				nodes: visible.nodes,
 				edges: visible.edges,
-				forces: settings.forces
+				forces: settings.forces,
+				ambient: true
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
 			const visiblePoints = (0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]);

@@ -164,6 +164,11 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       const byId = new Map<string, LabelNode>()
       for (const node of current.layout.positionsRef.current) {
         if (!current.visibleIds.has(node.id)) continue
+        // 标签只服务高度数节点/交互节点，避免每帧投影上万叶子拖慢动画。
+        if (node.degree < 10
+          && node.id !== hoveredId
+          && node.id !== selectedId
+          && !(neighbours?.has(node.id) ?? false)) continue
         const projected = projectPoint(camera, node, view)
         if (projected === null) continue
         if (projected.x < -300 || projected.x > width + 300 || projected.y < -300 || projected.y > height + 300) continue
@@ -205,6 +210,7 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       const camera = current.camera.cameraRef.current
       const view = current.camera.viewRef.current
       scene.sync(current.layout.positionsRef.current, current.edges, current.visibleIds)
+      scene.setDrift(!current.layout.isCooling())
       const stats = scene.render(
         view,
         camera,

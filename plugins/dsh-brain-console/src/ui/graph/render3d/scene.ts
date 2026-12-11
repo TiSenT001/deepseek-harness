@@ -46,13 +46,24 @@ uniform float uScale;
 uniform float uMaxSize;
 uniform float uNear;
 uniform float uFar;
+uniform float uTime;
+uniform float uDrift;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vMastery;
+vec3 driftOffset(vec3 p) {
+  float amp = uDrift * 18.0;
+  return vec3(
+    sin(uTime * 0.45 + p.y * 0.01 + p.z * 0.013),
+    cos(uTime * 0.37 + p.x * 0.011 + p.z * 0.009),
+    sin(uTime * 0.52 + p.x * 0.012 + p.y * 0.01)
+  ) * amp;
+}
 void main() {
   vColor = aColor;
   vMastery = aMastery;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec3 pos = position + driftOffset(position);
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   float depth = max(0.1, -mv.z);
   gl_PointSize = clamp(aSize * uScale / depth, 2.0, uMaxSize);
   float fade = mix(0.5, 1.0, clamp((uFar - depth) / max(1.0, uFar - uNear), 0.0, 1.0));
@@ -137,6 +148,8 @@ export class GraphScene3D {
   private readonly renderer: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(FOV_DEG, 1, NEAR, FAR)
+  private readonly driftTime = { value: 0 }
+  private readonly driftAmount = { value: 0 }
   private readonly nodeGeometry = new THREE.BufferGeometry()
   private readonly arrowGeometry = new THREE.BufferGeometry()
   /** 悬停/选中的光晕：最多两个点，画在节点下面。 */
@@ -211,6 +224,8 @@ export class GraphScene3D {
         uMaxSize: { value: 64 },
         uNear: { value: 1 },
         uFar: { value: 2 },
+        uTime: this.driftTime,
+        uDrift: this.driftAmount,
       },
     })
     this.arrowMaterial = new THREE.ShaderMaterial({
@@ -301,6 +316,11 @@ export class GraphScene3D {
    * @param display - 显示参数
    * @returns 实际绘制的节点与边数量
    */
+  /** 收敛后由 GPU 顶点着色器做低幅漂移，避免 CPU 逐帧改写坐标。 */
+  setDrift(enabled: boolean): void {
+    this.driftAmount.value = enabled ? 1 : 0
+  }
+
   render(
     view: Viewport,
     camera: OrbitCamera,
@@ -394,6 +414,7 @@ export class GraphScene3D {
     this.arrowMaterial.uniforms.uNear!.value = near
     this.arrowMaterial.uniforms.uFar!.value = far
 
+    this.driftTime.value = performance.now() / 1000
     this.renderer.render(this.scene, this.camera)
     return { nodes: drawnNodes, edges: this.edgePairs.length }
   }
@@ -497,6 +518,33 @@ export class GraphScene3D {
       fog: true,
     })
     material.resolution.set(1, 1)
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.driftTime
+      shader.uniforms.uDrift = this.driftAmount
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uTime;
+uniform float uDrift;
+vec3 driftOffset(vec3 p) {
+  float amp = uDrift * 18.0;
+  return vec3(
+    sin(uTime * 0.45 + p.y * 0.01 + p.z * 0.013),
+    cos(uTime * 0.37 + p.x * 0.011 + p.z * 0.009),
+    sin(uTime * 0.52 + p.x * 0.012 + p.y * 0.01)
+  ) * amp;
+}`,
+        )
+        .replace(
+          'vec4 start = modelViewMatrix * vec4( instanceStart, 1.0 );',
+          'vec3 ds = driftOffset(instanceStart); vec4 start = modelViewMatrix * vec4( instanceStart + ds, 1.0 );',
+        )
+        .replace(
+          'vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
+          'vec3 de = driftOffset(instanceEnd); vec4 end = modelViewMatrix * vec4( instanceEnd + de, 1.0 );',
+        )
+    }
     const object = new LineSegments2(geometry, material)
     object.frustumCulled = false
     object.renderOrder = 0

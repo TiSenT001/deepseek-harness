@@ -77,6 +77,8 @@ export class Simulation {
   private readonly smoothMotion: boolean
   private readonly smoothFrom: Float32Array | null
   private readonly smoothTo: Float32Array | null
+  /** 收敛后仍保留轻微呼吸动画，让画面持续更新。 */
+  private readonly ambient: boolean
   /** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
   private readonly attractors: Float64Array | null
   /** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
@@ -106,8 +108,10 @@ export class Simulation {
     seed?: LayoutSeed,
     attractors?: ReadonlyMap<string, { x: number; y: number; z: number }>,
     persistent = false,
+    ambient = false,
   ) {
     this.persistent = persistent
+    this.ambient = ambient
     this.alphaTarget = persistent ? 0.02 : 0
     this.forces = forces
     const degree = new Map<string, number>()
@@ -189,7 +193,10 @@ export class Simulation {
 
   /** 按节流间隔推进一步；返回是否仍在冷却，以及本帧是否真的前进。 */
   advance(now: number): { cooling: boolean; ticked: boolean } {
-    if (!this.cooling) return { cooling: false, ticked: false }
+    if (!this.cooling) {
+      if (!this.ambient) return { cooling: false, ticked: false }
+      return { cooling: true, ticked: true }
+    }
     if (now - this.lastTick < this.interval) {
       this.smooth(now)
       return { cooling: true, ticked: false }
@@ -209,7 +216,10 @@ export class Simulation {
     }
     this.lastTick = now
     this.step()
-    if (!this.cooling) return { cooling: false, ticked: true }
+    if (!this.cooling) {
+      if (this.ambient) return { cooling: true, ticked: true }
+      return { cooling: false, ticked: true }
+    }
     for (let index = 0; index < this.nodes.length; index += 1) {
       const node = this.nodes[index]!
       to[index * 3] = node.x
