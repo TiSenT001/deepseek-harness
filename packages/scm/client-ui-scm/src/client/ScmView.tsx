@@ -3,21 +3,21 @@
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ScmAction, ScmBlame, ScmBranchPr, ScmChange, ScmCommentAnchor, ScmCommit, ScmCommitDetail, ScmComparison,
   ScmConflict, ScmFileDiff, ScmGithubRepo, ScmGithubStatus, ScmIncoming, ScmMergePreview, ScmOperation, ScmPublishResult,
   ScmReviewComment, ScmShelf, ScmSnapshot, ScmSnapshotResult, ScmTag, ScmWorkspaceList,
 } from '@deepseek-ai/dsh-scm/types'
-import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   IconArchiveOutlineRegular, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconChevronDownOutlineRegular,
   IconClockOutlineRegular, IconCompareSplitOutlineRegular,
   IconCopyOutlineRegular, IconEditOutlineRegular, IconPanelLeftOutlineRegular,
   IconRefreshOutlineRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
   IconUserOutlineRegular, IconWorkspaceTreeOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   IconScmCherry, IconScmDiffNext, IconScmDiffPrev, IconScmFetch, IconScmFilter, IconScmGithub, IconScmHome, IconScmMaximize, IconScmMerge,
   IconScmPr, IconScmPull, IconScmPush, IconScmRebase, IconScmTag, IconScmTimelineColumn, IconScmTimelineRow,

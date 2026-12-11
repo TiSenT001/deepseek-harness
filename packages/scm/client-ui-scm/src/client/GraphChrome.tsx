@@ -23,7 +23,7 @@ interface LaneChromeProps {
 }
 
 interface VerticalGraphHeaderProps extends LaneChromeProps {
-  readonly contentRef: RefObject<HTMLDivElement>
+  readonly contentRef: RefObject<HTMLDivElement | null>
   readonly width: number
   readonly laneX: (lane: number) => number
 }
@@ -91,7 +91,7 @@ export function VerticalGraphHeader({
 }
 
 interface HorizontalGraphLabelsProps extends LaneChromeProps {
-  readonly contentRef: RefObject<HTMLDivElement>
+  readonly contentRef: RefObject<HTMLDivElement | null>
   readonly graphHeight: number
   readonly laneY: (lane: number) => number
 }
@@ -164,7 +164,7 @@ export function HorizontalGraphLabels({
 
 /** Fixed local-day bands below a horizontal plot. */
 export function HorizontalGraphDateAxis({ contentRef, nodes, width, colW, padX }: {
-  readonly contentRef: RefObject<HTMLDivElement>
+  readonly contentRef: RefObject<HTMLDivElement | null>
   readonly nodes: readonly TimelineNode[]
   readonly width: number
   readonly colW: number
@@ -209,7 +209,7 @@ export function HorizontalGraphDateAxis({ contentRef, nodes, width, colW, padX }
 
 /** Fixed local-day bands beside a vertical plot. */
 export function VerticalGraphDateAxis({ contentRef, nodes, graphHeight, rowH, padX, padTop }: {
-  readonly contentRef: RefObject<HTMLDivElement>
+  readonly contentRef: RefObject<HTMLDivElement | null>
   readonly nodes: readonly TimelineNode[]
   readonly graphHeight: number
   readonly rowH: number

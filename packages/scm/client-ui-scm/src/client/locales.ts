@@ -1,8 +1,8 @@
 /** Locale namespace and dictionaries of the version-control panel. */
 
-import type { LocaleDictOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { LocaleDictOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     scmPanel: ScmPanelKey
   }
