@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 备份清理对话框：**先列出、再确认**，不做静默删除。
  *

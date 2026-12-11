@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Main-bundle lazy boundary for the Pur Studio pane. The heavy pane lives in
  * `client.pur.js` and is fetched through the module loader's `require.async`.

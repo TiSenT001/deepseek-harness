@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Note composer-style merge dialog: pick another Markdown note, preview the
  * merged body, and append it to the current note under a heading.

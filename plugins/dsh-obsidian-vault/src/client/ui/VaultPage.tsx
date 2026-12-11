@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The vault workspace page: explorer, reading area, right rail, quick switcher,
  * and the graph. Owns shared view state, the data fetches, and the one action

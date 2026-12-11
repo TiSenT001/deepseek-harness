@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * ConsolePage — TiSenT Brain 面板（大脑各项服务的查看与人工启停）。
  *

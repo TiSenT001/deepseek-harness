@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Draggable divider between a docked column and the reading column. Drag,
  * arrow keys, and double-click reset all share the clamped width setter.

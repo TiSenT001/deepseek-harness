@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The hover preview card shown next to a hovered note link.
  * @module dsh-obsidian-vault/client/ui/HoverPreviewCard

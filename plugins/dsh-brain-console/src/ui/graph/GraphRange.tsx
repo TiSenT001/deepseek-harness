@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 ﻿/** 图谱浮层里的滑杆行：左标签、中滑杆、右数值，三处复用。 */
 export interface GraphRangeProps {
   label: string

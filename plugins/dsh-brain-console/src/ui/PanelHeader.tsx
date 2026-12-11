@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 面板顶部：logo、运行计数、四类告警与操作入口。 */
 import { BrainConsoleIcon } from '../icon.tsx'
 import { GraphIcon } from './GraphIcon.tsx'

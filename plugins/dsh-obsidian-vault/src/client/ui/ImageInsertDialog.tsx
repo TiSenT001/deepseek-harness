@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Where a pasted image should live: a plain vault attachment, a brand-new Pur
  * Studio canvas, or an existing canvas the user picks. Choosing a canvas makes

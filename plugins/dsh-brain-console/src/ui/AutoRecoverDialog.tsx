@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 自动恢复记录：崩溃自愈线程最近 20 次尝试的时间线。
  *

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 体检历史：按天聚合、趋势、导出与清空。 */
 import { useState } from 'react'
 import { Button } from '../primitives.ts'

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Pure layout composition for the vault workspace: top bar, ribbon, explorer,
  * main panes, right rail, scrim, status bar, and overlays. VaultPage owns all

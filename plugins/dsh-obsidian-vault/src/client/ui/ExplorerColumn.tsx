@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The explorer column: the tree plus, while docked, its resize handle.
  * @module dsh-obsidian-vault/client/ui/ExplorerColumn

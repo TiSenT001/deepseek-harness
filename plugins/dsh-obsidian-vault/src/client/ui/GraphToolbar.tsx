@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The graph toolbar: scope switch, node/edge counts, query and tag filters,
  * hop limit, settings toggle, replay, reset view, and the way back to reading.

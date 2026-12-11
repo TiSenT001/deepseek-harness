@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Kit select: a button plus a themed listbox. The native element is not used
  * because its option list is drawn by the OS (light-blue highlight in dark

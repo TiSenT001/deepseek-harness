@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Explorer toolbar: new note, new folder, collapse all.
  * @module dsh-obsidian-vault/client/ui/explorer/Toolbar

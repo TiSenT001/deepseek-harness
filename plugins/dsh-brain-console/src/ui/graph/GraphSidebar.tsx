@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 图谱右侧详情：选中节点的完整字段与关联边、高度数节点与当前可见统计。 */
 import type { GraphEdge, GraphNode } from './api.ts'
 import { ClearIcon } from './icons.tsx'

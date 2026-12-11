@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The one context-menu renderer: grouped items, nested submenus, viewport
  * clamping, arrow/Enter/Escape navigation, first-letter jumps, and focus

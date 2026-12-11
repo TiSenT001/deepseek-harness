@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 控制台统一对话框容器：给共享 Modal 套上限高与内部滚动。
  *

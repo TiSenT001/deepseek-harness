@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 图谱布局浮层：斥力、连线长度与向心，改完只加热仿真，不重建、不重新采样。 */
 import { GraphPopover } from './GraphPopover.tsx'
 import { GraphRange } from './GraphRange.tsx'

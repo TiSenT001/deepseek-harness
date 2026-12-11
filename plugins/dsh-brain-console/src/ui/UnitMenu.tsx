@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 单元「更多」菜单：收纳不常点的单元级设置。
  *

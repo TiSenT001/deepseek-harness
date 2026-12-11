@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 概览页：向量覆盖、领域覆盖、重试队列。 */
 import { Coverage } from './Coverage.tsx'
 import { num } from './constants.ts'

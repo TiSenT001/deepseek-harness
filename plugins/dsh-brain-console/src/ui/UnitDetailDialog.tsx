@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 单元详情：把 `/units` 里这一条的所有字段摊开，排查问题不用再猜。
  *

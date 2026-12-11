@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Element editors: text and code nodes, groups, connectors and note links. All
  * four render inside one {@link PurEditorFrame} with the same sections, field

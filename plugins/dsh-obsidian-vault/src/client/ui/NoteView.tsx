@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Reading view: note header, properties, tags, callouts, and the rewritten
  * Markdown document. Wikilinks, tags, embeds, and creation links all resolve

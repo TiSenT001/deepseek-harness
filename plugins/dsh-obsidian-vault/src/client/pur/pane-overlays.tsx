@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Overlay stack of the React Pur pane: the context menu with its opacity
  * slider, the four element editors, the one-line prompt, the note picker,

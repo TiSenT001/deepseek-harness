@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The vault explorer: collapse-all, multi-select, the scene-based context menu,
  * inline creation of notes and folders, drag-to-move, a local name/path filter,

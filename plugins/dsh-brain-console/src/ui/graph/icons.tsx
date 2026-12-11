@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 图谱工具栏用的小图标（24 viewBox、stroke 1.7，与设置齿轮同规格）。 */
 
 /** 搜索放大镜。 */

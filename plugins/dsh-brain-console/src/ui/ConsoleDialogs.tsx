@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 面板底部的全部对话框：把 JSX 从 page 里挪出来，页面只负责开关状态。 */
 import type { MetricKey } from './metrics.ts'
 import { metricSpec } from './metrics.ts'

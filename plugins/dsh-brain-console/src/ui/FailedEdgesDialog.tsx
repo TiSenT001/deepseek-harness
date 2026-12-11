@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 失败边明细：指标带里「失败边」数字点开后的只读清单。
  *

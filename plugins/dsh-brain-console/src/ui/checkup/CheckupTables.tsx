@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 体检问题清单：孤儿表、待核实空表（源码引用）、膨胀表（列结构）。 */
 import { useState } from 'react'
 import { loadTableInfo, loadTableUsage } from '../../api.ts'

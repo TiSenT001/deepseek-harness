@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 依赖关系拓扑：把 `/units` 里的 depends 画成图。
  *

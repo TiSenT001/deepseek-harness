@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * One Obsidian callout: a typed, optionally collapsible aside.
  * @module dsh-obsidian-vault/client/ui/Callout

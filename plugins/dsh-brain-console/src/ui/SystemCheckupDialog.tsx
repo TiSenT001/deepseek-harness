@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 系统体检：跑 `tools/system_checkup.py --json` 的四类只读检查。
  *

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The left activity rail: files, search, the graph, and the right-rail toggle up
  * top; the settings gear pinned below the spacer. It sits inside the workspace,

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The workspace top bar: vault switcher, tab history, index refresh, and the
  * narrow-screen rail toggle.

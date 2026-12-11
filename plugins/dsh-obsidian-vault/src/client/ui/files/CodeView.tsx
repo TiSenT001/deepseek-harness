@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Code view: language badge, line numbers, highlighted source, a copy action,
  * and notices for a truncated file or a capped line count.

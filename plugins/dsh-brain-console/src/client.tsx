@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Browser half: 把「TiSenT Brain」注册为左侧栏入口 + 主面板页面。
  *

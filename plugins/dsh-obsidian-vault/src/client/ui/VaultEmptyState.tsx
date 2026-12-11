@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The workspace when no tab is open: the vault name, a quick-switch prompt, and
  * the few actions that are useful before a note exists. Mirrors Obsidian's empty

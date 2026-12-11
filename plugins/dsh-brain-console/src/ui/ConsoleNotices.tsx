@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 连接失败与动作错误提示。 */
 import { Button } from './primitives.ts'
 

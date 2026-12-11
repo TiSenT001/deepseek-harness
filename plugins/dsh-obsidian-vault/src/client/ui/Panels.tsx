@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The right rail: outline (with the heading in view highlighted) and backlinks
  * with unlinked mentions.

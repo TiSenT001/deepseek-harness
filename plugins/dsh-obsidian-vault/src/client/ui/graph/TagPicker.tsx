@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Tag filter dropdown for the graph toolbar: a filterable popover, because a
  * native select over hundreds of tags is unusable. Row 0 clears the filter.

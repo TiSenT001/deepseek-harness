@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Rename-or-merge tag dialog. A dry run shows the affected file count first;
  * executing rewrites body tags and frontmatter tags through the Host route.

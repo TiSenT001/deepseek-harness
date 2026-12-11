@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Plugin section of the settings dialog: the DSH-adapted plugin folder
  * (global, inside the plugin package) and the vault's built-in plugin

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Note composer-style split dialog: preview the rewritten index and the new
  * notes, then create the notes and replace the source headings with wikilinks.

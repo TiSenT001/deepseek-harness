@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Draggable divider between two split panes. Unlike the docked-column Splitter
  * it reports incremental pixel deltas; MainColumn converts them into flex-grow

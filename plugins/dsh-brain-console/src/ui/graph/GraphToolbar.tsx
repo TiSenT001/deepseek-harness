@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 图谱工具栏：搜索、筛选收纳、布局收纳与缩放。 */
 import { useState } from 'react'
 import { GraphFilterMenu, type GraphFilterMenuProps } from './GraphFilterMenu.tsx'

@@ -32,7 +32,7 @@ export function useVaultData(path: string | undefined): VaultData {
   const [tree, setTree] = useState<readonly TreeNodeDto[]>([])
   const [tags, setTags] = useState<readonly TagCountDto[]>([])
   const [error, setError] = useState<string | undefined>()
-  const versionRef = useRef<number | undefined>()
+  const versionRef = useRef<number | undefined>(undefined)
   const { note, backlinks, unlinked } = useNoteBundle(path, status?.version, setError)
 
   const reload = useCallback(async () => {

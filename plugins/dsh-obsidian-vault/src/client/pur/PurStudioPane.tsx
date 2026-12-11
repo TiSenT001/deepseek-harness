@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The React Pur Studio pane: hosts the kernel controller over a `<canvas>`,
  * repainting on a rAF loop (dirty flag plus momentum frames), persisting

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Kit form controls: an Obsidian-style sliding toggle and a pointer-draggable
  * slider with a drag tooltip and keyboard support. Both are controlled and

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Print settings dialog: page box, scale, included sections and the PDF-only
  * switches, with a paginated preview rendered from the same document the print

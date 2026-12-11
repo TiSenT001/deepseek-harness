@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The Pur context menu as a React overlay: renders the kernel's
  * {@link PurMenuModel} with hover-opened submenus, `separatorAfter` dividers,

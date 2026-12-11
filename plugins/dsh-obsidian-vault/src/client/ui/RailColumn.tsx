@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The right rail column: the outline/backlinks panel plus, while docked, its
  * resize handle.

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 日志设置：默认行数、默认级别、启动时是否展开上次日志（均存 localStorage）。
  */

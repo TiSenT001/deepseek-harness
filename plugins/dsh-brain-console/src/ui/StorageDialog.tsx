@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 存储概览：回答「磁盘被谁吃了」。
  *

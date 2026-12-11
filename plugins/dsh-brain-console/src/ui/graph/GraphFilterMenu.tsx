@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 图谱筛选浮层：节点类型、关系类型与网络，同时充当颜色图例。 */
 import { GraphPopover } from './GraphPopover.tsx'
 import { FilterIcon } from './icons.tsx'

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Main-bundle lazy boundary for optional workspace tools. The implementations
  * live in `client.tools.js` and arrive through the module loader.
