@@ -1,5 +1,5 @@
 import type { UserConfig } from 'tsdown'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -22,11 +22,20 @@ const STORE = join(REPO_ROOT, 'node_modules', '.pnpm')
  * @returns the absolute folder, or undefined when the store has no match.
  */
 function storeFolder(prefix: string): string | undefined {
-  const candidates = [
-    join(STORE, prefix === 'react-dom@' ? 'react-dom@18.3.1_react@18.3.1' : 'react@18.3.1', 'node_modules', prefix.replace(/@.*/, '')),
-    join(STORE, 'react@18.3.1', 'node_modules', 'react'),
-  ]
-  return candidates.find((candidate) => existsSync(candidate))
+  const name = prefix.replace(/@.*/, '')
+  let entries: string[]
+  try {
+    entries = readdirSync(STORE).filter((entry) => entry.startsWith(prefix))
+  } catch {
+    return undefined
+  }
+  // Prefer the newest copy the shell installed (React 19 after the 0.3.0 sync).
+  entries.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+  for (const entry of entries) {
+    const candidate = join(STORE, entry, 'node_modules', name)
+    if (existsSync(candidate)) return candidate
+  }
+  return undefined
 }
 
 const reactFolder = storeFolder('react@')
