@@ -5,6 +5,7 @@
  * @module dsh-obsidian-vault/client/pur/loader
  */
 import { assetUrl, bridgeExists, bridgeInfo, bridgeReadText, bridgeReadTextVersion, bridgeWriteBinary, bridgeWriteText, createFolder, fetchNote, fetchTree, purAssetUrl } from '../api.ts'
+import { fetchPurRemoteImage } from '../api-vault.ts'
 import { elementBounds, elementsToJsonCanvas, jsonCanvasToElements, parseStudioDocument, serializeStudioDocument, splitBucketedKey } from '../../pur-kernel/index.ts'
 import type { PurElement, PurGroupElement, PurImageLookup, PurStudioDocument, PurViewState } from '../../pur-kernel/index.ts'
 import { DocumentCache } from './doc-cache.ts'
@@ -404,15 +405,26 @@ export class PurImageCache {
       const settle = (decoded: CanvasImageSource | undefined): void => {
         this.active -= 1
         this.pending.delete(next.key)
-        if (decoded === undefined) this.images.failedKeys.add(next.key)
-        else this.images.set(next.key, decoded)
+        if (decoded === undefined) {
+          this.images.failedKeys.add(next.key)
+          this.images.failedKeys.add(base)
+        } else {
+          this.images.set(next.key, decoded)
+        }
         next.onSettled()
         this.pump()
       }
       // createImageBitmap decodes off the main thread, so a pan does not rasterise
       // each newly visible picture while the frame is being drawn.
       if (typeof createImageBitmap === 'function' && !next.key.startsWith('data:')) {
-        void decodeBitmap(url, width).then(settle)
+        // A remote URL may be blocked by hotlink/CORS in the renderer; the Host
+        // can fetch it (and a page's Open Graph image) and return a local asset.
+        const decode = /^https?:/i.test(base)
+          ? decodeBitmap(url, width).then((bitmap) => bitmap ?? fetchPurRemoteImage(base)
+            .then((remote) => decodeBitmap(purAssetUrl(remote.ref), width))
+            .catch(() => undefined))
+          : decodeBitmap(url, width)
+        void decode.then(settle)
         continue
       }
       const image = new Image()
