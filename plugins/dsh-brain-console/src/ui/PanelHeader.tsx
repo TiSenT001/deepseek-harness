@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 面板顶部：logo、运行计数、四类告警与操作入口。 */
 import { BrainConsoleIcon } from '../icon.tsx'
 import { GraphIcon } from './GraphIcon.tsx'
@@ -17,6 +18,10 @@ export interface PanelHeaderProps {
   diskThresholds: { warn_gb: number; critical_percent: number } | null
   refreshing: boolean
   busy: string | null
+  /** 图谱视图是否打开；按钮同时作为开关态的指示。 */
+  graphOpen?: boolean
+  /** 设置视图是否打开。 */
+  settingsOpen?: boolean
   onFocusAbnormal: () => void
   onOpenIndex: () => void
   onOpenStorage: () => void
@@ -42,7 +47,7 @@ export interface PanelHeaderProps {
 export function PanelHeader(props: PanelHeaderProps): JSX.Element {
   const {
     unitsCount, runningCount, autostart, abnormalCount, cronAlerts,
-    diskFree, diskPercent, diskThresholds, refreshing, busy,
+    diskFree, diskPercent, diskThresholds, refreshing, busy, graphOpen = false, settingsOpen = false,
     onFocusAbnormal, onOpenIndex, onOpenStorage, onOpenGraph, onOpenSettings, onRefresh,
     onBackup, onPrune, onCaches, onAutoRecover, onCheckup, onDependencies, onDiagnostics,
     onToggleAutostart, onShutdown,
@@ -108,8 +113,8 @@ export function PanelHeader(props: PanelHeaderProps): JSX.Element {
         </button>
       )}
       <div className="bc-header-actions">
-        <IconButton label="图谱" icon={GraphIcon} onClick={onOpenGraph} />
-        <IconButton label="设置" icon={SettingsIcon} onClick={onOpenSettings} />
+        <IconButton label="图谱" icon={GraphIcon} active={graphOpen} onClick={onOpenGraph} />
+        <IconButton label="设置" icon={SettingsIcon} active={settingsOpen} onClick={onOpenSettings} />
         <IconButton label="刷新" icon={IconRefresh} busy={refreshing} onClick={onRefresh} />
         <MoreMenu
           autostart={autostart}

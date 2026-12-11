@@ -1,4 +1,4 @@
-/** 面板快捷键：r 刷新、/ 聚焦日志过滤、Esc 收起日志（有对话框时交给对话框）。 */
+/** 面板快捷键：r 刷新、/ 聚焦日志过滤、Esc 收起日志（有对话框或子视图时让位）。 */
 import { useEffect } from 'react'
 
 export interface ConsoleShortcutsOptions {
@@ -6,14 +6,17 @@ export interface ConsoleShortcutsOptions {
   refresh: () => void
   /** 收起日志 dock */
   closeLog: () => void
+  /** 是否生效；图谱/设置等子视图打开时关掉，避免抢键。 */
+  enabled?: boolean
 }
 
 /**
  * 注册面板快捷键。
- * @param options - 刷新与收起日志回调
+ * @param options - 刷新、收起日志回调与生效开关
  */
-export function useConsoleShortcuts({ refresh, closeLog }: ConsoleShortcutsOptions): void {
+export function useConsoleShortcuts({ refresh, closeLog, enabled = true }: ConsoleShortcutsOptions): void {
   useEffect(() => {
+    if (!enabled) return undefined
     const onKeyDown = (event: KeyboardEvent): void => {
       const target = event.target instanceof HTMLElement ? event.target : null
       const typing = target !== null
@@ -35,5 +38,5 @@ export function useConsoleShortcuts({ refresh, closeLog }: ConsoleShortcutsOptio
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [refresh, closeLog])
+  }, [refresh, closeLog, enabled])
 }

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Canvas host: owns the element, the frame loop, and pointer input. All drawing
  * lives in `graph/render/*`, so this file only wires React refs to that layer.

@@ -21,7 +21,7 @@ export interface TrendChartState {
   zoomed: boolean
   hover: number | null
   setHover: (index: number | null) => void
-  chartRef: React.RefObject<HTMLDivElement>
+  chartRef: React.RefObject<HTMLDivElement | null>
   handleMove: (event: MouseEvent<HTMLDivElement>) => void
   handlePointerDown: (event: PointerEvent<HTMLDivElement>) => void
   handlePointerMove: (event: PointerEvent<HTMLDivElement>) => void

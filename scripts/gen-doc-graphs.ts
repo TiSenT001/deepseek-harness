@@ -318,6 +318,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Streams one panel state per followed Session: Git inspection using Session permissions, the recognized code host and its sign-in, and the bound change requests with polled status.',
   },
   {
+    key: 'scmPanel',
+    pkg: 'scm',
+    title: 'Version-control panel Remote',
+    mode: 'service',
+    consumers: ['client-ui-scm'],
+    note: 'Reads the Session checkout and serializes explicit repository writes; the browser owns branch, graph, patch, and review interactions.',
+  },
+  {
     key: 'worktrees',
     pkg: 'experimental-worktree',
     title: 'Git worktree creation',

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 定时任务页：心跳、过期/失效告警与过滤。 */
 import { useState } from 'react'
 import { Button } from '../primitives.ts'

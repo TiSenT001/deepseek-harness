@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Frontmatter properties and body tags rendered above the document, matching
  * Obsidian's property list and tag row. Property values are editable in place:

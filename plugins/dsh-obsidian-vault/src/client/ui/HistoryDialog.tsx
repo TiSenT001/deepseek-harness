@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * File-recovery dialog: browse the snapshots the Host kept before each save,
  * preview one, and restore it as the current body.

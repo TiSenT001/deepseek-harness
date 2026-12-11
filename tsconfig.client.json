@@ -190,6 +190,7 @@
     { "path": "./packages/client/ui-plugin-market" },
     { "path": "./packages/client/locale/tsconfig.client.json" },
     { "path": "./packages/client/ui-renderer" },
+    { "path": "./packages/scm/client-ui-scm" },
     { "path": "./packages/client/ui-session" },
     { "path": "./packages/client/ui-session-status/tsconfig.client.json" },
     { "path": "./packages/client/resources" },

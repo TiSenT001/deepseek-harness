@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Inline SVG icons, feather-style: 24px viewBox, round caps, currentColor.
  * @module dsh-obsidian-vault/client/ui/Icon

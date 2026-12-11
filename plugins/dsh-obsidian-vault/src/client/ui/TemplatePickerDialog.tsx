@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * New-note-from-template dialog: pick a note under `模板/`, name the result and
  * create it with the template body already filled in.

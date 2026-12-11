@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
 /** Input for {@link useScrollMemory}. */
 export interface ScrollMemoryInput {
-  readonly scrollRef: RefObject<HTMLDivElement>
+  readonly scrollRef: RefObject<HTMLDivElement | null>
   /** Path whose note owns the scroll container. */
   readonly path: string | undefined
   /** Note that is currently rendered; restore waits for it. */

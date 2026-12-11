@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * One split pane: its own tab strip, scroll memory, and reading surface. The
  * active pane reads the page's shared note bundle; every other pane fetches

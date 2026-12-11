@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 分组顺序：按 /units 返回的分组拉列表，↑↓ 调整后存 localStorage。
  */

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The centre of the vault workspace: one or more split panes, each with its
  * tab strip and reading surface, joined by draggable dividers. Pure

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 覆盖率进度条（0—100）。 */
 
 export interface CoverageProps {

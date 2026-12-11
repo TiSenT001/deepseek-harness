@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 分块页：分块索引覆盖。 */
 import { num } from './constants.ts'
 import type { IndexHealth } from '../types.ts'

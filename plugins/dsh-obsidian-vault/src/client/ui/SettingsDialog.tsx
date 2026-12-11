@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The settings dialog: the plugin panel. The appearance (density variant)
  * section was removed by request.

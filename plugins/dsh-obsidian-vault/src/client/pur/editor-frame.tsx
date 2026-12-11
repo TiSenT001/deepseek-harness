@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Shared chrome for every element editor: one dialog width, one field rhythm and
  * one commit model, so a text card, a code node, a connector and a note link all

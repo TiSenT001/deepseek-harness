@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Link graph: composes the data, layout, and camera hooks into the toolbar,
  * canvas, settings panel, and empty states. The simulation owns node

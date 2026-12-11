@@ -32,6 +32,7 @@ export interface GraphSample {
   edge_count: number
   totals: { edges: number; nodes: number }
   sample: {
+    mode?: string
     max_edges: number
     max_nodes: number
     min_weight: number
@@ -74,6 +75,10 @@ export const loadGraphSample = (
 ): Promise<GraphSample> =>
   graphGet<GraphSample>('sample', { max_edges: maxEdges, max_nodes: maxNodes, min_weight: minWeight })
 
+/** 拉取全量图：所有未遗忘节点与边，不采样。 */
+export const loadGraphAll = (): Promise<GraphSample> =>
+  graphGet<GraphSample>('all', { max_edges: 200000, min_weight: 0 })
+
 /** 搜索节点：结果可能缺 degree，补 1 供布局使用。 */
 export const searchGraphNodes = async (query: string, limit = 12): Promise<GraphNode[]> => {
   const answer = await graphGet<{ query: string; nodes: GraphNode[]; count: number }>('search', { q: query, limit })
@@ -88,10 +93,12 @@ export const searchGraphNodes = async (query: string, limit = 12): Promise<Graph
  * @param concept - 起始节点 id
  * @param depth - 跳数
  * @param maxEdges - 边上限
+ * @param minWeight - 最小边权；与当前筛选保持一致，展开的边不会被立刻过滤掉
  */
 export const loadGraphNeighbors = (
   concept: string,
   depth = 1,
   maxEdges = 40,
+  minWeight = 0.1,
 ): Promise<GraphNeighbors> =>
-  graphGet<GraphNeighbors>('neighbors', { concept, depth, max_edges: maxEdges, min_weight: 0.1 })
+  graphGet<GraphNeighbors>('neighbors', { concept, depth, max_edges: maxEdges, min_weight: minWeight })

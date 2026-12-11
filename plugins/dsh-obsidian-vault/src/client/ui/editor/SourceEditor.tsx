@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Markdown source editor: a full-file editor with a colour layer, debounced
  * autosave, `Ctrl+S` / `Ctrl+E`, find and replace, Markdown shortcuts, and a

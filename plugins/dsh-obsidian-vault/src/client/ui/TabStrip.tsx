@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Document tab strip: preview tabs, drag reorder, middle-click close, the
  * new-tab button, an overflow list when tabs no longer fit, and the scene

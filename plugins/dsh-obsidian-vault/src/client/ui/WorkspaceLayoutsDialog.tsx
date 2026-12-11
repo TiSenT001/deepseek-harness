@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The named-workspace dialog. Obsidian's Workspaces core plugin saves the tab
  * and split arrangement under a name; this surface saves, applies, and removes

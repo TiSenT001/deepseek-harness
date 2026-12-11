@@ -1,143 +1,124 @@
-/** 图谱工具栏：搜索、采样密度、权重、缩放与类型/网络过滤。 */
-import { IconButton } from '../IconButton.tsx'
-import type { GraphNode } from './api.ts'
-import { FilterIcon, ResetIcon, SearchIcon, ZoomInIcon, ZoomOutIcon } from './icons.tsx'
-import { TYPE_ITEMS } from './theme.ts'
+import type { JSX } from 'react'
+/** 图谱工具栏：搜索、筛选收纳、布局收纳与缩放。 */
+import { useState } from 'react'
+import { GraphFilterMenu, type GraphFilterMenuProps } from './GraphFilterMenu.tsx'
+import { GraphLayoutMenu } from './GraphLayoutMenu.tsx'
+import { ClearIcon, ResetIcon, SearchIcon, ZoomInIcon, ZoomOutIcon } from './icons.tsx'
+import type { GraphForces } from './layout/forces.ts'
 
-const DENSITIES = [600, 1000, 1500, 2000]
+/** 一条搜索命中。 */
+export interface GraphSearchHit {
+  id: string
+  label: string
+  type: string
+}
 
 export interface GraphToolbarProps {
-  density: number
-  onDensity: (density: number) => void
-  minWeight: number
-  onMinWeight: (weight: number) => void
-  zoomLabel: number
+  zoom: number
+  query: string
+  results: readonly GraphSearchHit[]
+  searching: boolean
+  /** 搜索请求失败。 */
+  failed: boolean
+  onQuery: (value: string) => void
+  onPick: (id: string) => void
+  filters: GraphFilterMenuProps
+  forces: GraphForces
+  onForces: (forces: GraphForces) => void
+  onResetForces: () => void
   onZoomIn: () => void
   onZoomOut: () => void
   onResetView: () => void
-  searchQuery: string
-  onSearchQuery: (query: string) => void
-  searchResults: GraphNode[]
-  searching: boolean
-  onPickSearch: (node: GraphNode) => void
-  networks: string[]
-  selectedNetworks: Set<string>
-  onToggleNetwork: (network: string) => void
-  selectedTypes: Set<string>
-  onToggleType: (type: string) => void
 }
 
 /**
  * 渲染图谱工具栏。
- * @param props - 搜索、采样与过滤状态
- * @returns 工具栏元素
+ * @param props - 搜索、筛选、布局与缩放回调
+ * @returns 工具栏
  */
 export function GraphToolbar(props: GraphToolbarProps): JSX.Element {
-  const {
-    density, onDensity, minWeight, onMinWeight, zoomLabel, onZoomIn, onZoomOut, onResetView,
-    searchQuery, onSearchQuery, searchResults, searching, onPickSearch,
-    networks, selectedNetworks, onToggleNetwork, selectedTypes, onToggleType,
-  } = props
-
+  const [focused, setFocused] = useState(false)
+  const showResults = focused && props.query.trim().length > 0
   return (
     <div className="bc-graph-toolbar">
-      <div className="bc-graph-toolbar-row">
-        <div className="bc-graph-search">
-          <span className="bc-graph-search-icon"><SearchIcon size={14} /></span>
-          <input
-            className="bc-graph-search-input"
-            placeholder="搜索节点（概念 / 笔记 / 代码）"
-            aria-label="搜索节点"
-            value={searchQuery}
-            onChange={(event) => onSearchQuery(event.target.value)}
-          />
-          {searching && <span className="bc-graph-value">搜索中…</span>}
-          {searchQuery.trim() !== '' && (
-            <div className="bc-graph-search-results">
-              {searchResults.length === 0 && !searching && <div className="bc-graph-search-empty">没有匹配</div>}
-              {searchResults.map((node) => (
-                <button
-                  key={node.id}
-                  type="button"
-                  className="bc-graph-search-item"
-                  title={node.id}
-                  onClick={() => onPickSearch(node)}
-                >
-                  <span>{node.label}</span>
-                  <span className="bc-graph-node-degree">{node.type}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <label className="bc-graph-control">
-          密度
-          <select
-            className="bc-graph-select"
-            value={density}
-            aria-label="采样密度"
-            onChange={(event) => onDensity(Number(event.target.value))}
+      <div className="bc-graph-search">
+        <span className="bc-graph-search-icon" aria-hidden="true"><SearchIcon size={13} /></span>
+        <input
+          className="bc-graph-search-input"
+          value={props.query}
+          placeholder="搜索节点"
+          aria-label="搜索节点"
+          spellCheck={false}
+          onChange={(event) => props.onQuery(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation()
+              props.onQuery('')
+              setFocused(false)
+              ;(event.currentTarget as HTMLInputElement).blur()
+            }
+          }}
+        />
+        {props.query.length > 0 && (
+          <button
+            type="button"
+            className="bc-graph-search-clear"
+            aria-label="清除搜索"
+            onClick={() => props.onQuery('')}
           >
-            {DENSITIES.map((value) => <option key={value} value={value}>{value} 边</option>)}
-          </select>
-        </label>
-        <label className="bc-graph-control">
-          权重
-          <input
-            type="range"
-            min="0.05"
-            max="1"
-            step="0.05"
-            value={minWeight}
-            aria-label="最小权重"
-            onChange={(event) => onMinWeight(Number(event.target.value))}
-          />
-          <span className="bc-graph-value">{minWeight.toFixed(2)}</span>
-        </label>
-        <details className="bc-graph-filter-menu">
-          <summary className="bc-graph-chip">
-            <FilterIcon size={13} />
-            筛选{selectedTypes.size + selectedNetworks.size > 0 ? ` (${selectedTypes.size + selectedNetworks.size})` : ''}
-          </summary>
-          <div className="bc-graph-filter-panel">
-            <span className="bc-graph-filter-label">类型</span>
-            <div className="bc-graph-filter-chips">
-              {TYPE_ITEMS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className="bc-graph-chip"
-                  data-active={selectedTypes.has(item.key) || undefined}
-                  onClick={() => onToggleType(item.key)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            {networks.length > 0 && <span className="bc-graph-filter-label">网络</span>}
-            {networks.length > 0 && (
-              <div className="bc-graph-filter-chips">
-                {networks.map((network) => (
-                  <button
-                    key={network}
-                    type="button"
-                    className="bc-graph-chip"
-                    data-active={selectedNetworks.has(network) || undefined}
-                    onClick={() => onToggleNetwork(network)}
-                  >
-                    {network}
-                  </button>
-                ))}
-              </div>
+            <ClearIcon size={11} />
+          </button>
+        )}
+        {showResults && (
+          <div className="bc-graph-search-results" role="listbox" aria-label="搜索结果">
+            {props.searching && <div className="bc-graph-search-empty">搜索中…</div>}
+            {!props.searching && props.failed && <div className="bc-graph-search-empty">搜索失败</div>}
+            {!props.searching && !props.failed && props.results.length === 0 && (
+              <div className="bc-graph-search-empty">没有匹配的节点</div>
             )}
+            {props.results.map((hit) => (
+              <button
+                key={hit.id}
+                type="button"
+                className="bc-graph-search-item"
+                role="option"
+                aria-selected={false}
+                onPointerDown={(event) => {
+                  // 输入框失焦会收起下拉，必须在这里选中。
+                  event.preventDefault()
+                  props.onPick(hit.id)
+                  setFocused(false)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return
+                  event.preventDefault()
+                  props.onPick(hit.id)
+                  setFocused(false)
+                }}
+              >
+                <span className="bc-graph-search-label">{hit.label}</span>
+                <span className="bc-graph-search-type">{hit.type}</span>
+              </button>
+            ))}
           </div>
-        </details>
-        <div className="bc-graph-zoom">
-          <span className="bc-graph-value">{zoomLabel.toFixed(2)}×</span>
-          <IconButton label="缩小" icon={ZoomOutIcon} onClick={onZoomOut} />
-          <IconButton label="放大" icon={ZoomInIcon} onClick={onZoomIn} />
-          <IconButton label="重置视图" icon={ResetIcon} onClick={onResetView} />
-        </div>
+        )}
+      </div>
+      <GraphFilterMenu {...props.filters} />
+      <GraphLayoutMenu forces={props.forces} onChange={props.onForces} onReset={props.onResetForces} />
+      <span className="bc-graph-toolbar-spacer" />
+      <div className="bc-graph-zoom" role="group" aria-label="视图缩放">
+        <span className="bc-graph-value">{props.zoom.toFixed(2)}×</span>
+        <button type="button" className="bc-graph-icon-btn" aria-label="缩小" title="缩小" onClick={props.onZoomOut}>
+          <ZoomOutIcon size={14} />
+        </button>
+        <button type="button" className="bc-graph-icon-btn" aria-label="放大" title="放大" onClick={props.onZoomIn}>
+          <ZoomInIcon size={14} />
+        </button>
+        <button type="button" className="bc-graph-icon-btn" aria-label="重置视图" title="重置视图" onClick={props.onResetView}>
+          <ResetIcon size={14} />
+        </button>
       </div>
     </div>
   )

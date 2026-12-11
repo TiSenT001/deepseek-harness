@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Colour legend for the graph: the folders (or tags) that dominate the current
  * view, with the same colours the nodes use. Clicking a chip narrows the view to

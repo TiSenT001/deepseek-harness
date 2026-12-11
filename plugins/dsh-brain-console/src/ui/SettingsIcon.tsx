@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 设置齿轮图标（内联 SVG，跟随当前文字色）。
  * @param props - 逻辑尺寸，默认 16

@@ -8,9 +8,6 @@ export const responsive = `/* ---- 窄窗口 ---- */
   .bc-header-actions {
     margin-left: auto;
   }
-  .bc-kpis {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
   .bc-kpi {
     padding: 8px 10px;
   }
@@ -40,9 +37,6 @@ export const responsive = `/* ---- 窄窗口 ---- */
   .bc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-  .bc-kpi.bc-kpi-secondary {
-    flex: 1 1 100%;
   }
   .bc-grid {
     grid-template-columns: 1fr;

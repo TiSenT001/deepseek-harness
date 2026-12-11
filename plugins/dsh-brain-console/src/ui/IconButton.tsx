@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 图标按钮：宿主 Button + Tooltip + 忙碌态。
  *

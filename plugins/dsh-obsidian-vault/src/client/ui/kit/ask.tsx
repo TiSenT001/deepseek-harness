@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The shared ask dialog: in-app replacements for `window.prompt` and
  * `window.confirm`. Embedded webviews block the native dialogs (they resolve to

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Promise-driven dialogs for the React Pur pane: a one-line text prompt
  * (export names, URLs) and a searchable markdown note picker used by

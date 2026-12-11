@@ -75,6 +75,10 @@ async function handle(ctx: RouteHost, request: IncomingMessage, response: Server
     send(response, 429, { error: 'restart already scheduled' })
     return
   }
+  if (await isBusy(ctx)) {
+    send(response, 409, { error: 'session running', running: true })
+    return
+  }
   const helper = fileURLToPath(new URL('./restart.js', import.meta.url))
   if (!existsSync(helper)) {
     send(response, 500, { error: `restart helper missing: ${helper}` })
@@ -137,6 +141,29 @@ function quoteVbs(value: string): string {
 function dshHome(): string {
   const configured = process.env.DSH_HOME
   return configured !== undefined && configured.trim().length > 0 ? resolve(configured) : join(homedir(), '.dsh')
+}
+
+async function isBusy(ctx: RouteHost): Promise<boolean> {
+  const controller = ctx.get('sessionController') as {
+    list?: (request: object, signal: AbortSignal) => Promise<{ readonly items?: readonly { readonly sessionId: string; readonly running?: boolean }[] }>
+  } | undefined
+  const jobs = ctx.get('jobs') as {
+    list?: (caller?: string) => readonly { readonly status?: string }[]
+  } | undefined
+  const runs = (rows: readonly { readonly status?: string }[] | undefined): boolean =>
+    rows?.some(row => row.status === 'running' || row.status === 'stopping') ?? false
+  if (controller?.list === undefined) return runs(jobs?.list?.())
+  try {
+    const result = await controller.list({}, new AbortController().signal)
+    for (const item of result.items ?? []) {
+      if (item.running === true) return true
+      if (runs(jobs?.list?.(item.sessionId))) return true
+    }
+    return runs(jobs?.list?.())
+  } catch {
+    // An unavailable list must not block an explicit restart.
+    return false
+  }
 }
 
 function portOf(argv: readonly string[]): number {

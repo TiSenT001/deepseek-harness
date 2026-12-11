@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * General settings section: reading, search, layout and the vault/index fields
  * the plugin owns. Reading, search and layout preferences persist in

@@ -4272,6 +4272,187 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'scmPanel',
+    summary: 'Serves the version-control panel: reads the checkout of the Session\'s current directory with the Session\'s permissions and execution world, and performs explicit pulls, pushes, merges, and branch changes.',
+    description: 'Serves the version-control panel: reads the checkout of the Session\'s current directory with the Session\'s permissions and execution world, and performs explicit pulls, pushes, merges, and branch changes. Writes of one repository run one at a time, whichever Session asks for them.',
+    methods: [
+      {
+        signature: '@Remote async snapshot(session: Session, signal: AbortSignal): Promise<ScmSnapshotResult>',
+        description: 'Read the checkout of the Session\'s current directory.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the snapshot, or why the directory is not a readable checkout.',
+      },
+      {
+        signature: '@Remote async commit(session: Session, id: string, signal: AbortSignal): Promise<ScmCommitDetail>',
+        description: 'Read one commit of the Session\'s checkout.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'id', description: 'commit object name.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'its metadata, files, and patch.',
+      },
+      {
+        signature: '@Remote async workspaces(session: Session, signal: AbortSignal): Promise<ScmWorkspaceList>',
+        description: 'List the places this Session can work in: its current directory, the repository root, the repository\'s worktrees, and this installation\'s registered Workspaces.',
+        parameters: [{ name: 'session', description: 'Session whose current directory is the first entry.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the entries.',
+      },
+      {
+        signature: '@Remote async switchWorkspace(session: Session, path: string, signal: AbortSignal): Promise<string>',
+        description: 'Move this Session to another directory.',
+        parameters: [{ name: 'session', description: 'Session whose directory changes.' }, { name: 'path', description: 'absolute directory to enter.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the canonical directory the Session committed.',
+      },
+      {
+        signature: '@Remote async fileDiff(session: Session, path: string, staged: boolean, untracked: boolean, signal: AbortSignal): Promise<ScmFileDiff>',
+        description: 'Read one pending change\'s patch.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'path', description: 'repository-relative path.' }, { name: 'staged', description: 'compare the index with HEAD instead of the working tree with the index.' }, { name: 'untracked', description: 'whether the file is untracked.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the comparison.',
+      },
+      {
+        signature: '@Remote async incoming(session: Session, signal: AbortSignal): Promise<ScmIncoming>',
+        description: 'Read what a pull would bring into the checked-out branch.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the upstream, its commits, and the files it changed.',
+      },
+      {
+        signature: '@Remote async incomingDiff(session: Session, path: string, signal: AbortSignal): Promise<ScmFileDiff>',
+        description: 'Read one incoming file\'s patch against the upstream.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'path', description: 'repository-relative path.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the comparison.',
+      },
+      {
+        signature: '@Remote async compare( session: Session, base: string, head: string, mode: \'merge-base\' | \'direct\', signal: AbortSignal, ): Promise<ScmComparison>',
+        description: 'Compare two revisions.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'base', description: 'left side of the comparison.' }, { name: 'head', description: 'right side of the comparison.' }, { name: 'mode', description: 'compare the trees directly, or reduce both sides to their merge base first.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the changed files and how many commits the head has beyond the base.',
+      },
+      {
+        signature: '@Remote async compareFile( session: Session, base: string, head: string, mode: \'merge-base\' | \'direct\', path: string, signal: AbortSignal, ): Promise<ScmFileDiff>',
+        description: 'Read one file\'s patch inside a comparison.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'base', description: 'left side of the comparison.' }, { name: 'head', description: 'right side of the comparison.' }, { name: 'mode', description: 'comparison mode.' }, { name: 'path', description: 'repository-relative path.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the comparison of that file.',
+      },
+      {
+        signature: '@Remote async tags(session: Session, signal: AbortSignal): Promise<readonly ScmTag[]>',
+        description: 'List the repository\'s labels.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the labels, newest first.',
+      },
+      {
+        signature: '@Remote async blame(session: Session, path: string, revision: string, signal: AbortSignal): Promise<ScmBlame>',
+        description: 'Attribute every line of one file to the commit that last changed it.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'path', description: 'repository-relative path.' }, { name: 'revision', description: 'revision to blame.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the attribution.',
+      },
+      {
+        signature: '@Remote async shelves(session: Session, signal: AbortSignal): Promise<readonly ScmShelf[]>',
+        description: 'List the repository\'s shelves.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the shelves, newest first.',
+      },
+      {
+        signature: '@Remote async shelve(session: Session, name: string, keep: boolean, signal: AbortSignal): Promise<ScmOperation>',
+        description: 'Store the tracked working-tree changes as a shelf without touching HEAD.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'name', description: 'shelf name.' }, { name: 'keep', description: 'keep the changes in the working tree too; false reverts them.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the outcome.',
+      },
+      {
+        signature: '@Remote async unshelve(session: Session, name: string, signal: AbortSignal): Promise<ScmOperation>',
+        description: 'Apply one shelf to the working tree.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'name', description: 'shelf name.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the outcome.',
+      },
+      {
+        signature: '@Remote async removeShelf(session: Session, name: string, signal: AbortSignal): Promise<ScmOperation>',
+        description: 'Delete one shelf.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'name', description: 'shelf name.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the outcome.',
+      },
+      {
+        signature: '@Remote async pullRequests(session: Session, signal: AbortSignal): Promise<readonly ScmBranchPr[]>',
+        description: 'Look up the open change requests of the checkout\'s branches on its code host.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'one entry per branch that has a change request; empty without a code host.',
+      },
+      {
+        signature: '@Remote async githubStatus(session: Session, signal: AbortSignal): Promise<ScmGithubStatus>',
+        description: 'Read the GitHub CLI\'s sign-in state for the GitHub tab.',
+        parameters: [{ name: 'session', description: 'Session whose permissions and execution world apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'accounts when signed in; `available: false` when the CLI is missing.',
+      },
+      {
+        signature: '@Remote async githubLogin(session: Session, token: string, signal: AbortSignal): Promise<ScmGithubStatus>',
+        description: 'Sign the GitHub CLI in with a personal access token.',
+        parameters: [{ name: 'session', description: 'Session whose permissions and execution world apply.' }, { name: 'token', description: 'token text; passed on standard input, never on the command line.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the resulting sign-in state.',
+      },
+      {
+        signature: '@Remote async githubRepos(session: Session, signal: AbortSignal): Promise<readonly ScmGithubRepo[]>',
+        description: 'List the repositories the signed-in GitHub user can see.',
+        parameters: [{ name: 'session', description: 'Session whose permissions and execution world apply.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'repositories, newest activity first; empty when signed out.',
+      },
+      {
+        signature: '@Remote async cloneGithubRepo(session: Session, url: string, signal: AbortSignal): Promise<string>',
+        description: 'Clone one GitHub repository next to the Session\'s current directory.',
+        parameters: [{ name: 'session', description: 'Session whose permissions and execution world apply.' }, { name: 'url', description: 'HTTPS URL of the repository.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the path of the new clone.',
+      },
+      {
+        signature: '@Remote async searchCommits(session: Session, query: string, signal: AbortSignal): Promise<readonly ScmCommit[]>',
+        description: 'Search every commit message in the checkout.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'query', description: 'fixed text the message must contain.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'matching commits, newest first.',
+      },
+      {
+        signature: '@Remote async fileHistory(session: Session, path: string, signal: AbortSignal): Promise<readonly ScmCommit[]>',
+        description: 'List the commits that changed one path.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'path', description: 'repository-relative path.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the commits, newest first.',
+      },
+      {
+        signature: '@Remote async reviewComments(session: Session, commit: string, signal: AbortSignal): Promise<readonly ScmReviewComment[]>',
+        description: 'Read the review comments attached to one commit.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'commit', description: 'commit object name.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the comments.',
+      },
+      {
+        signature: '@Remote async addReviewComment( session: Session, commit: string, body: string, anchor: ScmCommentAnchor | null, signal: AbortSignal, ): Promise<readonly ScmReviewComment[]>',
+        description: 'Append one review comment to a commit.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'commit', description: 'commit object name.' }, { name: 'body', description: 'comment text.' }, { name: 'anchor', description: 'optional diff path and line anchor.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the commit\'s comments after the write.',
+      },
+      {
+        signature: '@Remote async deleteReviewComment( session: Session, commit: string, id: string, signal: AbortSignal, ): Promise<readonly ScmReviewComment[]>',
+        description: 'Remove one review comment from a commit.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'commit', description: 'commit object name.' }, { name: 'id', description: 'comment identifier.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the commit\'s comments after the write.',
+      },
+      {
+        signature: '@Remote async publishReview(session: Session, commit: string, signal: AbortSignal): Promise<ScmPublishResult>',
+        description: 'Publish this commit\'s line-anchored comments as a code-host review.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'commit', description: 'commit whose comments are published.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the publication outcome.',
+      },
+      {
+        signature: '@Remote async preview(session: Session, source: string, signal: AbortSignal): Promise<ScmMergePreview>',
+        description: 'Compute what merging one revision into the checked-out branch would do.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'source', description: 'branch or changeset to merge.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the conflicted files and incoming commit count; `supported: false` when Git cannot preview.',
+      },
+      {
+        signature: '@Remote async previewInto(session: Session, source: string, target: string, signal: AbortSignal): Promise<ScmMergePreview>',
+        description: 'Compute what merging one revision into another branch would do, without switching.',
+        parameters: [{ name: 'session', description: 'Session whose directory and permissions apply.' }, { name: 'source', description: 'branch or changeset to merge.' }, { name: 'target', description: 'local branch that would receive the merge.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the conflicted files and incoming commit count; `supported: false` when Git cannot preview.',
+      },
+      {
+        signature: '@Remote async act(session: Session, action: ScmAction, signal: AbortSignal): Promise<ScmOperation>',
+        description: 'Perform one explicit write in the Session\'s checkout.',
+        parameters: [{ name: 'session', description: 'Session whose directory, permissions, and queue apply.' }, { name: 'action', description: 'the write to perform.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the outcome, including unresolved conflicts.',
+      },
+    ],
+  },
+  {
     key: 'sessionAutoResume',
     summary: 'Host service behind the `sessionAutoResume` Remote namespace.',
     description: 'Host service behind the `sessionAutoResume` Remote namespace.',
@@ -11820,6 +12001,142 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleViewResult',
     declaration: 'export type ScheduleViewResult = ScheduleCatalogEntry | ScheduleNotFoundResult;',
+  },
+  {
+    name: 'ScmAction',
+    declaration: 'export type ScmAction = {\n    readonly kind: \'fetch\';\n} | {\n    readonly kind: \'pull\';\n    readonly source?: string;\n} | {\n    readonly kind: \'push\';\n    readonly target?: string;\n} | {\n    readonly kind: \'merge\';\n    readonly source: string;\n} | {\n    readonly kind: \'mergeInto\';\n    readonly source: string;\n    readonly target: string;\n} | {\n    readonly kind: \'checkout\';\n    readonly branch: string;\n} | {\n    readonly kind: \'pushBranch\';\n    readonly branch: string;\n} | {\n    readonly kind: \'checkoutCommit\';\n    readonly commit: string;\n} | {\n    readonly kind: \'trackRemote\';\n    readonly remote: string;\n} | {\n    readonly kind: \'renameBranch\';\n    readonly from: string;\n    readonly to: string;\n} | {\n    readonly kind: \'deleteRemoteBranch\';\n    readonly remote: string;\n} | {\n    readonly kind: \'rebase\';\n    readonly onto: string;\n} | {\n    readonly kind: \'cherryPick\';\n    readonly commit: string;\n} | {\n    readonly kind: \'dropCommit\';\n    readonly commit: string;\n} | {\n    readonly kind: \'pushShelves\';\n} | {\n    readonly kind: \'pullShelves\';\n} | {\n    readonly kind: \'pushReviewNotes\';\n} | {\n    readonly kind: \'pullReviewNotes\';\n} | {\n    readonly kind: \'createBranch\';\n    readonly name: string;\n    readonly from?: string;\n} | {\n    readonly kind: \'deleteBranch\';\n    readonly name: string;\n} | {\n    readonly kind: \'commitAll\';\n    readonly message: string;\n} | {\n    readonly kind: \'stage\';\n    readonly paths: readonly string[];\n} | {\n    readonly kind: \'unstage\';\n    readon /* …truncated — full shape in source */',
+  },
+  {
+    name: 'ScmBlame',
+    declaration: 'export interface ScmBlame {\n    readonly path: string;\n    readonly revision: string;\n    readonly lines: readonly ScmBlameLine[];\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'ScmBlameLine',
+    declaration: 'export interface ScmBlameLine {\n    readonly line: number;\n    readonly commit: string;\n    readonly short: string;\n    readonly author: string;\n    readonly time: number;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'ScmBranch',
+    declaration: 'export interface ScmBranch {\n    readonly name: string;\n    readonly remote: boolean;\n    readonly head: string;\n    readonly current: boolean;\n    readonly upstream: string | null;\n    readonly ahead: number;\n    readonly behind: number;\n    readonly author: string;\n    readonly time: number;\n    readonly subject: string;\n    readonly merged: boolean;\n    readonly mergedAt: string | null;\n}',
+  },
+  {
+    name: 'ScmBranchPr',
+    declaration: 'export interface ScmBranchPr {\n    readonly branch: string;\n    readonly number: number;\n    readonly state: \'open\' | \'closed\' | \'merged\';\n    readonly checks: \'none\' | \'pending\' | \'success\' | \'failure\';\n    readonly review: \'approved\' | \'changes-requested\' | \'review-required\' | \'none\';\n    readonly draft: boolean;\n    readonly url: string;\n}',
+  },
+  {
+    name: 'ScmChange',
+    declaration: 'export interface ScmChange {\n    readonly path: string;\n    readonly status: \'added\' | \'modified\' | \'deleted\' | \'renamed\' | \'untracked\' | \'conflicted\';\n    readonly staged: boolean;\n    readonly unstaged: boolean;\n    readonly from: string | null;\n}',
+  },
+  {
+    name: 'ScmCommentAnchor',
+    declaration: 'export interface ScmCommentAnchor {\n    readonly path: string;\n    readonly side: \'L\' | \'R\';\n    readonly line: number;\n}',
+  },
+  {
+    name: 'ScmCommit',
+    declaration: 'export interface ScmCommit {\n    readonly id: string;\n    readonly short: string;\n    readonly parents: readonly string[];\n    readonly author: string;\n    readonly email: string;\n    readonly time: number;\n    readonly subject: string;\n    readonly refs: readonly string[];\n}',
+  },
+  {
+    name: 'ScmCommitDetail',
+    declaration: 'export interface ScmCommitDetail {\n    readonly id: string;\n    readonly short: string;\n    readonly author: string;\n    readonly email: string;\n    readonly time: number;\n    readonly subject: string;\n    readonly body: string;\n    readonly parents: readonly string[];\n    readonly files: readonly ScmFileChange[];\n    readonly patch: string;\n    readonly patchTruncated: boolean;\n}',
+  },
+  {
+    name: 'ScmComparison',
+    declaration: 'export interface ScmComparison {\n    readonly base: string;\n    readonly head: string;\n    readonly mode: \'merge-base\' | \'direct\';\n    readonly commits: number;\n    readonly files: readonly ScmIncomingFile[];\n}',
+  },
+  {
+    name: 'ScmConflict',
+    declaration: 'export interface ScmConflict {\n    readonly path: string;\n    readonly kind: ScmConflictKind;\n    readonly move: ScmConflictMove | null;\n}',
+  },
+  {
+    name: 'ScmConflictKind',
+    declaration: 'export type ScmConflictKind = \'both-modified\' | \'both-added\' | \'added-by-us\' | \'added-by-them\' | \'deleted-by-us\' | \'deleted-by-them\' | \'both-deleted\';',
+  },
+  {
+    name: 'ScmConflictMove',
+    declaration: 'export interface ScmConflictMove {\n    readonly path: string;\n    readonly by: \'ours\' | \'theirs\';\n}',
+  },
+  {
+    name: 'ScmFileChange',
+    declaration: 'export interface ScmFileChange {\n    readonly path: string;\n    readonly additions: number;\n    readonly deletions: number;\n}',
+  },
+  {
+    name: 'ScmFileDiff',
+    declaration: 'export interface ScmFileDiff {\n    readonly path: string;\n    readonly text: string;\n    readonly truncated: boolean;\n    readonly untracked: boolean;\n}',
+  },
+  {
+    name: 'ScmGithubAccount',
+    declaration: 'export interface ScmGithubAccount {\n    readonly login: string;\n    readonly host: string;\n}',
+  },
+  {
+    name: 'ScmGithubRepo',
+    declaration: 'export interface ScmGithubRepo {\n    readonly name: string;\n    readonly url: string;\n    readonly private: boolean;\n    readonly branch: string | null;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'ScmGithubStatus',
+    declaration: 'export interface ScmGithubStatus {\n    readonly available: boolean;\n    readonly signedIn: boolean;\n    readonly accounts: readonly ScmGithubAccount[];\n}',
+  },
+  {
+    name: 'ScmIncoming',
+    declaration: 'export interface ScmIncoming {\n    readonly upstream: string | null;\n    readonly commits: readonly ScmIncomingCommit[];\n    readonly files: readonly ScmIncomingFile[];\n}',
+  },
+  {
+    name: 'ScmIncomingCommit',
+    declaration: 'export interface ScmIncomingCommit {\n    readonly id: string;\n    readonly short: string;\n    readonly author: string;\n    readonly time: number;\n    readonly subject: string;\n}',
+  },
+  {
+    name: 'ScmIncomingFile',
+    declaration: 'export interface ScmIncomingFile {\n    readonly path: string;\n    readonly status: \'added\' | \'modified\' | \'deleted\' | \'renamed\';\n    readonly additions: number;\n    readonly deletions: number;\n}',
+  },
+  {
+    name: 'ScmMergePreview',
+    declaration: 'export interface ScmMergePreview {\n    readonly supported: boolean;\n    readonly conflicts: readonly string[];\n    readonly commits: number;\n}',
+  },
+  {
+    name: 'ScmOperation',
+    declaration: 'export interface ScmOperation {\n    readonly ok: boolean;\n    readonly code: string;\n    readonly message: string;\n    readonly output: string;\n    readonly conflicts: readonly string[];\n    readonly head?: string | null;\n}',
+  },
+  {
+    name: 'ScmPublishResult',
+    declaration: 'export interface ScmPublishResult {\n    readonly ok: boolean;\n    readonly code: string;\n    readonly message: string;\n    readonly url: string | null;\n    readonly published: number;\n}',
+  },
+  {
+    name: 'ScmRepo',
+    declaration: 'export interface ScmRepo {\n    readonly root: string;\n    readonly name: string;\n    readonly remote: string | null;\n    readonly branch: string | null;\n    readonly detached: boolean;\n    readonly upstream: string | null;\n    readonly ahead: number;\n    readonly behind: number;\n    readonly head: string | null;\n    readonly state: \'idle\' | \'merging\' | \'rebasing\' | \'cherry-picking\' | \'reverting\';\n}',
+  },
+  {
+    name: 'ScmReviewComment',
+    declaration: 'export interface ScmReviewComment {\n    readonly id: string;\n    readonly body: string;\n    readonly author: string;\n    readonly time: number;\n    readonly anchor?: ScmCommentAnchor | null;\n}',
+  },
+  {
+    name: 'ScmShelf',
+    declaration: 'export interface ScmShelf {\n    readonly name: string;\n    readonly commit: string;\n    readonly time: number;\n    readonly subject: string;\n}',
+  },
+  {
+    name: 'ScmSnapshot',
+    declaration: 'export interface ScmSnapshot {\n    readonly ok: true;\n    readonly repo: ScmRepo;\n    readonly branches: readonly ScmBranch[];\n    readonly commits: readonly ScmCommit[];\n    readonly status: ScmStatus;\n    readonly changes: readonly ScmChange[];\n    readonly conflicts: readonly ScmConflict[];\n    readonly incoming: readonly string[];\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'ScmSnapshotResult',
+    declaration: 'export type ScmSnapshotResult = ScmSnapshot | ScmUnavailable;',
+  },
+  {
+    name: 'ScmStatus',
+    declaration: 'export interface ScmStatus {\n    readonly staged: number;\n    readonly modified: number;\n    readonly untracked: number;\n    readonly conflicts: number;\n}',
+  },
+  {
+    name: 'ScmTag',
+    declaration: 'export interface ScmTag {\n    readonly name: string;\n    readonly commit: string;\n    readonly time: number;\n    readonly subject: string;\n}',
+  },
+  {
+    name: 'ScmUnavailable',
+    declaration: 'export interface ScmUnavailable {\n    readonly ok: false;\n    readonly code: \'not-a-checkout\' | \'git-failed\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ScmWorkspaceEntry',
+    declaration: 'export interface ScmWorkspaceEntry {\n    readonly path: string;\n    readonly label: string;\n    readonly kind: \'repo\' | \'worktree\' | \'workspace\';\n    readonly branch: string | null;\n    readonly current: boolean;\n}',
+  },
+  {
+    name: 'ScmWorkspaceList',
+    declaration: 'export interface ScmWorkspaceList {\n    readonly current: string;\n    readonly entries: readonly ScmWorkspaceEntry[];\n}',
   },
   {
     name: 'Scoped',

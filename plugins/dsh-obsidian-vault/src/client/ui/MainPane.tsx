@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The main column: the error banner plus whichever surface owns the reading
  * area — graph, empty state, loading state, reading view, or the file viewer.

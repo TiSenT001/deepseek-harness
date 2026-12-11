@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * ConsolePage — TiSenT Brain 面板（大脑各项服务的查看与人工启停）。
  *
@@ -62,10 +63,15 @@ export function ConsolePage(): JSX.Element {
   })
 
   const disk = useDiskAlert(feed.updatedAt)
-  useConsoleShortcuts({ refresh: () => void feed.load(true), closeLog: logDock.closeLog })
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [graphOpen, setGraphOpen] = useState(false)
+
+  useConsoleShortcuts({
+    refresh: () => void feed.load(true),
+    closeLog: logDock.closeLog,
+    enabled: !graphOpen && !settingsOpen,
+  })
 
   // 诊断包：19998 的响应带 Content-Disposition，锚点点击即下载，不需要页面内预览
   const downloadDiagnostics = (): void => {
@@ -120,7 +126,7 @@ export function ConsolePage(): JSX.Element {
   }, [feed.loaded, feed.units, prefs.prefs.logDockOpen, prefs.prefs.lastLogUnit, logDock.logName, logDock.readLog])
 
   return (
-    <div className="bc-root">
+    <div className="bc-root" data-view={graphOpen ? 'graph' : settingsOpen ? 'settings' : undefined}>
       <div className="bc-scroll">
         <div className="bc-inner">
           <PanelHeader
@@ -134,11 +140,19 @@ export function ConsolePage(): JSX.Element {
             diskThresholds={disk.diskThresholds}
             refreshing={feed.refreshing}
             busy={busy}
+            graphOpen={graphOpen}
+            settingsOpen={settingsOpen}
             onFocusAbnormal={focusAbnormal}
             onOpenIndex={dialogs.openIndex}
             onOpenStorage={dialogs.openStorage}
-            onOpenGraph={() => setGraphOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenGraph={() => {
+              setGraphOpen((open) => !open)
+              setSettingsOpen(false)
+            }}
+            onOpenSettings={() => {
+              setSettingsOpen((open) => !open)
+              setGraphOpen(false)
+            }}
             onRefresh={() => void feed.load(true)}
             onBackup={() => void actions.backup()}
             onPrune={dialogs.openBackup}

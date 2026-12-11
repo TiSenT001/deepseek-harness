@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 底部日志控制台：显示选中单元最近的日志。
  *

@@ -2,29 +2,9 @@
 export const panel = `/* ---- 概览指标 ---- */
 .bc-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* 三列两行：六张指标卡同宽同高 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-}
-.bc-kpis-secondary {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.bc-kpi.bc-kpi-secondary {
-  flex: 1 1 220px;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  min-height: 0;
-  padding: 6px 10px;
-}
-.bc-kpi.bc-kpi-secondary .bc-kpi-value {
-  font-size: 13px;
-  font-weight: 600;
-}
-.bc-kpi.bc-kpi-secondary .bc-kpi-hint {
-  margin-left: auto;
 }
 .bc-kpi {
   display: flex;

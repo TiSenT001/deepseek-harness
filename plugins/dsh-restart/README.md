@@ -18,7 +18,7 @@ Host 的子进程位于 DSH 的 Tool Sandbox / Windows Job 中；Host 退出时�
 ## 行为
 
 - `POST /restart/api/restart` 受当前 Web 的 `connection` 信任门保护；重复点击返回 `429`。
-- **点击即重启**：不再等待运行中的对话或后台任务；按钮立即请求 Host 启动 helper。正在生成的回答或后台任务会被结束，未写入回答的内容可能丢失。
+- **不打断进行中的任务**：路由在真正启动 helper 前检查所有 Session 的 `running` 状态，以及 `ctx.jobs` 中 `running`/`stopping` 的后台任务；任一存在就返回 `409`，按钮显示「当前对话仍在运行，结束后自动重启…」并每 2 秒重试，最长等待 30 分钟。
 - 按钮位于 `sidebar.footer.action`，窄侧栏只显示图标，宽侧栏显示「重启 DSH」。
 - 等待期间显示「等待服务恢复…」；超过 120 秒或登录凭据失效会给出中文提示。
 - helper 先 `taskkill /F /T` 结束旧进程树，再最多重试 10 次启动新 Host；端口被旧进程短暂占用时会自动重试。

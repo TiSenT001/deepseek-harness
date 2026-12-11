@@ -20,6 +20,7 @@ One page per subsystem of the DeepSeek Harness: what it is, the data structures 
 | [commands.md](commands.md) | the human-command registry service: definitions, adapter discovery, direct invocation, results, and parsing views |
 | [session.md](session.md) | the full `SessionEventMap` variant catalog, `TurnEndReason`, `deriveMessages()`, execution enclosure, and standalone events |
 | [working-directory.md](working-directory.md) | Session execution directories, durable changes, recovery, and user context |
+| [scm.md](scm.md) | Version-control checkout data, typed panel operations, and the generated `ctx.scmPanel` API |
 | [worktrees.md](worktrees.md) | Experimental Git branch and checkout creation under existing permissions |
 | [exec-host.md](exec-host.md) | Tool functions run in a daemon on another machine, with host handler calls |
 | [forge.md](forge.md) | Experimental code host change requests: provider contract, shared status polling, and Session bindings |

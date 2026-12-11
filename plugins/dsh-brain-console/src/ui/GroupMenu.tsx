@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 分组「⋯」菜单：把全部启动/重启/停止收进一个溢出菜单。 */
 import { useState } from 'react'
 import { Button, IconEllipsis, Menu, type SharedMenuEntry } from './primitives.ts'

@@ -1,346 +1,410 @@
-/** 神经全景图：全局采样 + 点击下钻的力导向视图。 */
+import type { JSX } from 'react'
+/**
+ * 神经全景：全量节点与边在一张 3D 力导向图里。
+ * 按「code 路径首段 + 节点类型」给每个节点一个很弱的模块中心，避免全图收成一个球，
+ * 但不拆分视图、跨模块边照常绘制。
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from './primitives.ts'
 import { IconButton } from './IconButton.tsx'
-import { reasonOf } from './errors.ts'
-import { searchGraphNodes, type GraphEdge, type GraphNode } from './graph/api.ts'
-import { alignCanvas } from './graph/canvas.ts'
-import { hitTest } from './graph/render.ts'
-import { drawGraph, readGraphPalette } from './graph/render.ts'
-import { ForceLayout } from './graph/simulation.ts'
-import { typeBucket } from './graph/theme.ts'
+import type { GraphEdge, GraphNode } from './graph/api.ts'
+import { searchGraphNodes } from './graph/api.ts'
 import { GraphCanvas } from './graph/GraphCanvas.tsx'
 import { GraphSidebar } from './graph/GraphSidebar.tsx'
 import { GraphToolbar } from './graph/GraphToolbar.tsx'
-import { PanelIcon } from './graph/icons.tsx'
-import { useGraphCamera } from './graph/useGraphCamera.ts'
-import { useGraphSample } from './graph/useGraphSample.ts'
+import { BackIcon, PanelIcon } from './graph/icons.tsx'
+import { DEFAULT_FORCES } from './graph/layout/forces.ts'
+import { useGraphLayout } from './graph/layout/useLayout.ts'
+import { buildModules } from './graph/modules.ts'
+import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
+import { relationKey } from './graph/theme.ts'
+import { useOrbitCamera } from './graph/useOrbitCamera.ts'
+import { useGraphData } from './graph/useGraphData.ts'
+import { usePalette } from './graph/usePalette.ts'
+
+/** 搜索去抖窗口。 */
+const SEARCH_DEBOUNCE_MS = 250
+/** 高度数节点列表长度。 */
+const TOP_NODES = 12
+const EMPTY_NODES: GraphNode[] = []
+const EMPTY_EDGES: GraphEdge[] = []
 
 export interface GraphViewProps {
-  /** 返回主面板。 */
+  /** 回到服务面板。 */
   onBack: () => void
 }
 
+/** 无边网络在筛选里的显示名。 */
+function networkOf(edge: GraphEdge): string {
+  return edge.network === null || edge.network === undefined || edge.network === '' ? '未分组' : edge.network
+}
+
 /**
- * 渲染神经全景视图。
+ * 渲染神经全景。
  * @param props - 返回回调
- * @returns 图谱视图元素
+ * @returns 图谱视图
  */
 export function GraphView({ onBack }: GraphViewProps): JSX.Element {
-  const [density, setDensity] = useState(1500)
-  const [minWeight, setMinWeight] = useState(0.2)
-  const { sample, loading, error, expanding, reloadToken, expand, setError, reload } = useGraphSample(density, minWeight)
+  const [settings, setSettings] = useState<GraphSettings>(loadGraphSettings)
+  const data = useGraphData()
+  const palette = usePalette()
 
-  const [networks, setNetworks] = useState<Set<string>>(new Set())
-  const [types, setTypes] = useState<Set<string>>(new Set())
-  const [hoveredId, setHoveredId] = useState<string | null>(null)
-  const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null)
+  const modules = useMemo(
+    () => (data.sample === null ? null : buildModules(data.sample.nodes)),
+    [data.sample],
+  )
+  const [focusModule, setFocusModule] = useState<string | null>('concept')
+  useEffect(() => {
+    if (modules === null) return
+    setFocusModule((current) => {
+      if (current !== null && modules.byName.has(current)) return current
+      return modules.list[0]?.name ?? null
+    })
+  }, [modules])
+
+  const [types, setTypes] = useState<readonly string[]>([])
+  const [relations, setRelations] = useState<readonly string[]>([])
+  const [networks, setNetworks] = useState<readonly string[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [pendingFocus, setPendingFocus] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<GraphNode[]>([])
-  const [searching, setSearching] = useState(false)
   const [sideOpen, setSideOpen] = useState(true)
-  const [palette] = useState(readGraphPalette)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<readonly GraphNode[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
 
-  const wrapRef = useRef<HTMLDivElement | null>(null)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const layoutRef = useRef<ForceLayout | null>(null)
-  const hoveredRef = useRef<string | null>(null)
-  const selectedRef = useRef<string | null>(null)
-  const previousRef = useRef(new Map<string, { x: number; y: number }>())
+  const attractors = useMemo(() => {
+    if (data.sample === null || modules === null) return undefined
+    const map = new Map<string, { x: number; y: number; z: number }>()
+    for (const node of data.sample.nodes) {
+      const module = modules.byName.get(modules.of.get(node.id) ?? '')
+      if (module !== undefined) map.set(node.id, module.center)
+    }
+    return map
+  }, [data.sample, modules])
 
-  const drawRef = useRef<() => void>(() => {})
-  const redraw = useCallback((): void => { drawRef.current() }, [])
-  const camera = useGraphCamera(redraw)
-  const { cameraRef, viewRef, userRef, zoomLabel, update, fit, reset, zoomBy, pan, zoomAtPoint } = camera
+  const scope = useMemo((): {
+    nodes: GraphNode[]
+    edges: GraphEdge[]
+    forceEdges: GraphEdge[]
+    attractors: ReadonlyMap<string, { x: number; y: number; z: number }> | undefined
+  } => {
+    if (data.sample === null) {
+      return { nodes: EMPTY_NODES, edges: EMPTY_EDGES, forceEdges: EMPTY_EDGES, attractors: undefined }
+    }
+    if (focusModule === null) {
+      // 多星系：所有节点/边都画，但受力只用星系内部边，避免星系互相吸成一团。
+      const forceEdges = data.sample.edges.filter((edge) =>
+        modules?.of.get(edge.source) === modules?.of.get(edge.target))
+      return { nodes: data.sample.nodes, edges: data.sample.edges, forceEdges, attractors }
+    }
+    const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule)
+    const edges = data.sample.edges.filter((edge) =>
+      modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule)
+    return { nodes, edges, forceEdges: edges, attractors: undefined }
+  }, [data.sample, focusModule, modules, attractors])
 
-  // 重新采样时清空过滤与选中
-  useEffect(() => {
-    if (reloadToken === 0) return
-    setNetworks((current) => current.size === 0 ? current : new Set())
-    setTypes((current) => current.size === 0 ? current : new Set())
-    setSelectedId(null)
-    setHoveredId(null)
-    setSearchQuery('')
-    setSearchResults([])
-    previousRef.current = new Map()
-  }, [reloadToken])
-
-  const visible = useMemo(() => {
-    if (sample === null) return { nodes: [] as GraphNode[], edges: [] as GraphEdge[] }
-    const typeFilter = types.size > 0 ? types : null
-    const nodes = sample.nodes.filter((node) => typeFilter === null || typeFilter.has(typeBucket(node.type)))
+  const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[]; forceEdges: GraphEdge[] } => {
+    const nodes = types.length === 0
+      ? scope.nodes
+      : scope.nodes.filter((node) => types.includes(node.type))
     const allowed = new Set(nodes.map((node) => node.id))
-    const networkFilter = networks.size > 0 ? networks : null
-    const edges = sample.edges.filter((edge) => {
-      if (!allowed.has(edge.source) || !allowed.has(edge.target)) return false
-      if (networkFilter !== null && !networkFilter.has(edge.network ?? '')) return false
-      return true
-    })
-    return { nodes, edges }
-  }, [sample, networks, types])
+    const keep = (edge: GraphEdge): boolean =>
+      allowed.has(edge.source)
+      && allowed.has(edge.target)
+      && (networks.length === 0 || networks.includes(networkOf(edge)))
+      && (relations.length === 0 || relations.includes(relationKey(edge.type)))
+    return { nodes, edges: scope.edges.filter(keep), forceEdges: scope.forceEdges.filter(keep) }
+  }, [scope, types, relations, networks])
 
-  const draw = useCallback((): void => {
-    const canvas = canvasRef.current
-    const layout = layoutRef.current
-    if (canvas === null || layout === null) return
-    drawGraph(canvas, layout, {
-      camera: cameraRef.current,
-      view: viewRef.current,
-      hoveredId: hoveredRef.current,
-      selectedId: selectedRef.current,
-      palette,
-      dpr: window.devicePixelRatio || 1,
-    })
-  }, [cameraRef, viewRef, palette])
+  const layout = useGraphLayout({
+    nodes: visible.nodes,
+    edges: visible.forceEdges,
+    forces: settings.forces,
+    attractors: scope.attractors,
+    ambient: true,
+  })
+  const visibleIds = useMemo(
+    () => new Set(visible.nodes.map((node) => node.id)),
+    [visible.nodes],
+  )
+  const visiblePoints = useCallback(
+    () => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)),
+    [layout.positionsRef, visibleIds],
+  )
+  const camera = useOrbitCamera(visiblePoints, layout.isCooling, layout.positionOf)
+  const wakeRef = useRef<() => void>(() => {})
+  const { fit, focusOn, panBy, zoomBy } = camera
+  const { positionOf, signature } = layout
 
-  useEffect(() => { drawRef.current = draw }, [draw])
-
-  // 尺寸同步（DPR 缩放）；未手动操作时保持取景
-  useEffect(() => {
-    const wrap = wrapRef.current
-    const canvas = canvasRef.current
-    if (wrap === null || canvas === null) return
-    const resize = (): void => {
-      const rect = wrap.getBoundingClientRect()
-      alignCanvas(canvas, rect.width, rect.height, viewRef)
-      if (!userRef.current && layoutRef.current !== null) fit(layoutRef.current.nodes)
-      draw()
+  const selected = useMemo(
+    () => data.sample?.nodes.find((node) => node.id === selectedId) ?? null,
+    [data.sample, selectedId],
+  )
+  const topNodes = useMemo(
+    () => [...visible.nodes].sort((left, right) => right.degree - left.degree).slice(0, TOP_NODES),
+    [visible.nodes],
+  )
+  const typeCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const node of data.sample?.nodes ?? []) counts[node.type] = (counts[node.type] ?? 0) + 1
+    return counts
+  }, [data.sample])
+  const relationCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const edge of data.sample?.edges ?? []) {
+      const key = relationKey(edge.type)
+      counts[key] = (counts[key] ?? 0) + 1
     }
-    resize()
-    const observer = new ResizeObserver(resize)
-    observer.observe(wrap)
-    return () => observer.disconnect()
-  }, [draw, loading, userRef, viewRef, fit])
+    return counts
+  }, [data.sample])
+  const nodesById = useMemo(() => {
+    const index = new Map<string, GraphNode>()
+    for (const node of data.sample?.nodes ?? []) index.set(node.id, node)
+    return index
+  }, [data.sample])
+  const networkCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const edge of data.sample?.edges ?? []) {
+      const name = networkOf(edge)
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1])
+      .map(([name, count]) => ({ name, count }))
+  }, [data.sample])
+  const networkTotal = networkCounts.length
+  const updateSettings = useCallback((patch: Partial<GraphSettings>): void => {
+    setSettings(saveGraphSettings(patch))
+  }, [])
 
-  // 布局：首次取景，冷却期跟随，用户手动操作后保持相机
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (canvas === null || visible.nodes.length === 0) {
-      layoutRef.current = null
+    fit()
+    wakeRef.current()
+  }, [data.loadToken, focusModule, fit])
+
+  const activateNode = useCallback((id: string): void => {
+    setSelectedId(id)
+  }, [])
+
+  const focusNode = useCallback((id: string): void => {
+    setSelectedId(id)
+    const module = modules?.of.get(id) ?? null
+    if (focusModule !== null && module !== null && module !== focusModule) {
+      setFocusModule(module)
       return
     }
-    const wrap = wrapRef.current
-    if (wrap !== null) {
-      const rect = wrap.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) alignCanvas(canvas, rect.width, rect.height, viewRef)
+    if (positionOf(id) !== undefined) {
+      focusOn(id, 0.6)
+      wakeRef.current()
     }
-    const first = layoutRef.current === null
-    const layout = new ForceLayout(visible.nodes, visible.edges, previousRef.current)
-    layoutRef.current = layout
-    if (first || !userRef.current) fit(layout.nodes)
-    const tickPerFrame = visible.nodes.length > 500 ? 1 : 2
-    let ticks = 0
-    let frame = 0
-    const step = (): void => {
-      for (let i = 0; i < tickPerFrame; i += 1) {
-        layout.tick()
-        ticks += 1
-      }
-      if (!userRef.current && (ticks % 15 === 0 || !layout.isCooling())) fit(layout.nodes)
-      previousRef.current = layout.positions()
-      draw()
-      if (layout.isCooling()) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [visible, draw, fit, userRef, viewRef])
-
-  // 悬停/选中变化重绘
-  useEffect(() => {
-    hoveredRef.current = hoveredId
-    draw()
-  }, [hoveredId, draw])
+  }, [focusModule, focusOn, modules, positionOf])
 
   useEffect(() => {
-    selectedRef.current = selectedId
-    draw()
-  }, [selectedId, draw])
+    if (selectedId === null) return
+    if (positionOf(selectedId) === undefined) return
+    focusOn(selectedId, 0.6)
+    wakeRef.current()
+  }, [positionOf, selectedId, signature, focusOn])
 
-  // 搜索防抖
   useEffect(() => {
-    const query = searchQuery.trim()
-    if (query === '') {
-      setSearchResults([])
+    const text = query.trim()
+    if (text.length === 0) {
+      setResults([])
       setSearching(false)
-      return
+      setSearchFailed(false)
+      return undefined
     }
+    let cancelled = false
     setSearching(true)
+    setSearchFailed(false)
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          setSearchResults(await searchGraphNodes(query))
-        } catch (e) {
-          setError(reasonOf(e))
+          const nodes = await searchGraphNodes(text, 12)
+          if (!cancelled) setResults(nodes)
+        } catch {
+          if (!cancelled) {
+            setResults([])
+            setSearchFailed(true)
+          }
         } finally {
-          setSearching(false)
+          if (!cancelled) setSearching(false)
         }
       })()
-    }, 250)
-    return () => window.clearTimeout(timer)
-  }, [searchQuery, setError])
-
-  const centerOn = useCallback((node: { x: number; y: number }): void => {
-    update({ x: node.x, y: node.y, zoom: Math.max(0.6, cameraRef.current.zoom) }, true)
-  }, [cameraRef, update])
-
-  const focusNode = (id: string): void => {
-    setSelectedId(id)
-    const node = layoutRef.current?.nodes.find((candidate) => candidate.id === id)
-    if (node !== undefined) {
-      centerOn(node)
-      return
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
     }
-    setPendingFocus(id)
-    void expand(id)
-  }
+  }, [query])
 
-  // 展开后等布局跑几拍再定位，避免落在旧坐标
   useEffect(() => {
-    if (pendingFocus === null) return
-    let attempts = 0
-    let timer = 0
-    const locate = (): void => {
-      const node = layoutRef.current?.nodes.find((candidate) => candidate.id === pendingFocus)
-      if (node !== undefined && attempts >= 3) {
-        setPendingFocus(null)
-        centerOn(node)
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null
+      if (target !== null
+        && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return
       }
-      attempts += 1
-      if (attempts < 12) {
-        timer = window.setTimeout(locate, 150)
-      } else {
-        setPendingFocus(null)
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault()
+        zoomBy(1.2)
+        wakeRef.current()
+      } else if (event.key === '-') {
+        event.preventDefault()
+        zoomBy(1 / 1.2)
+        wakeRef.current()
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        panBy(-60, 0)
+        wakeRef.current()
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        panBy(60, 0)
+        wakeRef.current()
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        panBy(0, -60)
+        wakeRef.current()
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        panBy(0, 60)
+        wakeRef.current()
       }
     }
-    locate()
-    return () => window.clearTimeout(timer)
-  }, [pendingFocus, centerOn])
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [panBy, zoomBy])
 
-  const resetView = (): void => {
-    const layout = layoutRef.current
-    if (layout === null) return
-    reset(layout.nodes)
-  }
+  const statsText = data.sample === null
+    ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
+    : focusModule === null
+      ? `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · ${modules?.list.length ?? 0} 个星系`
+      : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
 
-  const hitTestAt = useCallback((x: number, y: number): string | null => {
-    const hit = hitTest(layoutRef.current ?? new ForceLayout([], []), cameraRef.current, viewRef.current, x, y)
-    return hit?.id ?? null
-  }, [cameraRef, viewRef])
-
-  const toggleSet = (set: Set<string>, value: string): Set<string> => {
-    const next = new Set(set)
-    if (next.has(value)) next.delete(value)
-    else next.add(value)
-    return next
-  }
-
-  const sortedNodes = useMemo(
-    () => [...(sample?.nodes ?? [])].sort((a, b) => b.degree - a.degree).slice(0, 12),
-    [sample],
-  )
-  const selectedNode = sample?.nodes.find((node) => node.id === selectedId) ?? null
-  const networkList = sample?.sample.networks ?? []
-  const totals = sample?.totals
-  const stats = totals === undefined
-    ? '采样中…'
-    : `${totals.edges.toLocaleString()} 边 / ${totals.nodes.toLocaleString()} 节点 · 当前采样 ${visible.edges.length} 边 / ${visible.nodes.length} 节点`
+  const empty = data.sample !== null && visible.nodes.length === 0
 
   return (
     <div className="bc-graph">
       <div className="bc-graph-head">
-        <div>
-          <h2>神经全景</h2>
-          <p className="bc-graph-stats">{stats}</p>
-        </div>
-        <div className="bc-graph-head-actions">
+        <IconButton label="返回面板" icon={BackIcon} onClick={onBack} />
+        <h2 className="bc-graph-title">神经全景</h2>
+        {modules !== null && (
+          <select
+            className="bc-graph-select"
+            aria-label="选择星系"
+            value={focusModule ?? ''}
+            onChange={(event) => {
+              setSelectedId(null)
+              setFocusModule(event.target.value === '' ? null : event.target.value)
+            }}
+          >
+            <option value="">全部星系（{modules.list.length}）</option>
+            {modules.list.map((item) => (
+              <option key={item.name} value={item.name}>{item.name}（{item.count}）</option>
+            ))}
+          </select>
+        )}
+        <span className="bc-graph-stats">{statsText}</span>
+        <span className="bc-graph-side-toggle">
           <IconButton
             label={sideOpen ? '收起详情' : '展开详情'}
             icon={PanelIcon}
             active={sideOpen}
-            onClick={() => setSideOpen((value) => !value)}
+            onClick={() => setSideOpen((open) => !open)}
           />
-          <Button size="sm" variant="ghost" onClick={onBack}>返回面板</Button>
-        </div>
+        </span>
       </div>
 
       <GraphToolbar
-        density={density}
-        onDensity={setDensity}
-        minWeight={minWeight}
-        onMinWeight={setMinWeight}
-        zoomLabel={zoomLabel}
-        onZoomIn={() => zoomBy(1.25)}
-        onZoomOut={() => zoomBy(0.8)}
-        onResetView={resetView}
-        searchQuery={searchQuery}
-        onSearchQuery={setSearchQuery}
-        searchResults={searchResults}
+        zoom={camera.zoom}
+        query={query}
+        results={results}
         searching={searching}
-        onPickSearch={(node) => {
-          setSearchQuery('')
-          setSearchResults([])
-          focusNode(node.id)
+        failed={searchFailed}
+        onQuery={setQuery}
+        onPick={(id) => {
+          setQuery('')
+          focusNode(id)
         }}
-        networks={networkList}
-        selectedNetworks={networks}
-        onToggleNetwork={(network) => setNetworks((current) => toggleSet(current, network))}
-        selectedTypes={types}
-        onToggleType={(type) => setTypes((current) => toggleSet(current, type))}
+        filters={{
+          typeCounts,
+          relationCounts,
+          networkCounts,
+          selectedTypes: new Set(types),
+          selectedRelations: new Set(relations),
+          selectedNetworks: new Set(networks),
+          onToggleType: (key) => {
+            setTypes((current) => current.includes(key)
+              ? current.filter((item) => item !== key)
+              : [...current, key])
+          },
+          onToggleRelation: (key) => {
+            setRelations((current) => current.includes(key)
+              ? current.filter((item) => item !== key)
+              : [...current, key])
+          },
+          onToggleNetwork: (name) => {
+            setNetworks((current) => current.includes(name)
+              ? current.filter((item) => item !== name)
+              : [...current, name])
+          },
+          onClear: () => {
+            setTypes([])
+            setRelations([])
+            setNetworks([])
+          },
+        }}
+        forces={settings.forces}
+        onForces={(forces) => updateSettings({ forces })}
+        onResetForces={() => updateSettings({ forces: DEFAULT_FORCES })}
+        onZoomIn={() => { zoomBy(1.2); wakeRef.current() }}
+        onZoomOut={() => { zoomBy(1 / 1.2); wakeRef.current() }}
+        onResetView={() => { fit(); wakeRef.current() }}
       />
 
-      {error !== null && (
-        <div className="bc-backup-error">
-          {error}
-          <Button size="sm" variant="ghost" onClick={reload}>重试</Button>
+      {data.error !== null && (
+        <div className="bc-backup-error bc-graph-error" role="alert">
+          <span>图谱加载失败：{data.error}</span>
+          <button type="button" className="bc-graph-action" onClick={data.reload}>重试</button>
         </div>
       )}
 
-      {loading ? (
-        <div className="bc-graph-empty">正在采样…</div>
-      ) : visible.nodes.length === 0 ? (
-        <div className="bc-graph-empty">没有可展示的节点：调低最小权重或清空过滤。</div>
-      ) : (
-        <div className="bc-graph-body">
-          <GraphCanvas
-            canvasRef={canvasRef}
-            wrapRef={wrapRef}
-            nodes={visible.nodes.length}
-            edges={visible.edges.length}
-            zoomLabel={zoomLabel}
-            selectedId={selectedId}
-            hoveredId={hoveredId}
-            hoverPoint={hoverPoint}
-            expanding={expanding}
-            hint="滚轮缩放 · 拖拽平移 · 点击节点展开"
-            hitTestAt={hitTestAt}
-            onPan={(dx, dy) => pan(dx, dy)}
-            onHover={(id, point) => { setHoveredId(id); setHoverPoint(point) }}
-            onPick={(id) => { setSelectedId(id); void expand(id) }}
-            onWheel={(point, factor) => zoomAtPoint(point.x, point.y, factor)}
-          />
-          {sideOpen && (
+      <div className="bc-graph-body" data-side={sideOpen ? 'open' : 'closed'}>
+        <GraphCanvas
+          layout={layout}
+          camera={camera}
+          palette={palette}
+          display={GRAPH_DISPLAY}
+          edges={visible.edges}
+          visibleIds={visibleIds}
+          selectedId={selectedId}
+          hint="滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段"
+          onActivate={activateNode}
+          wakeRef={wakeRef}
+        />
+        {sideOpen && (
           <GraphSidebar
-            selectedNode={selectedNode}
-            onExpandSelected={() => {
-              if (selectedNode !== null) void expand(selectedNode.id)
+            selected={selected}
+            edges={data.sample?.edges ?? EMPTY_EDGES}
+            nodesById={nodesById}
+            onCenter={(id) => {
+              focusOn(id)
+              wakeRef.current()
             }}
-            onCenterSelected={() => {
-              const node = layoutRef.current?.nodes.find((candidate) => candidate.id === selectedId)
-              if (node !== undefined) centerOn(node)
-            }}
-            sortedNodes={sortedNodes}
-            onSelectNode={(node) => {
-              setSelectedId(node.id)
-              void expand(node.id)
-            }}
-            palette={palette}
+            onClear={() => setSelectedId(null)}
+            topNodes={topNodes}
+            onSelect={activateNode}
+            stats={{ nodes: visible.nodes.length, edges: visible.edges.length, networks: networkTotal }}
           />
-          )}
-        </div>
-      )}
+        )}
+        {empty && (
+          <div className="bc-graph-overlay">
+            <span>{types.length > 0 || networks.length > 0 || relations.length > 0 ? '当前筛选没有节点' : '还没有可显示的图数据'}</span>
+          </div>
+        )}
+        {data.sample === null && data.loading && (
+          <div className="bc-graph-overlay"><span>正在加载全量神经图谱…</span></div>
+        )}
+      </div>
     </div>
   )
 }

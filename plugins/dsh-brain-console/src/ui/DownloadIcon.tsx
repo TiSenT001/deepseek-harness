@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 下载图标（24 viewBox / stroke 1.7，与其它图标同规格）。 */
 export function DownloadIcon({ size = 16 }: { size?: number }): JSX.Element {
   return (

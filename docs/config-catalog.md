@@ -4262,6 +4262,45 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-schedule -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-scm -->
+<a id="deepseek-aidsh-scm"></a>
+
+## `@deepseek-ai/dsh-scm`
+
+- `inject`: `workingDirectory` · `subprocess` · `sandbox` · `sandboxPolicy` · `agents` · `workspaceRegistry`
+- `source`: [`packages/scm/scm/src/index.ts:41`](../packages/scm/scm/src/index.ts)
+
+```ts config-catalog
+/** Executable, process, and read limits of the panel. */
+export interface Config {
+  /** Git executable name or absolute path. */
+  gitCommand: string
+  /** Deadline in milliseconds for one Git command. */
+  gitTimeoutMs: number
+  /** Termination grace period in milliseconds for each process. */
+  graceMs: number
+  /** Maximum captured bytes per output stream. */
+  maxOutputBytes: number
+  /** Maximum main-history commits per load; branch heads omitted by the cutoff are appended. */
+  maxCommits: number
+  /** Bytes of patch text one commit detail carries. */
+  maxDiffBytes: number
+  /** Lines one blame listing carries. */
+  maxBlameLines: number
+  /** Milliseconds one code-host answer is reused. */
+  prCacheMs: number
+  /** Branches whose change requests are looked up. */
+  maxTrackedPrs: number
+  /** Results one commit search returns. */
+  maxSearchResults: number
+  /** GitHub CLI executable name or absolute path. */
+  ghCommand: string
+  /** Repositories one GitHub listing returns. */
+  maxGithubRepos: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-scm -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-sdk-app -->
 <a id="deepseek-aidsh-sdk-app"></a>
 
@@ -6658,6 +6697,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-responsive` | — | [`packages/client/ui-responsive/src/index.ts`](../packages/client/ui-responsive/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-rewind` | `agents` · `sessionQuery` · `agentDefaultModel` · `workspaceRegistry` | [`packages/experimental/client-ui-rewind/src/index.ts`](../packages/experimental/client-ui-rewind/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-schedule` | — | [`packages/client/ui-schedule/src/index.ts`](../packages/client/ui-schedule/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-scm` | — | [`packages/scm/client-ui-scm/src/index.ts`](../packages/scm/client-ui-scm/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-secret-mask` | — | [`packages/client/ui-secret-mask/src/index.ts`](../packages/client/ui-secret-mask/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-session` | — | [`packages/client/ui-session/src/index.ts`](../packages/client/ui-session/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-session-panel` | — | [`packages/client/ui-session-panel/src/index.ts`](../packages/client/ui-session-panel/src/index.ts) |

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 路径设置：Brain 根目录与管理器地址，保存到宿主配置文件；
  * launcher / 脚本 / 日志等路径由根目录自动派生，这里只读展示。

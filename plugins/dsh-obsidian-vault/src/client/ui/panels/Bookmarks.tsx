@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Bookmark panel: the files the user pinned, each row opening its note and a
  * trailing control removing the entry from `bookmarks.json`.

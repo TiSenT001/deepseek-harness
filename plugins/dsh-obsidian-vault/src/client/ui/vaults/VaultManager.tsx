@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Vault manager dialog: recent vaults, open-another-folder, and create-new.
  * Opening a folder without `.obsidian` asks once, through an inline confirm

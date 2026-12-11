@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Outgoing-links panel: the wikilinks this note points at, split into resolved
  * targets and unresolved links that still need a note.

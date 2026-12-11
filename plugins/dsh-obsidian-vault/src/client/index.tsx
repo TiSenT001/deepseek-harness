@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Browser half: register the vault workspace as a global main panel and its
  * icon in the left sidebar rail. The page itself lives in `ui/VaultPage`.

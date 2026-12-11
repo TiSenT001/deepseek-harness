@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The three shared surface states: empty, loading, and failed. Every pane uses
  * these so placeholders, skeletons, and error copy look and behave the same.

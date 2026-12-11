@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for scm.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/scm.md
+/version-control:
+  en: 01303bb3241da8d2
+  zh: 1595eb0bc1f178ea
+/version-control/checkout-data:
+  en: 3f0bb880e34bcf6f
+  zh: aae0cc168e77caa1
+/version-control/repository-writes:
+  en: 043ced8234951de5
+  zh: 608f34f590d3211a
+/version-control/code-host-integration:
+  en: fe696c570d9b6831
+  zh: d433aafac298f799
+/version-control/errors:
+  en: b2d7d4214c692c28
+  zh: ef4c7dbca2b52547

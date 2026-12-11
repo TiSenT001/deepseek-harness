@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Backlinks panel: mentions grouped by source note, with filtering and sorting.
  * @module dsh-obsidian-vault/client/ui/panels/Backlinks

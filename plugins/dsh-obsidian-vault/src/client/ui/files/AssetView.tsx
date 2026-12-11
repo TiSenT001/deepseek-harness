@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Image preview pane for plugin-owned canvas assets. A `pur-asset:<id>` path is
  * not a vault file, so this view resolves it through the asset route and offers

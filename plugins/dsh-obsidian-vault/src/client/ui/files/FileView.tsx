@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * File view: routes one vault path to the image, PDF, code, or download card
  * its extension registry entry names, keeps Markdown source mode here so the

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 设置页：阈值、路径、界面、日志、分组顺序的入口。
  *

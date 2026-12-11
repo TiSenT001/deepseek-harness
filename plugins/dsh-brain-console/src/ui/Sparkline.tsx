@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 迷你趋势线：指标卡里那根 20px 高的曲线（单调三次贝塞尔平滑）。
  *

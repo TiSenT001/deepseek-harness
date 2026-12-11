@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 体检指标卡与「较上次」对比。 */
 import { diff, seconds } from './format.ts'
 import type { CheckupResult } from '../types.ts'

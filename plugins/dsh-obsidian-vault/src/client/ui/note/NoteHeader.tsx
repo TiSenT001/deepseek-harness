@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Note header: title when the document has no H1, the folder breadcrumb, and
  * the source switch. Backlinks live on the rail tab, the status bar, and the

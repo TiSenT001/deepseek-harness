@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * 图谱入口图标：三个节点两两连线；规格与 SettingsIcon 一致（24 viewBox、stroke 1.7）。
  * @param props - 逻辑尺寸，默认 16

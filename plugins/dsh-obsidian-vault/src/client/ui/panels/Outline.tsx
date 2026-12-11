@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Outline panel: heading tree with the heading in view highlighted. Dragging a
  * heading horizontally promotes or demotes it together with its subtree; the

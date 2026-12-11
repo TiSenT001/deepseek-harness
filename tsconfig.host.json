@@ -545,6 +545,7 @@
     { "path": "./packages/session/tool-session-control" },
     { "path": "./packages/session/session-title" },
     { "path": "./packages/session/working-directory" },
+    { "path": "./packages/scm/scm/tsconfig.host.json" },
     { "path": "./packages/experimental/sandbox-policy-git" },
     { "path": "./packages/experimental/worktree" },
     { "path": "./packages/experimental/tool-worktree" },

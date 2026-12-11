@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The graph settings panel, rendered from {@link GRAPH_SCHEMA}: every control
  * writes one dotted path back into the settings object.

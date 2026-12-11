@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 手动补嵌页：动作按钮与任务进度。 */
 import { Button } from '../primitives.ts'
 import { Coverage } from './Coverage.tsx'

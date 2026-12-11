@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * Command palette: fuzzy file switching by default; Tab or a leading `?`
  * switches to full-text search, and a leading `>` lists runnable commands.

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /** 趋势图：SVG 折线/面积/阈值线、悬停标记与坐标轴。 */
 import { CHART_H, CHART_W } from './chartMath.ts'
 import { shortDate } from '../time.ts'

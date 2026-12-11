@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 /**
  * The search palette's option row: case sensitivity, regex mode, result order
  * and compact density. Buttons only; state lives in the palette.
