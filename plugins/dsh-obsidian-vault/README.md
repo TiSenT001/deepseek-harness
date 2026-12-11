@@ -125,6 +125,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | `Ctrl+S` | 立即保存（修改也会自动保存） |
 | 右键 | 画布菜单：新建、导入（含「粘贴剪贴板图片」）、保存/导出、适应视图、弹出独立窗口 |
 | 图片导入 | 一次可选多张，按各自原始宽高比建卡并自动网格排列；粘贴图片/图片 URL 也按原比例 |
+| 链接导入 | 直接图片 URL 和网页链接（读取 Open Graph/Twitter 图片）都先由 Host 取图再落成画布资源，绕过热链/CORS；取不到时回退为链接卡 |
 
 ### 导入 PureRef
 
@@ -205,7 +206,7 @@ src/vault/watch.ts   目录监听 + 去抖
 ## 开发
 
 ```sh
-node --test tests/*.test.ts     # 111 个测试文件 / 794 个用例（Node 类型剥离，无需构建）
+node --test tests/*.test.ts     # 111 个测试文件 / 799 个用例（Node 类型剥离，无需构建）
 tsc -p tsconfig.json --noEmit   # 类型检查
 tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur/tools chunk
 ```
