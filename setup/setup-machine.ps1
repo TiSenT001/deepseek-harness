@@ -108,6 +108,28 @@ if (-not $SkipInstall) {
   Invoke-Action 'pnpm install (repository)' { Push-Location $RepoRoot; try { pnpm install } finally { Pop-Location } }
 } else { Info 'skipped (-SkipInstall)' }
 
+Step 'Local plugin builds'
+# lib/ is git-ignored: a fresh checkout (or an upgraded one) has no plugin
+# artifacts, and the profile links these directories directly. Build each
+# plugin from the repository's own tooling (the plugin dirs are not workspace
+# members, so their scripts resolve tsdown from the root .bin via PATH).
+$pluginRoot = Join-Path $RepoRoot 'plugins'
+$rootBin = Join-Path $RepoRoot 'node_modules\.bin'
+if (Test-Path -LiteralPath $pluginRoot) {
+  $env:PATH = "$rootBin;$env:PATH"
+  foreach ($plugin in (Get-ChildItem -LiteralPath $pluginRoot -Directory)) {
+    $manifest = Join-Path $plugin.FullName 'package.json'
+    if (-not (Test-Path -LiteralPath $manifest)) { continue }
+    $package = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    if ($package.name -eq 'dsh-better-sidebar') { continue }
+    if ($null -eq $package.scripts -or $null -eq $package.scripts.build) { continue }
+    if (-not $SkipInstall) {
+      Invoke-Action "pnpm install ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm install } finally { Pop-Location } }
+    }
+    Invoke-Action "pnpm run build ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm run build } finally { Pop-Location } }
+  }
+} else { Info 'no plugins directory' }
+
 Step 'Third-party plugin: dsh-better-sidebar'
 if (-not $SkipSidebar) {
   if (-not (Test-Path (Join-Path $BetterSidebar '.git'))) {
