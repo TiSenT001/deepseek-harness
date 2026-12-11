@@ -56,7 +56,7 @@ if ([string]::IsNullOrWhiteSpace($DshHome)) { $DshHome = Join-Path $RepoRoot '.d
 $ProfileDir = Join-Path $DshHome "profiles\$Profile"
 $BetterSidebar = Join-Path $RepoRoot 'plugins\dsh-better-sidebar-src'
 $SidebarRepo = 'https://github.com/omdsh-dev/DSH-better-sidebar.git'
-$SidebarCommit = '83faf70'
+$SidebarCommit = '168ac3443194e1e65f6e84fa17e489455cdd1b95'
 
 function Step([string]$message) { Write-Host "`n== $message" -ForegroundColor Cyan }
 function Info([string]$message) { Write-Host "   $message" }
@@ -114,7 +114,19 @@ if (-not $SkipSidebar) {
     Invoke-Action "clone $SidebarRepo" { & git clone $SidebarRepo $BetterSidebar }
     Invoke-Action "checkout $SidebarCommit" { & git -C $BetterSidebar checkout $SidebarCommit }
   } else {
-    Info "already present at $BetterSidebar"
+    # An existing checkout may sit on the previous pin; upgrading the host
+    # without moving the sidebar leaves a version the new host refuses.
+    $head = (& git -C $BetterSidebar rev-parse HEAD).Trim()
+    if ($head -ne $SidebarCommit) {
+      $sidebarDirty = (& git -C $BetterSidebar status --porcelain) -join "`n"
+      if ($sidebarDirty.Trim().Length -eq 0) {
+        Invoke-Action "checkout $SidebarCommit (was $head)" { & git -C $BetterSidebar checkout $SidebarCommit; if ($LASTEXITCODE -ne 0) { throw 'git checkout failed' } }
+      } else {
+        Warn "sidebar checkout is at $head, not $SidebarCommit, and has local changes; leave it as-is"
+      }
+    } else {
+      Info "already present at $SidebarCommit"
+    }
   }
   $patch = Join-Path $PSScriptRoot 'patches\dsh-better-sidebar.patch'
   if (Test-Path -LiteralPath $patch) {
@@ -124,6 +136,12 @@ if (-not $SkipSidebar) {
     } else {
       Warn 'sidebar checkout has local changes; patch not applied'
     }
+  }
+  # The profile links this package; pnpm does not install a link target's own
+  # dependencies, so the checkout needs its dependency tree before the host
+  # can import it (yaml, ws, ...).
+  if (-not $SkipInstall) {
+    Invoke-Action 'pnpm install (dsh-better-sidebar)' { Push-Location $BetterSidebar; try { pnpm install } finally { Pop-Location } }
   }
 } else { Info 'skipped (-SkipSidebar)' }
 
