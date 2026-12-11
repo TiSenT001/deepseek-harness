@@ -196,7 +196,7 @@ export function tickIntervalMs(nodeCount: number): number {
   if (nodeCount <= 1500) return 1000 / 40
   if (nodeCount <= 3000) return 1000 / 25
   if (nodeCount <= 8000) return 1000 / 12
-  return 1000 / 8
+  return 1000 / 12
 }
 
 /**

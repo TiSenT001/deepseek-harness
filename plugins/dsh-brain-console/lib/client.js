@@ -37210,7 +37210,7 @@ void main() {
 			if (nodeCount <= 1500) return 1e3 / 40;
 			if (nodeCount <= 3e3) return 1e3 / 25;
 			if (nodeCount <= 8e3) return 1e3 / 12;
-			return 1e3 / 8;
+			return 1e3 / 12;
 		}
 		/**
 		* 把任意来源的力参数夹进合法范围。
@@ -37943,6 +37943,10 @@ void main() {
 			alphaTarget = 0;
 			/** 持续动画：开启后 alphaTarget 保持一个小值，布局不冷却。 */
 			persistent;
+			/** 大图在 tick 之间插值显示位置，避免 8–12fps 的步进感。 */
+			smoothMotion;
+			smoothFrom;
+			smoothTo;
 			/** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
 			attractors;
 			/** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
@@ -37988,6 +37992,9 @@ void main() {
 				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, void 0, this.radialTargets);
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
+				this.smoothMotion = this.nodes.length > 2e3;
+				this.smoothFrom = this.smoothMotion ? new Float32Array(this.nodes.length * 3) : null;
+				this.smoothTo = this.smoothMotion ? new Float32Array(this.nodes.length * 3) : null;
 				const baseInterval = tickIntervalMs(this.nodes.length);
 				this.interval = persistent ? Math.max(baseInterval, this.nodes.length > 8e3 ? 1e3 : this.nodes.length > 3e3 ? 500 : baseInterval) : baseInterval;
 				if (attractors === void 0) this.attractors = null;
@@ -38033,16 +38040,70 @@ void main() {
 					cooling: false,
 					ticked: false
 				};
-				if (now - this.lastTick < this.interval) return {
-					cooling: true,
-					ticked: false
-				};
+				if (now - this.lastTick < this.interval) {
+					this.smooth(now);
+					return {
+						cooling: true,
+						ticked: false
+					};
+				}
+				if (!this.smoothMotion) {
+					this.lastTick = now;
+					this.step();
+					return {
+						cooling: this.cooling,
+						ticked: true
+					};
+				}
+				const from = this.smoothFrom;
+				const to = this.smoothTo;
+				for (let index = 0; index < this.nodes.length; index += 1) {
+					const node = this.nodes[index];
+					from[index * 3] = node.x;
+					from[index * 3 + 1] = node.y;
+					from[index * 3 + 2] = node.z;
+				}
 				this.lastTick = now;
 				this.step();
-				return {
-					cooling: this.cooling,
+				if (!this.cooling) return {
+					cooling: false,
 					ticked: true
 				};
+				for (let index = 0; index < this.nodes.length; index += 1) {
+					const node = this.nodes[index];
+					to[index * 3] = node.x;
+					to[index * 3 + 1] = node.y;
+					to[index * 3 + 2] = node.z;
+					node.x = from[index * 3];
+					node.y = from[index * 3 + 1];
+					node.z = from[index * 3 + 2];
+				}
+				this.smooth(now);
+				return {
+					cooling: true,
+					ticked: true
+				};
+			}
+			/** 在 tick 之间把显示位置从 from 插值到 to；钉住的节点直接贴指针。 */
+			smooth(now) {
+				if (!this.smoothMotion) return;
+				const from = this.smoothFrom;
+				const to = this.smoothTo;
+				if (to[0] === 0 && to[1] === 0 && to[2] === 0 && this.lastTick === 0) return;
+				const t = Math.min(1, Math.max(0, (now - this.lastTick) / this.interval));
+				for (let index = 0; index < this.nodes.length; index += 1) {
+					const node = this.nodes[index];
+					const base = index * 3;
+					if (node.fx !== null && node.fx !== void 0) {
+						node.x = node.fx;
+						node.y = node.fy ?? node.y;
+						node.z = node.fz ?? node.z;
+						continue;
+					}
+					node.x = from[base] + (to[base] - from[base]) * t;
+					node.y = from[base + 1] + (to[base + 1] - from[base + 1]) * t;
+					node.z = from[base + 2] + (to[base + 2] - from[base + 2]) * t;
+				}
 			}
 			/** 同步跑若干步，首屏先铺开再画，避免从种子球闪一下。 */
 			warmup(ticks) {
@@ -38689,8 +38750,7 @@ void main() {
 			const layout = useGraphLayout({
 				nodes: visible.nodes,
 				edges: visible.edges,
-				forces: settings.forces,
-				persistent: true
+				forces: settings.forces
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
 			const visiblePoints = (0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]);
