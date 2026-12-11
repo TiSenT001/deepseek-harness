@@ -119,19 +119,30 @@ export class Simulation {
       degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
       degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
     }
-    const ranked = [...nodes].sort((left, right) => (left.degree ?? 0) - (right.degree ?? 0))
-    const rankOf = new Map<string, number>()
-    ranked.forEach((node, index) => {
-      rankOf.set(node.id, ranked.length <= 1 ? 1 : index / (ranked.length - 1))
-    })
     const radialTargets = new Float64Array(nodes.length)
-    nodes.forEach((node, index) => {
-      const rank = rankOf.get(node.id) ?? 0
-      radialTargets[index] = 220 + Math.pow(1 - rank, 1.5) * 1700
-    })
+    let outerRadius = 3000
+    if (attractors === undefined) {
+      const ranked = [...nodes].sort((left, right) => (left.degree ?? 0) - (right.degree ?? 0))
+      const rankOf = new Map<string, number>()
+      ranked.forEach((node, index) => {
+        rankOf.set(node.id, ranked.length <= 1 ? 1 : index / (ranked.length - 1))
+      })
+      nodes.forEach((node, index) => {
+        const rank = rankOf.get(node.id) ?? 0
+        radialTargets[index] = 220 + Math.pow(1 - rank, 1.5) * 1700
+      })
+      outerRadius = 1920
+    }
     this.radialTargets = radialTargets
-    this.outerRadius = 1920
-    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, undefined, this.radialTargets)
+    this.outerRadius = outerRadius
+    this.nodes = seedNodes(
+      nodes,
+      edges,
+      (node) => degree.get(node.id) ?? node.degree ?? 0,
+      seed,
+      attractors,
+      attractors === undefined ? this.radialTargets : undefined,
+    )
     this.byId = new Map(this.nodes.map((node) => [node.id, node]))
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
     this.smoothMotion = this.nodes.length > 2000
@@ -269,7 +280,7 @@ export class Simulation {
 
     if (this.attractors !== null) {
       // 软模块引力：很弱，只维持大块结构，不阻止跨模块边把图连成一体。
-      const pull = 0.05 * alpha
+      const pull = 0.02 * alpha
       for (let index = 0; index < nodes.length; index += 1) {
         const node = nodes[index]!
         const base = index * 3
@@ -279,16 +290,18 @@ export class Simulation {
       }
     }
 
-    // 核心-外围分层：按度数排名给目标壳层，hub 在内、叶子在外。
-    const radialPull = 0.045 * alpha
-    for (let index = 0; index < nodes.length; index += 1) {
-      const node = nodes[index]!
-      const radius = Math.hypot(node.x, node.y, node.z)
-      if (radius < 1) continue
-      const delta = (this.radialTargets[index]! - radius) * radialPull
-      node.vx += (node.x / radius) * delta
-      node.vy += (node.y / radius) * delta
-      node.vz += (node.z / radius) * delta
+    // 核心-外围分层：仅在没有星系中心时启用。
+    if (this.attractors === null) {
+      const radialPull = 0.045 * alpha
+      for (let index = 0; index < nodes.length; index += 1) {
+        const node = nodes[index]!
+        const radius = Math.hypot(node.x, node.y, node.z)
+        if (radius < 1) continue
+        const delta = (this.radialTargets[index]! - radius) * radialPull
+        node.vx += (node.x / radius) * delta
+        node.vy += (node.y / radius) * delta
+        node.vz += (node.z / radius) * delta
+      }
     }
 
     if (this.centerStrength !== 0) {

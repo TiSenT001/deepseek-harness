@@ -35638,7 +35638,7 @@ void main() {
 					depthWrite: false,
 					uniforms: {
 						uScale: { value: 1 },
-						uMaxSize: { value: 44 },
+						uMaxSize: { value: 64 },
 						uNear: { value: 1 },
 						uFar: { value: 2 },
 						uTime: this.driftTime,
@@ -35791,7 +35791,7 @@ void main() {
 				this.camera.far = Math.max(FAR, camera.distance * 4);
 				this.camera.updateProjectionMatrix();
 				this.nodeMaterial.uniforms.uScale.value = pixelScale(view) * dpr;
-				this.nodeMaterial.uniforms.uMaxSize.value = 44 * dpr;
+				this.nodeMaterial.uniforms.uMaxSize.value = 64 * dpr;
 				const near = Math.max(NEAR, camera.distance * .15);
 				const far = camera.distance * 2.4;
 				if (this.scene.fog instanceof Fog) {
@@ -36113,7 +36113,7 @@ vec3 driftOffset(vec3 p) {
 					colors[slot * 3 + 1] = this.colors.ring.g;
 					colors[slot * 3 + 2] = this.colors.ring.b;
 					alphas[slot] = .85;
-					sizes[slot] = (node.radius * 2 + 10) * display.nodeScale;
+					sizes[slot] = (node.radius * 2 + 14) * display.nodeScale;
 				}
 				position.needsUpdate = true;
 				color.needsUpdate = true;
@@ -37858,7 +37858,7 @@ vec3 driftOffset(vec3 p) {
 		const WORLD_SIZE = 680 * 600 * 600;
 		/** 节点世界半径：度数越大越大，夹在 5…24。 */
 		function nodeRadiusOf(degree) {
-			return Math.max(2.5, Math.min(1.2 * Math.sqrt(degree + 1), 7));
+			return Math.max(3, Math.min(1.6 * Math.sqrt(degree + 1), 9));
 		}
 		/** 种子点全挤在一起时视为无效：否则整图会塌成一个点。 */
 		function usableSeed(seed) {
@@ -37880,7 +37880,7 @@ vec3 driftOffset(vec3 p) {
 			return maxX - minX + (maxY - minY) + (maxZ - minZ) < 1 ? void 0 : seed;
 		}
 		/** 黄金角，用于球面方向与邻居偏移。 */
-		const GOLDEN_ANGLE = 2.399963229728653;
+		const GOLDEN_ANGLE$1 = 2.399963229728653;
 		/** 确定性 0…1 伪随机（整数 hash），避免使用 Math.random 导致每次布局不同。 */
 		function hash01(value) {
 			let x = Math.imul(value ^ 2654435769, 2246822507);
@@ -37946,8 +37946,13 @@ vec3 driftOffset(vec3 p) {
 					const x = anchors.reduce((sum, point) => sum + point.x, 0) / anchors.length;
 					const y = anchors.reduce((sum, point) => sum + point.y, 0) / anchors.length;
 					const z = anchors.reduce((sum, point) => sum + point.z, 0) / anchors.length;
-					const angle = index * GOLDEN_ANGLE;
+					const angle = index * GOLDEN_ANGLE$1;
 					return place(x + Math.cos(angle) * spacing * .35, y + Math.sin(angle * 1.7) * spacing * .3, z + Math.sin(angle) * spacing * .35);
+				}
+				const attractor = attractors?.get(node.id);
+				if (attractor !== void 0) {
+					const spread = Math.max(320, spacing * 10);
+					return place(attractor.x + (hash01(index * 3 + 1) - .5) * spread, attractor.y + (hash01(index * 3 + 2) - .5) * spread, attractor.z + (hash01(index * 3 + 3) - .5) * spread);
 				}
 				const target = radialTargets?.[index];
 				if (target !== void 0) {
@@ -38017,19 +38022,23 @@ vec3 driftOffset(vec3 p) {
 					degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
 					degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
 				}
-				const ranked = [...nodes].sort((left, right) => (left.degree ?? 0) - (right.degree ?? 0));
-				const rankOf = /* @__PURE__ */ new Map();
-				ranked.forEach((node, index) => {
-					rankOf.set(node.id, ranked.length <= 1 ? 1 : index / (ranked.length - 1));
-				});
 				const radialTargets = new Float64Array(nodes.length);
-				nodes.forEach((node, index) => {
-					const rank = rankOf.get(node.id) ?? 0;
-					radialTargets[index] = 220 + Math.pow(1 - rank, 1.5) * 1700;
-				});
+				let outerRadius = 3e3;
+				if (attractors === void 0) {
+					const ranked = [...nodes].sort((left, right) => (left.degree ?? 0) - (right.degree ?? 0));
+					const rankOf = /* @__PURE__ */ new Map();
+					ranked.forEach((node, index) => {
+						rankOf.set(node.id, ranked.length <= 1 ? 1 : index / (ranked.length - 1));
+					});
+					nodes.forEach((node, index) => {
+						const rank = rankOf.get(node.id) ?? 0;
+						radialTargets[index] = 220 + Math.pow(1 - rank, 1.5) * 1700;
+					});
+					outerRadius = 1920;
+				}
 				this.radialTargets = radialTargets;
-				this.outerRadius = 1920;
-				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, void 0, this.radialTargets);
+				this.outerRadius = outerRadius;
+				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, attractors, attractors === void 0 ? this.radialTargets : void 0);
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
 				this.smoothMotion = this.nodes.length > 2e3;
@@ -38167,7 +38176,7 @@ vec3 driftOffset(vec3 p) {
 				const alpha = this.alpha;
 				const nodes = this.nodes;
 				if (this.attractors !== null) {
-					const pull = .05 * alpha;
+					const pull = .02 * alpha;
 					for (let index = 0; index < nodes.length; index += 1) {
 						const node = nodes[index];
 						const base = index * 3;
@@ -38176,15 +38185,17 @@ vec3 driftOffset(vec3 p) {
 						node.vz += (this.attractors[base + 2] - node.z) * pull;
 					}
 				}
-				const radialPull = .045 * alpha;
-				for (let index = 0; index < nodes.length; index += 1) {
-					const node = nodes[index];
-					const radius = Math.hypot(node.x, node.y, node.z);
-					if (radius < 1) continue;
-					const delta = (this.radialTargets[index] - radius) * radialPull;
-					node.vx += node.x / radius * delta;
-					node.vy += node.y / radius * delta;
-					node.vz += node.z / radius * delta;
+				if (this.attractors === null) {
+					const radialPull = .045 * alpha;
+					for (let index = 0; index < nodes.length; index += 1) {
+						const node = nodes[index];
+						const radius = Math.hypot(node.x, node.y, node.z);
+						if (radius < 1) continue;
+						const delta = (this.radialTargets[index] - radius) * radialPull;
+						node.vx += node.x / radius * delta;
+						node.vy += node.y / radius * delta;
+						node.vz += node.z / radius * delta;
+					}
 				}
 				if (this.centerStrength !== 0) for (const node of nodes) {
 					node.vx -= node.x * this.centerStrength * alpha;
@@ -38410,6 +38421,76 @@ vec3 driftOffset(vec3 p) {
 			};
 		}
 		//#endregion
+		//#region src/ui/graph/modules.ts
+		/** 模块中心所在球面半径。 */
+		const CLUSTER_SPHERE_RADIUS = 1700;
+		/** 黄金角，用于把模块中心铺到球面。 */
+		const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+		/** 最多保留的模块数，其余并入「其他」。 */
+		const MAX_MODULES = 11;
+		/**
+		* 节点 id → 模块名：code 取路径第一段，其余取节点类型。
+		* @param id - 节点 id
+		* @returns 模块名
+		*/
+		function moduleOf(id) {
+			const colon = id.indexOf(":");
+			if (colon < 0) return "其他";
+			const prefix = id.slice(0, colon);
+			const rest = id.slice(colon + 1);
+			if (prefix === "code") {
+				const segment = rest.split(".")[0] ?? "";
+				return segment.length > 0 ? `code/${segment}` : "code";
+			}
+			if (prefix === "note") return "note";
+			return prefix;
+		}
+		/**
+		* 把节点分模块并摆到网格上。
+		* @param nodes - 全量节点
+		* @returns 分团结果
+		*/
+		function buildModules(nodes) {
+			const counts = /* @__PURE__ */ new Map();
+			const of = /* @__PURE__ */ new Map();
+			for (const node of nodes) {
+				const name = moduleOf(node.id);
+				of.set(node.id, name);
+				counts.set(name, (counts.get(name) ?? 0) + 1);
+			}
+			const names = [...counts.entries()].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1));
+			const keep = new Set(names.slice(0, MAX_MODULES - 1).map(([name]) => name));
+			const keptCounts = /* @__PURE__ */ new Map();
+			for (const [name, count] of names) {
+				const group = keep.has(name) ? name : "其他";
+				keptCounts.set(group, (keptCounts.get(group) ?? 0) + count);
+			}
+			for (const [id, name] of of) if (!keep.has(name)) of.set(id, "其他");
+			const kept = [...keptCounts.entries()].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1));
+			const total = Math.max(1, kept.length);
+			const list = kept.map(([name, count], index) => {
+				const y = 1 - 2 * (index + .5) / total;
+				const ring = Math.sqrt(Math.max(0, 1 - y * y));
+				const angle = GOLDEN_ANGLE * index;
+				const reach = CLUSTER_SPHERE_RADIUS + Math.sqrt(count) * 12;
+				return {
+					name,
+					count,
+					center: {
+						x: Math.cos(angle) * ring * reach,
+						y: y * reach,
+						z: Math.sin(angle) * ring * reach
+					},
+					radius: Math.min(520, 110 + 6.5 * Math.sqrt(count))
+				};
+			});
+			return {
+				of,
+				list,
+				byName: new Map(list.map((item) => [item.name, item]))
+			};
+		}
+		//#endregion
 		//#region src/ui/graph/settings.ts
 		/**
 		* 图谱偏好：力参数存本机 localStorage，只影响浏览效果，不写大脑数据。
@@ -38418,7 +38499,7 @@ vec3 driftOffset(vec3 p) {
 		const DEFAULT_GRAPH_SETTINGS = { forces: DEFAULT_FORCES };
 		/** 固定的显示参数：不开放调节，避免工具栏堆开关。 */
 		const GRAPH_DISPLAY = {
-			nodeScale: .55,
+			nodeScale: .7,
 			linkOpacity: .22,
 			textFade: 0
 		};
@@ -38773,6 +38854,15 @@ vec3 driftOffset(vec3 p) {
 			const [settings, setSettings] = (0, react.useState)(loadGraphSettings);
 			const data = useGraphData();
 			const palette = usePalette();
+			const modules = (0, react.useMemo)(() => data.sample === null ? null : buildModules(data.sample.nodes), [data.sample]);
+			const [focusModule, setFocusModule] = (0, react.useState)("concept");
+			(0, react.useEffect)(() => {
+				if (modules === null) return;
+				setFocusModule((current) => {
+					if (current !== null && modules.byName.has(current)) return current;
+					return modules.list[0]?.name ?? null;
+				});
+			}, [modules]);
 			const [types, setTypes] = (0, react.useState)([]);
 			const [relations, setRelations] = (0, react.useState)([]);
 			const [networks, setNetworks] = (0, react.useState)([]);
@@ -38782,33 +38872,69 @@ vec3 driftOffset(vec3 p) {
 			const [results, setResults] = (0, react.useState)([]);
 			const [searching, setSearching] = (0, react.useState)(false);
 			const [searchFailed, setSearchFailed] = (0, react.useState)(false);
-			const visible = (0, react.useMemo)(() => {
+			const attractors = (0, react.useMemo)(() => {
+				if (data.sample === null || modules === null) return void 0;
+				const map = /* @__PURE__ */ new Map();
+				for (const node of data.sample.nodes) {
+					const module = modules.byName.get(modules.of.get(node.id) ?? "");
+					if (module !== void 0) map.set(node.id, module.center);
+				}
+				return map;
+			}, [data.sample, modules]);
+			const scope = (0, react.useMemo)(() => {
 				if (data.sample === null) return {
 					nodes: EMPTY_NODES,
-					edges: EMPTY_EDGES
+					edges: EMPTY_EDGES,
+					forceEdges: EMPTY_EDGES,
+					attractors: void 0
 				};
-				const nodes = types.length === 0 ? data.sample.nodes : data.sample.nodes.filter((node) => types.includes(node.type));
-				const allowed = new Set(nodes.map((node) => node.id));
+				if (focusModule === null) {
+					const forceEdges = data.sample.edges.filter((edge) => modules?.of.get(edge.source) === modules?.of.get(edge.target));
+					return {
+						nodes: data.sample.nodes,
+						edges: data.sample.edges,
+						forceEdges,
+						attractors
+					};
+				}
+				const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule);
+				const edges = data.sample.edges.filter((edge) => modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule);
 				return {
 					nodes,
-					edges: data.sample.edges.filter((edge) => allowed.has(edge.source) && allowed.has(edge.target) && (networks.length === 0 || networks.includes(networkOf(edge))) && (relations.length === 0 || relations.includes(relationKey(edge.type))))
+					edges,
+					forceEdges: edges,
+					attractors: void 0
 				};
 			}, [
 				data.sample,
+				focusModule,
+				modules,
+				attractors
+			]);
+			const visible = (0, react.useMemo)(() => {
+				const nodes = types.length === 0 ? scope.nodes : scope.nodes.filter((node) => types.includes(node.type));
+				const allowed = new Set(nodes.map((node) => node.id));
+				const keep = (edge) => allowed.has(edge.source) && allowed.has(edge.target) && (networks.length === 0 || networks.includes(networkOf(edge))) && (relations.length === 0 || relations.includes(relationKey(edge.type)));
+				return {
+					nodes,
+					edges: scope.edges.filter(keep),
+					forceEdges: scope.forceEdges.filter(keep)
+				};
+			}, [
+				scope,
 				types,
 				relations,
 				networks
 			]);
 			const layout = useGraphLayout({
 				nodes: visible.nodes,
-				edges: visible.edges,
+				edges: visible.forceEdges,
 				forces: settings.forces,
+				attractors: scope.attractors,
 				ambient: true
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
-			const visiblePoints = (0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]);
-			const fitUntilRef = (0, react.useRef)(0);
-			const camera = useOrbitCamera(visiblePoints, (0, react.useCallback)(() => layout.isCooling() && performance.now() < fitUntilRef.current, [layout.isCooling]), layout.positionOf);
+			const camera = useOrbitCamera((0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]), layout.isCooling, layout.positionOf);
 			const wakeRef = (0, react.useRef)(() => {});
 			const { fit, focusOn, panBy, zoomBy } = camera;
 			const { positionOf, signature } = layout;
@@ -38848,20 +38974,33 @@ vec3 driftOffset(vec3 p) {
 				setSettings(saveGraphSettings(patch));
 			}, []);
 			(0, react.useEffect)(() => {
-				fitUntilRef.current = performance.now() + 2500;
 				fit();
 				wakeRef.current();
-			}, [data.loadToken, fit]);
+			}, [
+				data.loadToken,
+				focusModule,
+				fit
+			]);
 			const activateNode = (0, react.useCallback)((id) => {
 				setSelectedId(id);
 			}, []);
 			const focusNode = (0, react.useCallback)((id) => {
 				setSelectedId(id);
+				const module = modules?.of.get(id) ?? null;
+				if (focusModule !== null && module !== null && module !== focusModule) {
+					setFocusModule(module);
+					return;
+				}
 				if (positionOf(id) !== void 0) {
 					focusOn(id, .6);
 					wakeRef.current();
 				}
-			}, [focusOn, positionOf]);
+			}, [
+				focusModule,
+				focusOn,
+				modules,
+				positionOf
+			]);
 			(0, react.useEffect)(() => {
 				if (selectedId === null) return;
 				if (positionOf(selectedId) === void 0) return;
@@ -38937,7 +39076,7 @@ vec3 driftOffset(vec3 p) {
 				window.addEventListener("keydown", onKeyDown);
 				return () => window.removeEventListener("keydown", onKeyDown);
 			}, [panBy, zoomBy]);
-			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · 当前 ${visible.nodes.length} 节点 / ${visible.edges.length} 边`;
+			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · ${modules?.list.length ?? 0} 个星系` : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`;
 			const empty = data.sample !== null && visible.nodes.length === 0;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: "bc-graph",
@@ -38953,6 +39092,31 @@ vec3 driftOffset(vec3 p) {
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", {
 								className: "bc-graph-title",
 								children: "神经全景"
+							}),
+							modules !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+								className: "bc-graph-select",
+								"aria-label": "选择星系",
+								value: focusModule ?? "",
+								onChange: (event) => {
+									setSelectedId(null);
+									setFocusModule(event.target.value === "" ? null : event.target.value);
+								},
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+									value: "",
+									children: [
+										"全部星系（",
+										modules.list.length,
+										"）"
+									]
+								}), modules.list.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+									value: item.name,
+									children: [
+										item.name,
+										"（",
+										item.count,
+										"）"
+									]
+								}, item.name))]
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 								className: "bc-graph-stats",

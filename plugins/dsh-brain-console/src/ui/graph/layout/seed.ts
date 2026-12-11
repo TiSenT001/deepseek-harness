@@ -10,7 +10,7 @@ const WORLD_SIZE = 680 * 600 * 600
 
 /** 节点世界半径：度数越大越大，夹在 5…24。 */
 export function nodeRadiusOf(degree: number): number {
-  return Math.max(2.5, Math.min(1.2 * Math.sqrt(degree + 1), 7))
+  return Math.max(3, Math.min(1.6 * Math.sqrt(degree + 1), 9))
 }
 
 /** 已存在节点的坐标表。 */
@@ -120,6 +120,16 @@ export function seedNodes(
       )
     }
     // 核心-外围分层：按目标半径落在不同壳层，方向随机。
+    // 多星系：先落在所属星系中心附近，再由星系内部边成形。
+    const attractor = attractors?.get(node.id)
+    if (attractor !== undefined) {
+      const spread = Math.max(320, spacing * 10)
+      return place(
+        attractor.x + (hash01(index * 3 + 1) - 0.5) * spread,
+        attractor.y + (hash01(index * 3 + 2) - 0.5) * spread,
+        attractor.z + (hash01(index * 3 + 3) - 0.5) * spread,
+      )
+    }
     const target = radialTargets?.[index]
     if (target !== undefined) {
       const theta = hash01(index * 5 + 1) * Math.PI * 2

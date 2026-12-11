@@ -13,6 +13,7 @@ import { GraphToolbar } from './graph/GraphToolbar.tsx'
 import { BackIcon, PanelIcon } from './graph/icons.tsx'
 import { DEFAULT_FORCES } from './graph/layout/forces.ts'
 import { useGraphLayout } from './graph/layout/useLayout.ts'
+import { buildModules } from './graph/modules.ts'
 import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
 import { useOrbitCamera } from './graph/useOrbitCamera.ts'
@@ -46,6 +47,19 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const data = useGraphData()
   const palette = usePalette()
 
+  const modules = useMemo(
+    () => (data.sample === null ? null : buildModules(data.sample.nodes)),
+    [data.sample],
+  )
+  const [focusModule, setFocusModule] = useState<string | null>('concept')
+  useEffect(() => {
+    if (modules === null) return
+    setFocusModule((current) => {
+      if (current !== null && modules.byName.has(current)) return current
+      return modules.list[0]?.name ?? null
+    })
+  }, [modules])
+
   const [types, setTypes] = useState<readonly string[]>([])
   const [relations, setRelations] = useState<readonly string[]>([])
   const [networks, setNetworks] = useState<readonly string[]>([])
@@ -56,24 +70,55 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [searching, setSearching] = useState(false)
   const [searchFailed, setSearchFailed] = useState(false)
 
-  const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[] } => {
-    if (data.sample === null) return { nodes: EMPTY_NODES, edges: EMPTY_EDGES }
-    const nodes = types.length === 0
-      ? data.sample.nodes
-      : data.sample.nodes.filter((node) => types.includes(node.type))
-    const allowed = new Set(nodes.map((node) => node.id))
+  const attractors = useMemo(() => {
+    if (data.sample === null || modules === null) return undefined
+    const map = new Map<string, { x: number; y: number; z: number }>()
+    for (const node of data.sample.nodes) {
+      const module = modules.byName.get(modules.of.get(node.id) ?? '')
+      if (module !== undefined) map.set(node.id, module.center)
+    }
+    return map
+  }, [data.sample, modules])
+
+  const scope = useMemo((): {
+    nodes: GraphNode[]
+    edges: GraphEdge[]
+    forceEdges: GraphEdge[]
+    attractors: ReadonlyMap<string, { x: number; y: number; z: number }> | undefined
+  } => {
+    if (data.sample === null) {
+      return { nodes: EMPTY_NODES, edges: EMPTY_EDGES, forceEdges: EMPTY_EDGES, attractors: undefined }
+    }
+    if (focusModule === null) {
+      // 多星系：所有节点/边都画，但受力只用星系内部边，避免星系互相吸成一团。
+      const forceEdges = data.sample.edges.filter((edge) =>
+        modules?.of.get(edge.source) === modules?.of.get(edge.target))
+      return { nodes: data.sample.nodes, edges: data.sample.edges, forceEdges, attractors }
+    }
+    const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule)
     const edges = data.sample.edges.filter((edge) =>
+      modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule)
+    return { nodes, edges, forceEdges: edges, attractors: undefined }
+  }, [data.sample, focusModule, modules, attractors])
+
+  const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[]; forceEdges: GraphEdge[] } => {
+    const nodes = types.length === 0
+      ? scope.nodes
+      : scope.nodes.filter((node) => types.includes(node.type))
+    const allowed = new Set(nodes.map((node) => node.id))
+    const keep = (edge: GraphEdge): boolean =>
       allowed.has(edge.source)
       && allowed.has(edge.target)
       && (networks.length === 0 || networks.includes(networkOf(edge)))
-      && (relations.length === 0 || relations.includes(relationKey(edge.type))))
-    return { nodes, edges }
-  }, [data.sample, types, relations, networks])
+      && (relations.length === 0 || relations.includes(relationKey(edge.type)))
+    return { nodes, edges: scope.edges.filter(keep), forceEdges: scope.forceEdges.filter(keep) }
+  }, [scope, types, relations, networks])
 
   const layout = useGraphLayout({
     nodes: visible.nodes,
-    edges: visible.edges,
+    edges: visible.forceEdges,
     forces: settings.forces,
+    attractors: scope.attractors,
     ambient: true,
   })
   const visibleIds = useMemo(
@@ -84,13 +129,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     () => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)),
     [layout.positionsRef, visibleIds],
   )
-  // 全量图仿真会持续较久；相机只在前 2.5 秒跟随取景，之后固定，避免一直缩放。
-  const fitUntilRef = useRef(0)
-  const cameraCooling = useCallback(
-    () => layout.isCooling() && performance.now() < fitUntilRef.current,
-    [layout.isCooling],
-  )
-  const camera = useOrbitCamera(visiblePoints, cameraCooling, layout.positionOf)
+  const camera = useOrbitCamera(visiblePoints, layout.isCooling, layout.positionOf)
   const wakeRef = useRef<() => void>(() => {})
   const { fit, focusOn, panBy, zoomBy } = camera
   const { positionOf, signature } = layout
@@ -137,10 +176,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   }, [])
 
   useEffect(() => {
-    fitUntilRef.current = performance.now() + 2500
     fit()
     wakeRef.current()
-  }, [data.loadToken, fit])
+  }, [data.loadToken, focusModule, fit])
 
   const activateNode = useCallback((id: string): void => {
     setSelectedId(id)
@@ -148,11 +186,16 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
 
   const focusNode = useCallback((id: string): void => {
     setSelectedId(id)
+    const module = modules?.of.get(id) ?? null
+    if (focusModule !== null && module !== null && module !== focusModule) {
+      setFocusModule(module)
+      return
+    }
     if (positionOf(id) !== undefined) {
       focusOn(id, 0.6)
       wakeRef.current()
     }
-  }, [focusOn, positionOf])
+  }, [focusModule, focusOn, modules, positionOf])
 
   useEffect(() => {
     if (selectedId === null) return
@@ -232,7 +275,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
 
   const statsText = data.sample === null
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
-    : `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · 当前 ${visible.nodes.length} 节点 / ${visible.edges.length} 边`
+    : focusModule === null
+      ? `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · ${modules?.list.length ?? 0} 个星系`
+      : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
 
   const empty = data.sample !== null && visible.nodes.length === 0
 
@@ -241,6 +286,22 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       <div className="bc-graph-head">
         <IconButton label="返回面板" icon={BackIcon} onClick={onBack} />
         <h2 className="bc-graph-title">神经全景</h2>
+        {modules !== null && (
+          <select
+            className="bc-graph-select"
+            aria-label="选择星系"
+            value={focusModule ?? ''}
+            onChange={(event) => {
+              setSelectedId(null)
+              setFocusModule(event.target.value === '' ? null : event.target.value)
+            }}
+          >
+            <option value="">全部星系（{modules.list.length}）</option>
+            {modules.list.map((item) => (
+              <option key={item.name} value={item.name}>{item.name}（{item.count}）</option>
+            ))}
+          </select>
+        )}
         <span className="bc-graph-stats">{statsText}</span>
         <span className="bc-graph-side-toggle">
           <IconButton
