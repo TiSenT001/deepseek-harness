@@ -275,6 +275,7 @@ export const EN: Dict = {
   canvasHintGroup: "Double-click to edit the group",
   canvasHintLine: "Double-click to edit the line",
   canvasHintLink: "Double-click to open the link",
+  canvasHintImage: "Double-click to focus the picture on the canvas",
   canvasHintPreview: "Double-click to preview the picture",
   fileMetaName: 'Name',
   fileMetaType: 'Type',

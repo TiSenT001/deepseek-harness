@@ -60,6 +60,7 @@ import { pointerDown, pointerMove, pointerUp } from './controller-pointer.ts'
 import { momentumStep, wheel } from './controller-gestures.ts'
 import { applyNoteRaw } from './note-raw.ts'
 import { elementAt } from './hit-test.ts'
+import { worldRect } from './geometry.ts'
 import { createHistory, pushHistory, redoHistory, undoHistory } from './history.ts'
 import type { PurAlignMode } from './controller-commands.ts'
 import type { PurCodeNodeCommit, PurCodeNodeDraft } from './controller-edits.ts'
@@ -361,6 +362,34 @@ export class PurController {
   }
 
   /**
+   * Frame one element inside the current canvas, selecting it and zooming to
+   * its bounds. Used by image double-click, which stays in the canvas instead
+   * of opening the picture in another tab.
+   * @param elementId - the element to frame.
+   * @returns render and save effects.
+   */
+  focusElement(elementId: string): PurControllerEffect[] {
+    const rect = worldRect(this.tools.state.elements, elementId)
+    if (rect === null) return []
+    const canvasWidth = Math.max(1, this.tools.env.canvasWidth)
+    const canvasHeight = Math.max(1, this.tools.env.canvasHeight)
+    const padding = 48
+    const scale = Math.max(0.01, Math.min(4,
+      (canvasWidth - padding * 2) / Math.max(1, rect.w),
+      (canvasHeight - padding * 2) / Math.max(1, rect.h),
+    ))
+    const centerX = rect.x + rect.w / 2
+    const centerY = rect.y + rect.h / 2
+    this.tools.state.selectedIds = new Set([elementId])
+    this.tools.state.view = {
+      offsetX: canvasWidth / 2 - centerX * scale,
+      offsetY: canvasHeight / 2 - centerY * scale,
+      scale,
+    }
+    return [{ type: 'render' }, { type: 'save' }]
+  }
+
+  /**
    * Forward a double click: empty canvas adds a text block, otherwise the
    * element's editor or link opens.
    * @param event - the pointer event.
@@ -376,11 +405,7 @@ export class PurController {
     if (element.type === 'text' || element.type === 'code-node') return [{ type: 'edit-text', id: element.id }]
     if (element.type === 'group') return [{ type: 'edit-group', id: element.id }]
     if (element.type === 'line') return [{ type: 'edit-line', id: element.id }]
-    if (element.type === 'image') {
-      if (element.link !== undefined) return [{ type: 'open-link', target: element.link }]
-      if (element.original !== '') return [{ type: 'open-link', target: element.original }]
-      return []
-    }
+    if (element.type === 'image') return this.focusElement(element.id)
     if (element.type === 'note-link' && element.link !== '') return [{ type: 'open-link', target: element.link }]
     return []
   }
