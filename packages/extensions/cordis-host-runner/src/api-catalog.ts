@@ -4449,6 +4449,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Perform one explicit write in the Session\'s checkout.',
         parameters: [{ name: 'session', description: 'Session whose directory, permissions, and queue apply.' }, { name: 'action', description: 'the write to perform.' }, { name: 'signal', description: 'request cancellation.' }],
         returns: 'the outcome, including unresolved conflicts.',
+      },
+    ],
+  },
+  {
     key: 'sessionAutoResume',
     summary: 'Host service behind the `sessionAutoResume` Remote namespace.',
     description: 'Host service behind the `sessionAutoResume` Remote namespace.',
