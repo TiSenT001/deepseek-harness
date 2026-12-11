@@ -71,6 +71,8 @@ export class Simulation {
   private readonly alphaDecay: number
   private forces: GraphForces
   private alphaTarget = 0
+  /** 持续动画：开启后 alphaTarget 保持一个小值，布局不冷却。 */
+  private readonly persistent: boolean
   /** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
   private readonly attractors: Float64Array | null
   /** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
@@ -99,7 +101,10 @@ export class Simulation {
     forces: GraphForces,
     seed?: LayoutSeed,
     attractors?: ReadonlyMap<string, { x: number; y: number; z: number }>,
+    persistent = false,
   ) {
+    this.persistent = persistent
+    this.alphaTarget = persistent ? 0.02 : 0
     this.forces = forces
     const degree = new Map<string, number>()
     for (const edge of edges) {
@@ -371,7 +376,7 @@ export class Simulation {
     node.fx = null
     node.fy = null
     node.fz = null
-    this.alphaTarget = 0
+    this.alphaTarget = this.persistent ? 0.02 : 0
   }
 
   /** 当前坐标表，供下一次重建复用。 */

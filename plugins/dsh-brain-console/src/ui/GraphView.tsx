@@ -74,6 +74,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     nodes: visible.nodes,
     edges: visible.edges,
     forces: settings.forces,
+    persistent: true,
   })
   const visibleIds = useMemo(
     () => new Set(visible.nodes.map((node) => node.id)),

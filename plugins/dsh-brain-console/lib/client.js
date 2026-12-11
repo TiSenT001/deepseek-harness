@@ -37941,6 +37941,8 @@ void main() {
 			alphaDecay;
 			forces;
 			alphaTarget = 0;
+			/** 持续动画：开启后 alphaTarget 保持一个小值，布局不冷却。 */
+			persistent;
 			/** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
 			attractors;
 			/** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
@@ -37962,7 +37964,9 @@ void main() {
 			* @param forces - 力参数
 			* @param seed - 上一次布局坐标
 			*/
-			constructor(nodes, edges, forces, seed, attractors) {
+			constructor(nodes, edges, forces, seed, attractors, persistent = false) {
+				this.persistent = persistent;
+				this.alphaTarget = persistent ? .02 : 0;
 				this.forces = forces;
 				const degree = /* @__PURE__ */ new Map();
 				for (const edge of edges) {
@@ -38202,7 +38206,7 @@ void main() {
 				node.fx = null;
 				node.fy = null;
 				node.fz = null;
-				this.alphaTarget = 0;
+				this.alphaTarget = this.persistent ? .02 : 0;
 			}
 			/** 当前坐标表，供下一次重建复用。 */
 			positions() {
@@ -38243,7 +38247,7 @@ void main() {
 		* @param input - 可见节点、边与力参数
 		* @returns 坐标引用与拖拽动作
 		*/
-		function useGraphLayout({ nodes, edges, forces, attractors }) {
+		function useGraphLayout({ nodes, edges, forces, attractors, persistent = false }) {
 			const simRef = (0, react.useRef)(null);
 			const positionsRef = (0, react.useRef)([]);
 			const forcesRef = (0, react.useRef)(forces);
@@ -38262,7 +38266,7 @@ void main() {
 					return;
 				}
 				const seed = simRef.current === null ? void 0 : simRef.current.positions();
-				const simulation = new Simulation(nodes, edges, forcesRef.current, seed, attractors);
+				const simulation = new Simulation(nodes, edges, forcesRef.current, seed, attractors, persistent);
 				if (seed === void 0 && nodes.length <= 5e3) simulation.warmup(WARMUP_TICKS);
 				simRef.current = simulation;
 				positionsRef.current = simulation.nodes;
@@ -38684,7 +38688,8 @@ void main() {
 			const layout = useGraphLayout({
 				nodes: visible.nodes,
 				edges: visible.edges,
-				forces: settings.forces
+				forces: settings.forces,
+				persistent: true
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
 			const visiblePoints = (0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]);
