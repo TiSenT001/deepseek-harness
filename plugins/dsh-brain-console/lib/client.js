@@ -35638,7 +35638,7 @@ void main() {
 					depthWrite: false,
 					uniforms: {
 						uScale: { value: 1 },
-						uMaxSize: { value: 64 },
+						uMaxSize: { value: 44 },
 						uNear: { value: 1 },
 						uFar: { value: 2 },
 						uTime: this.driftTime,
@@ -35791,7 +35791,7 @@ void main() {
 				this.camera.far = Math.max(FAR, camera.distance * 4);
 				this.camera.updateProjectionMatrix();
 				this.nodeMaterial.uniforms.uScale.value = pixelScale(view) * dpr;
-				this.nodeMaterial.uniforms.uMaxSize.value = 64 * dpr;
+				this.nodeMaterial.uniforms.uMaxSize.value = 44 * dpr;
 				const near = Math.max(NEAR, camera.distance * .15);
 				const far = camera.distance * 2.4;
 				if (this.scene.fog instanceof Fog) {
@@ -36113,7 +36113,7 @@ vec3 driftOffset(vec3 p) {
 					colors[slot * 3 + 1] = this.colors.ring.g;
 					colors[slot * 3 + 2] = this.colors.ring.b;
 					alphas[slot] = .85;
-					sizes[slot] = (node.radius * 2 + 14) * display.nodeScale;
+					sizes[slot] = (node.radius * 2 + 10) * display.nodeScale;
 				}
 				position.needsUpdate = true;
 				color.needsUpdate = true;
@@ -37858,7 +37858,7 @@ vec3 driftOffset(vec3 p) {
 		const WORLD_SIZE = 680 * 600 * 600;
 		/** 节点世界半径：度数越大越大，夹在 5…24。 */
 		function nodeRadiusOf(degree) {
-			return Math.max(3, Math.min(1.6 * Math.sqrt(degree + 1), 9));
+			return Math.max(2.5, Math.min(1.2 * Math.sqrt(degree + 1), 7));
 		}
 		/** 种子点全挤在一起时视为无效：否则整图会塌成一个点。 */
 		function usableSeed(seed) {
@@ -38418,7 +38418,7 @@ vec3 driftOffset(vec3 p) {
 		const DEFAULT_GRAPH_SETTINGS = { forces: DEFAULT_FORCES };
 		/** 固定的显示参数：不开放调节，避免工具栏堆开关。 */
 		const GRAPH_DISPLAY = {
-			nodeScale: .7,
+			nodeScale: .55,
 			linkOpacity: .22,
 			textFade: 0
 		};
