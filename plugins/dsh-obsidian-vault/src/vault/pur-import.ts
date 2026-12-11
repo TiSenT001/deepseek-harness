@@ -367,6 +367,22 @@ const GRID_CARD_WIDTH = 320
 const GRID_MAX_HEIGHT = 480
 
 /**
+ * Card size for one embedded picture, preserving its source aspect ratio.
+ * @param size - picture pixel size, when the header could be read.
+ * @returns the card width and height.
+ */
+export function gridCardSize(size: PictureSize | undefined): { readonly width: number; readonly height: number } {
+  const ratio = size === undefined || size.width === 0 ? 0.75 : size.height / size.width
+  let width = GRID_CARD_WIDTH
+  let height = width * ratio
+  if (height > GRID_MAX_HEIGHT) {
+    height = GRID_MAX_HEIGHT
+    width = height / ratio
+  }
+  return { width, height }
+}
+
+/**
  * Read a picture's pixel size from its own header: PNG stores it in IHDR, JPEG
  * in the first SOFn marker. The native container layout is still unread, but the
  * cards can at least keep each picture's aspect ratio.
@@ -439,9 +455,7 @@ export async function importNativePur(
       continue
     }
     const size = pictureSize(picture.bytes)
-    const ratio = size === undefined || size.width === 0 ? 0.75 : size.height / size.width
-    const width = GRID_CARD_WIDTH
-    const height = Math.min(GRID_MAX_HEIGHT, Math.max(GRID_CARD_WIDTH * 0.4, width * ratio))
+    const { width, height } = gridCardSize(size)
     const column = index % columns
     const row = Math.floor(index / columns)
     rowHeights[row] = Math.max(rowHeights[row] ?? 0, height)

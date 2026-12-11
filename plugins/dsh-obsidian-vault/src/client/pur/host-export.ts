@@ -80,8 +80,10 @@ export async function writeNamedDocument(deps: PurMenuHostDeps, title: string, i
  * @param deps - menu host context.
  */
 export async function writeFreshDocument(deps: PurMenuHostDeps): Promise<void> {
+  const name = await deps.promptText(deps.t('pur.newCanvasName'), deps.t('pur.newCanvasName'))
+  if (name === null || name.trim() === '') return
   await ensureFolder(STUDIO_DIR)
-  const path = await uniquePathIn(STUDIO_DIR, safeName(deps.t('pur.newCanvasName')), 'PurStudio')
+  const path = await uniquePathIn(STUDIO_DIR, safeName(name), 'PurStudio')
   const content = serializeStudioDocument({ elements: [], viewState: { offsetX: 0, offsetY: 0, scale: 1 } })
   if (!(await writeText(deps, path, content))) return
   deps.notice(deps.t('pur.createdTo').replace('{path}', path))

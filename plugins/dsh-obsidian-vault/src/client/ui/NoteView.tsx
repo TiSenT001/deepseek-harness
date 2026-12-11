@@ -28,7 +28,7 @@ import { useHoverPreview } from './useHoverPreview.ts'
 import { headingAnchor } from '../../vault/syntax.ts'
 import { Callout } from './Callout.tsx'
 import { printNote } from './printNote.ts'
-import { PrintDialog } from './PrintDialog.tsx'
+import { PrintDialogLazy } from './lazy-tools.tsx'
 import { exportPdf } from '../pdf-export.ts'
 import { css } from './theme.ts'
 
@@ -304,7 +304,7 @@ export function NoteView({
       </article>
       {printOpen
         ? (
-          <PrintDialog
+          <PrintDialogLazy
             t={t}
             element={articleRef.current}
             title={note.title}

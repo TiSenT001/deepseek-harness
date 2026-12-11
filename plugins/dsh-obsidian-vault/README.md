@@ -71,7 +71,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 拖拽移动 | 把笔记/文件夹拖到目录（或树根）即移动，自动改写指向它的 `[[链接]]`（保留别名/锚点/块引用），原文件备份到 `.trash/move-<时间戳>/` |
 | 阅读排版 | 15px/1.68 行高、代码块与表格样式、任务清单复选框 |
 | 快速切换 | `Ctrl+O`，标题 > 别名 > 标签 > 路径 > 正文分级排序 |
-| 局部/全库图 | 力导向布局；**Canvas 2D 渲染**（400 节点 2778 边流畅），中心/连接/斥力/碰撞常量与节点半径按 Obsidian `sim.js`/`app.js` 复刻；力度按 Obsidian worker 的 MJ/立方模型计算，并用随 charge 调整的速度上限稳定布局；节点屏幕尺寸固定、首屏预跑布局；箭头开关按 Obsidian 的 alpha/尺寸公式绘制；悬停高亮邻居、拖拽随动、滚轮锚定光标缩放 |
+| 局部/全库图 | 力导向布局；**Canvas 2D 渲染**（400 节点 2778 边流畅），中心/连接/斥力/碰撞常量与节点半径按 Obsidian `sim.js`/`app.js` 复刻；力度按 Obsidian worker 的 MJ/立方模型计算，并用随 charge 调整的速度上限稳定布局；节点随缩放放大缩小、首屏预跑布局；箭头开关按 Obsidian 的 alpha/尺寸公式绘制；悬停高亮邻居、拖拽随动、滚轮锚定光标缩放 |
 | 图谱悬停 | 悬停节点放大高亮，非邻居节点与连线淡出（CSS 过渡） |
 | 图谱设置 | ⚙ 面板：搜索（`file:`/`path:`/`tag:`）、仅存在文件、标签/附件节点、孤立节点、分组着色、持续动画、重播波浪入场、文字淡出阈值、节点大小、连线粗细、四个力参数；设置持久化 |
 | 未解析与附件节点 | 未解析链接显示为虚线幽灵节点（点击创建），嵌入的附件显示为独立节点 |
@@ -108,8 +108,8 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 单击 / 框选 / `Ctrl`+单击 | 选择、框选、追加选择 |
 | 拖动卡片 | 移动；靠近其他元素时 8px 吸附并显示参考线，`Alt` 临时关闭 |
 | 拖到画布边缘 | 自动平移，速度随进入深度增长 |
-| 8 个手柄 | 缩放卡片（图片保持比例，文本自由）；拖动边缘同样吸附 |
-| 双击空白 / 卡片 / 群组 / 图片 | 新建文本 / 编辑 / 编辑群组 / 预览或打开链接 |
+| 8 个手柄 | 缩放选中卡片（多选时按同一比例整体缩放；图片在所有手柄都保持原始比例，文本自由）；拖动边缘同样吸附 |
+| 双击空白 / 卡片 / 群组 / 图片 | 新建文本 / 编辑 / 编辑群组 / 在画布内定位放大图片 |
 | 单击连线 / 双击连线 | 选中连线（Delete 删除）/ 编辑线条样式与箭头 |
 | 右键连线 → 取消连接 | 断开两端但保留线条形状，可继续拖动、删除 |
 | 点击连线 | 沿绘制路径命中（贝塞尔弧线任意位置都能选中；卡片覆盖处优先选卡片） |
@@ -123,7 +123,9 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | `Ctrl+G` / `Ctrl+Shift+G` | 成组 / 拆组 |
 | `F` / `0` / `+` / `-` | 适应视图 / 100% / 放大 / 缩小 |
 | `Ctrl+S` | 立即保存（修改也会自动保存） |
-| 右键 | 画布菜单：新建、导入、保存/导出、适应视图、弹出独立窗口 |
+| 右键 | 画布菜单：新建、导入（含「粘贴剪贴板图片」）、保存/导出、适应视图、弹出独立窗口 |
+| 图片导入 | 一次可选多张，按各自原始宽高比建卡并自动网格排列；粘贴图片/图片 URL 也按原比例 |
+| 链接导入 | 直接图片 URL 和网页链接（读取 Open Graph/Twitter 图片）都先由 Host 取图再落成画布资源，绕过热链/CORS；取不到时回退为链接卡 |
 
 ### 导入 PureRef
 
@@ -152,11 +154,13 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 |---|---|---|
 | 运行超时 | 1500ms | 代码节点单次运行上限（200–10000） |
 | 允许运行代码 | 开 | 关闭后宿主拒绝 `pur/run-code`（403），画布提示已关闭 |
-| 自动保存延迟 | 400ms | 编辑后写盘防抖（100–5000） |
+| 自动保存 | 关 | 打开后按间隔自动写盘；关闭时用 Ctrl+S 或「另存为」 |
+| 自动保存间隔 | 1 分钟 | 每隔多少分钟自动写盘（1–60） |
 | 大画布提示阈值 | 4MB | 内联图片超过该体积时提示外部化 |
 | 显示网格 | 开 | 新画布是否绘制网格 |
 | 网格透明度 | 1 | 网格线透明度（0–1），只影响网格线 |
 | 吸附对齐 | 开 | 拖动时吸附到相邻卡片的边缘与中心 |
+| 显示对齐辅助线 | 开 | 吸附时画出边缘/中心辅助线；关闭后仍吸附但不显示 |
 | 吸附半径 | 8px | 0 关闭吸附（0–40） |
 | 自动平移上限 | 12 | 拖到边缘时每帧最大平移量（1–60） |
 | 连线命中容差 | 25px | 点选连线的容差（8–60） |
@@ -186,7 +190,8 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 Host（Node）                          Client（浏览器）
 src/index.ts     插件入口/Config       src/client/index.tsx  注册左侧栏图标 + 主栏页面
 src/routes.ts    /obsidian/api/*      src/client/api.ts     唯一的 fetch 层
-src/vault/index.ts   索引与查询        src/client/ui/        页面、树、阅读、面板、图
+src/pur-routes.ts  画布/画布设置/导入           src/client/ui/        页面、树、阅读、面板、图
+src/system-routes.ts 系统打开/note-open          src/vault/index.ts   索引与查询
 src/vault/syntax.ts  语法扫描  ←共享→  src/client/markdown/rewrite.ts  [[..]] 改写
 src/vault/resolver.ts 链接解析规则     src/client/primitives.ts 复用宿主 MarkdownText
 src/vault/frontmatter.ts YAML 子集
@@ -201,9 +206,9 @@ src/vault/watch.ts   目录监听 + 去抖
 ## 开发
 
 ```sh
-node --test tests/*.test.ts     # 34 个单元/集成用例（Node 类型剥离，无需构建）
+node --test tests/*.test.ts     # 111 个测试文件 / 799 个用例（Node 类型剥离，无需构建）
 tsc -p tsconfig.json --noEmit   # 类型检查
-tsdown --config tsdown.config.ts # 构建 lib/index.js 与 lib/client.js
+tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur/tools chunk
 ```
 
 UI 手动检查（Playwright，指向任意运行中的实例）：
@@ -212,7 +217,15 @@ UI 手动检查（Playwright，指向任意运行中的实例）：
 CHROMIUM_PATH=<chrome.exe> node scripts/ui-check.mjs 'http://127.0.0.1:3080/?token=...' --click
 ```
 
-截图输出到 `.artifacts/ui/`。
+浏览器 E2E（首屏 400 节点、缩放锚点、Pur/tools 懒加载、设置面板）：
+
+```sh
+DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e
+```
+
+没有 `DSH_E2E_URL` 时 E2E 打印 skip 并退出 0。截图输出到 `.artifacts/e2e/`。
+
+UI 手动检查截图输出到 `.artifacts/ui/`。
 
 ## 大画布压测
 
@@ -262,7 +275,7 @@ node --experimental-strip-types scripts/regen-expected.mjs --suite controller --
 | 工作区布局 | 命令面板保存/应用/删除命名布局（标签、分屏、视图、右栏）；同名覆盖，最多 20 个 |
 | 文件树 | 新建笔记/文件夹、重命名、删除进 `.trash`、拖拽移动、批量选择、附件不在树内 |
 | 搜索 | 快速切换器（文件/命令/搜索/提问模式）；算子 `file:` `path:` `content:` `tag:` `line:` `block:` `section:` `task:` `task-todo:` `task-done:` |
-| 图谱 | 全局/局部、跳数、搜索与标签过滤、幽灵节点、仅存在文件、**持续动画**（模拟永不冷却，可关）、节点大小、力参数、文本淡出、键盘缩放平移、拖拽、重播动画；**节点按文件夹或标签自动配色**（也可单色）；**分组可自定义颜色**（查询支持 `path:` / `file:` / `tag:` 前缀，分组色优先于自动配色，面板内改色即时生效）；**配色图例**列出前 6 个文件夹/标签（跟随分组色，多出的折叠为「+N」），点一下即过滤、再点清除；**悬停聚焦**把非邻居节点与连线压到 12%/10% 并优先显示邻居名称；模拟按图规模自动降频但保持动画；节点半径随度数分档并在缩放时保持屏幕最小尺寸；画布持续渲染（静止时降到约 15fps，绝不停）；设置按库持久化 |
+| 图谱 | 全局/局部、跳数、搜索与标签过滤、幽灵节点、仅存在文件、**持续动画**（模拟永不冷却，可关）、节点大小、力参数、文本淡出、键盘缩放平移、拖拽、重播动画；**节点按文件夹或标签自动配色**（也可单色）；**分组可自定义颜色**（查询支持 `path:` / `file:` / `tag:` 前缀，分组色优先于自动配色，面板内改色即时生效）；**配色图例**列出前 6 个文件夹/标签（跟随分组色，多出的折叠为「+N」），点一下即过滤、再点清除；**悬停聚焦**把非邻居节点与连线压到 12%/10% 并优先显示邻居名称；模拟按图规模自动降频但保持动画；节点半径按度数分档并随缩放等比缩放；画布持续渲染（静止时降到约 15fps，绝不停）；设置按库持久化 |
 | 画布 | 打开/编辑/保存 `.PurStudio`、导入 `.pur`（含旧容器图片恢复）、图片/文本/笔记链接/代码节点/群组/连线、引脚与图运行、5 组设置、导出 PNG/JPG/MD/JSON Canvas、独立窗口 |
 | 打印 | 阅读视图「打印」把正文复制到独立窗口并调用打印对话框，可另存为 PDF；应用外壳不进打印件 |
 | 对话引用 | 在对话输入框输入 `@` 即列出知识库笔记（按标题/路径搜索）；选中后插入引用 chip，发送时把该笔记的 Markdown（上限 8000 字符，超出附完整路径）作为 `<obsidian-note>` 块交给模型 |

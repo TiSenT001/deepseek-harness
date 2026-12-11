@@ -45,21 +45,12 @@ export function handlePositions(rect: ResizeRect): Readonly<Record<PurResizeHand
 }
 
 /**
- * Whether a handle moves both axes.
- * @param handle - the handle.
- * @returns true for the four corners.
- */
-export function isCorner(handle: PurResizeHandle): boolean {
-  return handle.length === 2
-}
-
-/**
  * Apply one drag delta to a rectangle.
  * @param handle - the handle the drag started from.
  * @param start - rectangle at drag start.
  * @param dx - world delta x.
  * @param dy - world delta y.
- * @param aspect - width / height to preserve on corner handles; omit to resize freely.
+ * @param aspect - width / height to preserve on every handle; omit to resize freely.
  * @returns the clamped rectangle.
  */
 export function resizeRect(
@@ -88,9 +79,9 @@ export function resizeRect(
     h = nextH
   }
 
-  // Corner drags on an image keep the starting ratio: the dragged edge wins and
-  // the other follows, anchored at the opposite corner.
-  if (aspect !== undefined && isCorner(handle) && aspect > 0) {
+  // Image drags keep the starting ratio: the dragged edge wins and the other
+  // follows, anchored at the opposite side or corner.
+  if (aspect !== undefined && aspect > 0) {
     if (Math.abs(dx) >= Math.abs(dy)) h = Math.max(MIN_RESIZE, w / aspect)
     else w = Math.max(MIN_RESIZE, h * aspect)
     if (west) x = start.x + start.w - w

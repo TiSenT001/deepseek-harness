@@ -42,6 +42,12 @@ export interface SettingsPatch {
   gridOpacity?: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled?: boolean
+  /** Whether alignment guides are drawn. */
+  showGuides?: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled?: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes?: number
   /** Snap radius in screen pixels. */
   snapDistance?: number
   /** Auto-pan speed ceiling in world units per frame. */
@@ -51,7 +57,7 @@ export interface SettingsPatch {
 }
 
 /** Keys a patch may carry. */
-const PATCH_KEYS = ['vault', 'ignore', 'maxFileBytes', 'maxIndexBytes', 'maxDepth', 'runTimeoutMs', 'allowCodeExecution', 'saveDelayMs', 'largeCanvasHintMb', 'showGrid', 'exportScale', 'exportTransparent', 'exportJpgQuality', 'gridOpacity', 'snapEnabled', 'snapDistance', 'autoPanMaxSpeed', 'lineHitTolerance'] as const
+const PATCH_KEYS = ['vault', 'ignore', 'maxFileBytes', 'maxIndexBytes', 'maxDepth', 'runTimeoutMs', 'allowCodeExecution', 'saveDelayMs', 'largeCanvasHintMb', 'showGrid', 'exportScale', 'exportTransparent', 'exportJpgQuality', 'gridOpacity', 'snapEnabled', 'showGuides', 'autoSaveEnabled', 'autoSaveMinutes', 'snapDistance', 'autoPanMaxSpeed', 'lineHitTolerance'] as const
 
 /**
  * Keep only the keys the dialog owns, dropping anything else the file may hold.
@@ -64,7 +70,7 @@ export function settingsPatchOf(value: unknown): SettingsPatch {
   const patch: SettingsPatch = {}
   for (const key of PATCH_KEYS) {
     const entry = source[key]
-    if (key === 'allowCodeExecution' || key === 'showGrid' || key === 'exportTransparent' || key === 'snapEnabled') {
+    if (key === 'allowCodeExecution' || key === 'showGrid' || key === 'exportTransparent' || key === 'snapEnabled' || key === 'showGuides' || key === 'autoSaveEnabled') {
       if (typeof entry === 'boolean') patch[key] = entry
       continue
     }
@@ -162,6 +168,9 @@ export function settingsDialogOf(settings: Settings): SettingsDialog {
     exportJpgQuality: settings.exportJpgQuality,
     gridOpacity: settings.gridOpacity,
     snapEnabled: settings.snapEnabled,
+    showGuides: settings.showGuides,
+    autoSaveEnabled: settings.autoSaveEnabled,
+    autoSaveMinutes: settings.autoSaveMinutes,
     snapDistance: settings.snapDistance,
     autoPanMaxSpeed: settings.autoPanMaxSpeed,
     lineHitTolerance: settings.lineHitTolerance,
@@ -181,6 +190,9 @@ export function settingsDialogOf(settings: Settings): SettingsDialog {
       exportJpgQuality: DEFAULT_SETTINGS.exportJpgQuality,
       gridOpacity: DEFAULT_SETTINGS.gridOpacity,
       snapEnabled: DEFAULT_SETTINGS.snapEnabled,
+      showGuides: DEFAULT_SETTINGS.showGuides,
+      autoSaveEnabled: DEFAULT_SETTINGS.autoSaveEnabled,
+      autoSaveMinutes: DEFAULT_SETTINGS.autoSaveMinutes,
       snapDistance: DEFAULT_SETTINGS.snapDistance,
       autoPanMaxSpeed: DEFAULT_SETTINGS.autoPanMaxSpeed,
       lineHitTolerance: DEFAULT_SETTINGS.lineHitTolerance,

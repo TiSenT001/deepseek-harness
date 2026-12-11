@@ -198,9 +198,15 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     menu, newTabPending, openQuick, openSearch, openCommands, openTagSearch, toggleQuick,
     closeQuick, openMenu, openVaults, openSettings, closeTransient,
   } = overlays
+  const ask = useAsk(t)
   const openEdit = useCallback(() => setSourceMode(true), [])
   const openReading = useCallback(() => setSourceMode(false), [])
-  const openPurStudio = useCallback(() => { void createPurCanvas(t('purNewCanvas'), openPath).then(() => setView('note')) }, [openPath, t])
+  const openPurStudio = useCallback(() => {
+    void ask.askText(t('purNewCanvas'), t('purNewCanvas')).then((name) => {
+      if (name === null || name.trim() === '') return
+      return createPurCanvas(name, openPath).then(() => setView('note'))
+    })
+  }, [ask, openPath, t])
   const openNewTab = useCallback(() => {
     addEmptyTab()
   }, [addEmptyTab])
@@ -343,7 +349,6 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
   }, [openPath, reload, setError, t])
 
-  const ask = useAsk(t)
   const bookmarks = useVaultBookmarks({ root: status?.root, setError })
 
   const vaultActions = useVaultActions({

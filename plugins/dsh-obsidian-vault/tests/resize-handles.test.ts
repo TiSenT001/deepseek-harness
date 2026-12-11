@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Resize geometry: corner drags on an image keep the ratio, edge drags and card
  * drags stay free.
  * @module dsh-obsidian-vault/tests/resize-handles
@@ -27,6 +27,12 @@ test('an east drag only changes width', () => {
 test('an image corner drag keeps the starting ratio', () => {
   const next = resizeRect('se', START, 100, 0, START.w / START.h)
   assert.equal(Number((next.w / next.h).toFixed(3)), 2)
+})
+
+test('an image edge drag keeps the starting ratio', () => {
+  const next = resizeRect('e', START, 100, 0, START.w / START.h)
+  assert.equal(next.w, 300)
+  assert.equal(next.h, 150)
 })
 
 test('a card corner drag with no aspect ignores the other axis', () => {

@@ -19,7 +19,7 @@ import type {
 import type { PurLabelBundles } from '../client/i18n/pur-labels.ts'
 import { createEmptyCanvas, exportCanvasDocument, exportImage, exportMarkdown, generateCode, savePur } from './exporter.ts'
 import type { PurExporterHost } from './exporter.ts'
-import { importFromUrl, importLocalImage, importStructuredFile, insertVaultNote } from './paste-drop.ts'
+import { importFromUrl, importLocalImage, importStructuredFile, insertVaultNote, pasteClipboardImage } from './paste-drop.ts'
 import type { PurInsertHost } from './paste-drop.ts'
 
 /**
@@ -173,6 +173,7 @@ export function createViewMenuHost(deps: () => PurMenuDeps): PurMenuHost {
     newCanvas: () => void newCanvasFlow(deps()),
     addNoteLink: (at) => void insertPickedNote(deps(), at),
     importLocal: (at) => importLocalImage(deps().insertHost(), at),
+    pasteImage: (at) => void pasteClipboardImage(deps().insertHost(), at),
     importIr: (at) => importStructuredFile(deps().insertHost(), at, 'ir'),
     importCanvas: (at) => importStructuredFile(deps().insertHost(), at, 'canvas'),
     importNet: (at) => void importFromUrl(deps().insertHost(), at),

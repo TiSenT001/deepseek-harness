@@ -523,9 +523,10 @@ export async function compareDiff(
   mode: ScmComparison['mode'],
   path: string,
   maxBytes: number,
+  ignoreWhitespace = false,
 ): Promise<ScmFileDiff> {
   const range = mode === 'merge-base' ? `${base}...${head}` : `${base}..${head}`
-  const out = await git(['diff', '--no-color', '--no-ext-diff', '-M', range, '--', path], [0, 128])
+  const out = await git(['diff', '--no-color', '--no-ext-diff', '-M', ...(ignoreWhitespace ? ['-w'] : []), range, '--', path], [0, 128])
   const carried = truncateUtf8(out.stdout, maxBytes)
   return { path, text: carried.text, truncated: carried.truncated, untracked: false }
 }

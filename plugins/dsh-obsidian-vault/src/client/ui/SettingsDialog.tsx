@@ -6,7 +6,7 @@
 import type { Translate } from '../i18n.ts'
 import { GeneralSettings } from './GeneralSettings.tsx'
 import { Icon } from './Icon.tsx'
-import { PluginPanel } from './plugins/PluginPanel.tsx'
+import { PluginPanelLazy } from './lazy-tools.tsx'
 import { css } from './theme.ts'
 
 /** Props for {@link SettingsDialog}. */
@@ -54,7 +54,7 @@ export function SettingsDialog({ t, onClose }: SettingsDialogProps): JSX.Element
           <div className={css.sectionTitle}>{t('general')}</div>
           <GeneralSettings t={t} />
           <div className={css.sectionTitle}>{t('plugins')}</div>
-          <PluginPanel t={t} />
+          <PluginPanelLazy t={t} />
         </div>
       </div>
     </div>

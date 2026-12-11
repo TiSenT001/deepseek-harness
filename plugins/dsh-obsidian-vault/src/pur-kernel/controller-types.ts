@@ -191,6 +191,26 @@ export interface PurResizeState {
   parentX: number
   /** Enclosing-group y offset. */
   parentY: number
+  /** Selected elements captured together for a multi-selection resize. */
+  multi?: readonly PurMultiResizeItem[]
+}
+
+/** One selected element's geometry when a group resize starts. */
+export interface PurMultiResizeItem {
+  /** The element being transformed. */
+  readonly element: PurElement
+  /** Absolute x at start. */
+  readonly x: number
+  /** Absolute y at start. */
+  readonly y: number
+  /** Width at start. */
+  readonly w: number
+  /** Height at start. */
+  readonly h: number
+  /** Enclosing-group x offset. */
+  readonly parentX: number
+  /** Enclosing-group y offset. */
+  readonly parentY: number
 }
 
 /** Everything the controller mutates; the adapter renders from it. */
@@ -264,6 +284,8 @@ export interface PurCanvasOptions {
   snapEnabled: boolean
   /** Snap radius in screen pixels. */
   snapDistance: number
+  /** Whether alignment guides are drawn while snapping. */
+  showGuides: boolean
   /** Auto-pan speed ceiling in world units per frame. */
   autoPanMaxSpeed: number
   /** Click tolerance for connections, in screen pixels. */
@@ -274,6 +296,7 @@ export interface PurCanvasOptions {
 export const DEFAULT_CANVAS_OPTIONS: PurCanvasOptions = {
   snapEnabled: true,
   snapDistance: 8,
+  showGuides: true,
   autoPanMaxSpeed: 12,
   lineHitTolerance: 25,
 }

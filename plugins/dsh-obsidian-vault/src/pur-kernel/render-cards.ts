@@ -82,7 +82,7 @@ export function drawImageCard(
     ctx.fillRect(0, 0, screenW, screenH)
     return
   }
-  if (key === '' || (scene.images?.failedKeys?.has(key) ?? false)) {
+  if (key === '' || (scene.images?.failedKeys?.has(key) ?? false) || (scene.images?.failedKeys?.has(lookupKey) ?? false)) {
     drawBrokenImageCard(ctx, screenW, screenH, scene.view.scale)
     return
   }

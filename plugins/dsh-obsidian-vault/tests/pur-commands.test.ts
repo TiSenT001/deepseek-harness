@@ -241,7 +241,7 @@ test('savePur falls back to the new-canvas name for an unsaved document', async 
 test('writeFreshDocument creates a numbered canvas, notices and opens it', async () => {
   const fetchStub = stubFetch(['Pur画布/新画布.PurStudio'])
   try {
-    const env = depsOf('旅行.PurStudio')
+    const env = depsOf('旅行.PurStudio', '新画布')
     await writeFreshDocument(env.deps)
     assert.deepEqual(fetchStub.mkdirs, ['Pur画布'])
     assert.equal(fetchStub.writes.length, 1)
@@ -252,7 +252,20 @@ test('writeFreshDocument creates a numbered canvas, notices and opens it', async
     )
     assert.deepEqual(env.notices, ['已创建：Pur画布/新画布_1.PurStudio'])
     assert.deepEqual(env.opened, ['Pur画布/新画布_1.PurStudio'])
-    assert.deepEqual(env.prompts, [])
+    assert.deepEqual(env.prompts, [{ title: '新画布', initial: '新画布' }])
+  } finally {
+    fetchStub.restore()
+  }
+})
+
+test('writeFreshDocument creates nothing when the name prompt is dismissed', async () => {
+  const fetchStub = stubFetch([])
+  try {
+    const env = depsOf('旅行.PurStudio', null)
+    await writeFreshDocument(env.deps)
+    assert.deepEqual(fetchStub.writes, [])
+    assert.deepEqual(env.opened, [])
+    assert.equal(env.prompts.length, 1)
   } finally {
     fetchStub.restore()
   }
@@ -261,7 +274,7 @@ test('writeFreshDocument creates a numbered canvas, notices and opens it', async
 test('writeFreshDocument keeps working where the pane cannot navigate', async () => {
   const fetchStub = stubFetch([])
   try {
-    const env = depsOf('旅行.PurStudio', null, false)
+    const env = depsOf('旅行.PurStudio', '新画布', false)
     await writeFreshDocument(env.deps)
     assert.equal(fetchStub.writes[0]?.path, 'Pur画布/新画布.PurStudio')
     assert.deepEqual(env.notices, ['已创建：Pur画布/新画布.PurStudio'])

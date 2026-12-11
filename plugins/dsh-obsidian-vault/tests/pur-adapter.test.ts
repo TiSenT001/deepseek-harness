@@ -64,10 +64,11 @@ test('runMenuAction dispatches host operations and editors', () => {
   const { host, calls } = hostOf()
   const textId = controller.state.elements[0]?.id ?? ''
   assert.deepEqual(runMenuAction(controller, host, { id: 'save-pur', world: WORLD }), [])
+  runMenuAction(controller, host, { id: 'import-paste', world: WORLD })
   runMenuAction(controller, host, { id: 'gen-js', world: WORLD })
   runMenuAction(controller, host, { id: 'export-png', world: WORLD })
   runMenuAction(controller, host, { id: 'edit', world: WORLD, targetId: textId })
-  assert.deepEqual(calls, ['savePur', 'generateCode:js', 'exportImage:png', `editText:${textId}`])
+  assert.deepEqual(calls, ['savePur', 'pasteImage', 'generateCode:js', 'exportImage:png', `editText:${textId}`])
 })
 
 test('runMenuAction validates value, target and unknown ids', () => {

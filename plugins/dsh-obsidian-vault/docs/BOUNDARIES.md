@@ -16,7 +16,7 @@
 ## 三个公开入口
 
 1. **`src/pur-kernel/index.ts`** —— 画布文档格式与内核的公共面。工作区和宿主需要解析/序列化 `.PurStudio` 时从这里导入，不直接深入 `studio-file.ts` 等文件。
-2. **`src/client/pur/integration.ts`** —— 画布对工作区开放的唯一 UI 面：`PurStudioPane` 组件与画布命令注册函数。工作区通过它渲染画布标签页、转发命令，其余画布组件不对外。
+2. **`src/client/pur/integration.ts`** —— 画布对工作区开放的唯一 UI 面：`PurStudioLazy` 懒加载边界与画布命令注册函数。工作区通过它渲染画布标签页、转发命令，Pūr 组件本体留在 `client.pur.js` chunk 内。
 3. **`src/client/ui/kit/**`** —— 双向共享的视觉层（类名、token、`useAsk` 对话框、Toggle 等）。画布和工作区都只依赖 kit，不互相依赖。
 
 ## 为什么这样切

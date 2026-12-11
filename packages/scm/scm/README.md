@@ -38,7 +38,7 @@ Each add command reconciles the profile and activates the layer declared by that
 
 ### What you get
 
-The Host layer reads checkout state, branch history, pending changes, diffs, blame, labels, shelves, and code-host status. It also performs explicit staging, check-in, fetch, pull, push, merge, rebase, cherry-pick, branch, shelf, review-note, and workspace operations requested through the panel.
+The Host layer reads checkout state, branch history, pending changes, diffs (comparison diffs optionally ignore whitespace), blame, labels, shelves, and code-host status, including the current branch's change-request detail. It also performs explicit staging, check-in, fetch, pull, push, merge, rebase, cherry-pick, branch, shelf, review-note, and workspace operations requested through the panel, including checking a branch out into a second working copy under `.dsh/worktrees`.
 
 Git commands use the Session's execution environment and sandbox policy. Writes for one repository run one at a time, including writes requested by different Sessions.
 

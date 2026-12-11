@@ -542,6 +542,12 @@ export interface PurClientSettingsDto {
   gridOpacity: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled: boolean
+  /** Whether alignment guides are drawn. */
+  showGuides: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes: number
   /** Snap radius in screen pixels. */
   snapDistance: number
   /** Auto-pan speed ceiling in world units per frame. */
@@ -590,6 +596,12 @@ export interface PurSettingsPatch {
   gridOpacity?: number
   /** Whether dragging latches onto neighbours. */
   snapEnabled?: boolean
+  /** Whether alignment guides are drawn. */
+  showGuides?: boolean
+  /** Whether edits are written automatically. */
+  autoSaveEnabled?: boolean
+  /** Minutes between automatic writes. */
+  autoSaveMinutes?: number
   /** Snap radius in screen pixels. */
   snapDistance?: number
   /** Auto-pan speed ceiling in world units per frame. */
@@ -608,5 +620,29 @@ export function savePurClientSettings(patch: PurSettingsPatch): Promise<PurClien
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
+  })
+}
+
+/** An image fetched from a remote page or URL and stored as a canvas asset. */
+export interface PurRemoteImageDto {
+  /** `pur-asset:` reference. */
+  readonly ref: string
+  /** Pixel width when the image header was readable. */
+  readonly width?: number
+  /** Pixel height when the image header was readable. */
+  readonly height?: number
+}
+
+/**
+ * Fetch a public image URL, or the Open Graph image of a page, into the canvas
+ * asset store.
+ * @param url - public HTTP(S) page or image URL.
+ * @returns the stored asset reference and dimensions when known.
+ */
+export function fetchPurRemoteImage(url: string): Promise<PurRemoteImageDto> {
+  return request<PurRemoteImageDto>('pur/fetch-image', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url }),
   })
 }

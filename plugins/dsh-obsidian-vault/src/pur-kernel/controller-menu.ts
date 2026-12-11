@@ -82,6 +82,7 @@ function blankMenu(context: PurMenuContext): PurMenuEntry[] {
       icon: 'download',
       labelKey: 'import',
       children: [
+        { id: 'import-paste', icon: 'clipboard', labelKey: 'importPaste' },
         { id: 'import-local', icon: 'image', labelKey: 'importLocal' },
         { id: 'import-ir', icon: 'code', labelKey: 'importIr' },
         { id: 'import-canvas', icon: 'layout-dashboard', labelKey: 'importCanvas' },

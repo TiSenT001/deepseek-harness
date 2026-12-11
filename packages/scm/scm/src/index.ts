@@ -1,7 +1,7 @@
 /** Host Remote of the version-control panel: checkout facts, history, and its writes. */
 
 import { dirname, join } from 'node:path'
-import { stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -24,7 +24,7 @@ import {
   trackRemote, unstagePaths,
 } from './repo.ts'
 import type {
-  ScmAction, ScmBlame, ScmBranchPr, ScmCommentAnchor, ScmCommit, ScmCommitDetail, ScmComparison, ScmFileDiff, ScmGithubRepo,
+  ScmAction, ScmBlame, ScmBranchApplication, ScmBranchPr, ScmChangeRequestDetail, ScmCommentAnchor, ScmCommit, ScmCommitDetail, ScmComparison, ScmFileDiff, ScmGithubRepo,
   ScmGithubStatus, ScmIncoming, ScmMergePreview, ScmOperation, ScmPublishResult, ScmReviewComment, ScmShelf, ScmSnapshotResult,
   ScmTag, ScmWorkspaceEntry, ScmWorkspaceList,
 } from './types.ts'
@@ -284,13 +284,14 @@ export class ScmPanelController extends TypertRemoteService {
     head: string,
     mode: 'merge-base' | 'direct',
     path: string,
+    ignoreWhitespace: boolean,
     signal: AbortSignal,
   ): Promise<ScmFileDiff> {
     signal.throwIfAborted()
     this.assertRef(base)
     this.assertRef(head)
     if (path.length === 0 || path.includes('\0')) throw new RemoteError('scm/invalid-path', 'Not a repository path', {})
-    return await compareDiff(this.gitFor(session, signal), base, head, mode, path, this.config.maxDiffBytes)
+    return await compareDiff(this.gitFor(session, signal), base, head, mode, path, this.config.maxDiffBytes, ignoreWhitespace)
   }
 
   /**
@@ -666,6 +667,82 @@ export class ScmPanelController extends TypertRemoteService {
     return result.ok
       ? { ok: true, code: 'published', message: `Published ${comments.length} comment(s)`, url: result.url, published: comments.length }
       : { ok: false, code: result.code, message: result.message, url: null, published: 0 }
+  }
+
+  /**
+   * Read the change request that heads the checked-out branch.
+   * @param session - Session whose directory and permissions apply.
+   * @param signal - request cancellation.
+   * @returns the detail, or null when no code host or open change request applies.
+   */
+  @Remote
+  async changeRequest(session: Session, signal: AbortSignal): Promise<ScmChangeRequestDetail | null> {
+    signal.throwIfAborted()
+    const forge = this.home.get('forge')
+    if (forge === undefined) return null
+    const git = this.gitFor(session, signal)
+    const remotes = await git(['remote', '-v'], [0, 128])
+    let repository: ReturnType<typeof forge.repositoryFromRemote> | undefined
+    for (const line of remotes.stdout.split(/\r?\n/)) {
+      const url = line.trim().split(/\s+/)[1]
+      if (url === undefined) continue
+      repository = forge.repositoryFromRemote(url)
+      if (repository !== undefined) break
+    }
+    if (repository === undefined) return null
+    const branchOut = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'], [0, 1, 128])
+    if (branchOut.code !== 0) return null
+    const branch = branchOut.stdout.trim()
+    const refs = await forge.findByHead(repository, branch, signal)
+    const ref = refs[0]
+    if (ref === undefined) return null
+    const snapshot = await forge.fetchChecks(ref, signal)
+    if ('code' in snapshot) return null
+    return {
+      number: snapshot.ref.number,
+      url: snapshot.url,
+      title: snapshot.title,
+      state: snapshot.state,
+      draft: snapshot.draft,
+      author: snapshot.author,
+      headBranch: snapshot.headBranch,
+      baseBranch: snapshot.baseBranch,
+      additions: snapshot.additions,
+      deletions: snapshot.deletions,
+      mergeability: snapshot.mergeability,
+      mergeReady: snapshot.mergeReady,
+      reviewDecision: snapshot.reviewDecision,
+      checksRollup: snapshot.checksRollup,
+      checksTruncated: snapshot.checksTruncated,
+      checks: snapshot.checks.map(check => ({ name: check.name, state: check.state, url: check.url ?? null })),
+      unresolvedThreads: snapshot.unresolvedThreads,
+      updatedAt: snapshot.updatedAt,
+    }
+  }
+
+  /**
+   * Check out a branch into a second working copy under `.dsh/worktrees`.
+   * @param session - Session whose directory and permissions apply.
+   * @param branch - local branch to check out.
+   * @param signal - request cancellation.
+   * @returns whether the working copy exists and where.
+   */
+  @Remote
+  async applyBranch(session: Session, branch: string, signal: AbortSignal): Promise<ScmBranchApplication> {
+    signal.throwIfAborted()
+    this.assertRef(branch)
+    const git = this.gitFor(session, signal)
+    const rootOut = await git(['rev-parse', '--show-toplevel'], [0, 1, 128])
+    if (rootOut.code !== 0) {
+      return { ok: false, message: rootOut.stderr.trim() || 'Not a Git work tree', path: '' }
+    }
+    const root = rootOut.stdout.trim()
+    const target = join(root, '.dsh', 'worktrees', branch.replace(/[^A-Za-z0-9._-]+/g, '-'))
+    await mkdir(dirname(target), { recursive: true })
+    const out = await git(['worktree', 'add', '--no-track', target, branch], [0, 128])
+    return out.code === 0
+      ? { ok: true, message: target, path: target }
+      : { ok: false, message: out.stderr.trim() || out.stdout.trim(), path: '' }
   }
 
   /**

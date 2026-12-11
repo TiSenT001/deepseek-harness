@@ -243,3 +243,32 @@ export async function importFromUrl(host: PurInsertHost, world: PurMenuPoint): P
   else if (spec.kind === 'web-url' || spec.kind === 'video-url') await insertFetchedUrl(host, world, spec.url)
   else if (spec.kind === 'text') apply(host, host.controller.insertText(world.x, world.y, spec.text, { w: spec.w, h: spec.h, bgColor: spec.bgColor }))
 }
+
+/**
+ * Paste image files from the OS clipboard through the vault attachment store.
+ * @param host - insert context.
+ * @param world - insertion point in world coordinates.
+ */
+export async function pasteClipboardImage(host: PurInsertHost, world: PurMenuPoint): Promise<void> {
+  try {
+    const items = await navigator.clipboard.read()
+    for (const [index, item] of items.entries()) {
+      const type = item.types.find((candidate) => candidate.startsWith('image/'))
+      if (type === undefined) continue
+      const blob = await item.getType(type)
+      const extension = type.slice(type.indexOf('/') + 1).replace(/[^a-z0-9]+/gi, '') || 'png'
+      const file = new File([blob], `clipboard-${index}.${extension}`, { type })
+      const path = await storeFile(host, file)
+      if (path === null) continue
+      const bitmap = await createImageBitmap(file).catch(() => null)
+      const scale = bitmap === null ? 1 : Math.min(1, 360 / bitmap.width, 480 / bitmap.height)
+      const size = bitmap === null
+        ? { w: 300, h: 200 }
+        : { w: Math.max(1, Math.round(bitmap.width * scale)), h: Math.max(1, Math.round(bitmap.height * scale)) }
+      bitmap?.close()
+      apply(host, host.controller.insertImage(world.x, world.y, path, undefined, undefined, size))
+    }
+  } catch {
+    new Notice(host.read('pur.pasteNoImage'))
+  }
+}

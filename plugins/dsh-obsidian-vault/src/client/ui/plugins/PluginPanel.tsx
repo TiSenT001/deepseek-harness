@@ -32,6 +32,9 @@ interface CanvasSettingsDraft {
   exportJpgQuality: string
   gridOpacity: string
   snapEnabled: boolean
+  showGuides: boolean
+  autoSaveEnabled: boolean
+  autoSaveMinutes: string
   snapDistance: string
   autoPanMaxSpeed: string
   lineHitTolerance: string
@@ -54,6 +57,9 @@ function draftOf(dto: PurClientSettingsDto): CanvasSettingsDraft {
     exportJpgQuality: dto.exportJpgQuality === undefined ? '0.9' : String(dto.exportJpgQuality),
     gridOpacity: dto.gridOpacity === undefined ? '1' : String(dto.gridOpacity),
     snapEnabled: dto.snapEnabled ?? true,
+    showGuides: dto.showGuides ?? true,
+    autoSaveEnabled: dto.autoSaveEnabled ?? false,
+    autoSaveMinutes: dto.autoSaveMinutes === undefined ? '1' : String(dto.autoSaveMinutes),
     snapDistance: dto.snapDistance === undefined ? '8' : String(dto.snapDistance),
     autoPanMaxSpeed: dto.autoPanMaxSpeed === undefined ? '12' : String(dto.autoPanMaxSpeed),
     lineHitTolerance: dto.lineHitTolerance === undefined ? '25' : String(dto.lineHitTolerance),
@@ -77,6 +83,9 @@ function patchOf(draft: CanvasSettingsDraft): PurSettingsPatch {
     exportJpgQuality: Number(draft.exportJpgQuality),
     gridOpacity: Number(draft.gridOpacity),
     snapEnabled: draft.snapEnabled,
+    showGuides: draft.showGuides,
+    autoSaveEnabled: draft.autoSaveEnabled,
+    autoSaveMinutes: Number(draft.autoSaveMinutes),
     snapDistance: Number(draft.snapDistance),
     autoPanMaxSpeed: Number(draft.autoPanMaxSpeed),
     lineHitTolerance: Number(draft.lineHitTolerance),
@@ -281,6 +290,9 @@ function CanvasSettingsSection({ t }: { readonly t: Translate }): JSX.Element | 
       <SettingsRow label={t('settingSnap')} hint={t('settingSnapHint')}>
         <Toggle checked={draft.snapEnabled} label="" ariaLabel={t('settingSnap')} onChange={(snapEnabled) => setDraft({ ...draft, snapEnabled })} />
       </SettingsRow>
+      <SettingsRow label={t('settingShowGuides')} hint={t('settingShowGuidesHint')}>
+        <Toggle checked={draft.showGuides} label="" ariaLabel={t('settingShowGuides')} onChange={(showGuides) => setDraft({ ...draft, showGuides })} />
+      </SettingsRow>
       <SettingsRow label={t('settingSnapDistance')} hint={t('settingSnapDistanceHint')} unit="px">
         <input className={css.settingsInput} type="number" min={0} max={40} value={draft.snapDistance} onChange={(event) => setDraft({ ...draft, snapDistance: event.target.value })} />
       </SettingsRow>
@@ -292,8 +304,11 @@ function CanvasSettingsSection({ t }: { readonly t: Translate }): JSX.Element | 
       </SettingsRow>
 
       <div className={css.settingsGroup}>{t('settingsGroupSaving')}</div>
-      <SettingsRow label={t('settingSaveDelay')} hint={t('settingSaveDelayHint')} unit="ms">
-        <input className={css.settingsInput} type="number" min={100} max={5000} value={draft.saveDelayMs} onChange={(event) => setDraft({ ...draft, saveDelayMs: event.target.value })} />
+      <SettingsRow label={t('settingAutoSave')} hint={t('settingAutoSaveHint')}>
+        <Toggle checked={draft.autoSaveEnabled} label="" ariaLabel={t('settingAutoSave')} onChange={(autoSaveEnabled) => setDraft({ ...draft, autoSaveEnabled })} />
+      </SettingsRow>
+      <SettingsRow label={t('settingAutoSaveMinutes')} hint={t('settingAutoSaveMinutesHint')} unit={t('minutesUnit')}>
+        <input className={css.settingsInput} type="number" min={1} max={60} value={draft.autoSaveMinutes} onChange={(event) => setDraft({ ...draft, autoSaveMinutes: event.target.value })} />
       </SettingsRow>
       <SettingsRow label={t('settingLargeHint')} hint={t('settingLargeHintHint')} unit="MB">
         <input className={css.settingsInput} type="number" min={1} max={500} value={draft.largeCanvasHintMb} onChange={(event) => setDraft({ ...draft, largeCanvasHintMb: event.target.value })} />

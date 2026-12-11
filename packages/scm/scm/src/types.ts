@@ -492,3 +492,61 @@ export interface ScmOperation {
   /** HEAD after the write, so the panel can highlight the new tip. */
   readonly head?: string | null
 }
+/** One check run on a change request's head commit. */
+export interface ScmChangeRequestCheck {
+  /** Check name as the host shows it. */
+  readonly name: string
+  /** Normalized state. */
+  readonly state: 'pending' | 'success' | 'failure' | 'neutral' | 'skipped' | 'cancelled'
+  /** Details URL, when the host exposes one. */
+  readonly url: string | null
+}
+
+/** Detail of the change request that heads the checked-out branch. */
+export interface ScmChangeRequestDetail {
+  /** Host-assigned number. */
+  readonly number: number
+  /** Web page. */
+  readonly url: string
+  /** Title as the author wrote it. */
+  readonly title: string
+  /** Lifecycle state. */
+  readonly state: 'open' | 'closed' | 'merged'
+  /** Whether the author marked it as a draft. */
+  readonly draft: boolean
+  /** Author login, or null when the host hides it. */
+  readonly author: string | null
+  /** Branch carrying the proposed commits. */
+  readonly headBranch: string
+  /** Branch it merges into. */
+  readonly baseBranch: string
+  /** Lines added. */
+  readonly additions: number
+  /** Lines deleted. */
+  readonly deletions: number
+  /** Merge conflict status. */
+  readonly mergeability: 'mergeable' | 'conflicting' | 'unknown'
+  /** Whether the host would merge it now for the signed-in user. */
+  readonly mergeReady: boolean
+  /** Aggregate review outcome. */
+  readonly reviewDecision: 'approved' | 'changes-requested' | 'review-required' | 'none'
+  /** Combined check outcome. */
+  readonly checksRollup: 'pending' | 'success' | 'failure' | 'neutral' | 'skipped' | 'cancelled' | 'none'
+  /** Whether more checks exist than the list carries. */
+  readonly checksTruncated: boolean
+  /** Checks on the head commit. */
+  readonly checks: readonly ScmChangeRequestCheck[]
+  /** Unresolved review threads. */
+  readonly unresolvedThreads: number
+  /** ISO 8601 time of the host's last update. */
+  readonly updatedAt: string
+}
+/** Outcome of applying a branch to a new working copy. */
+export interface ScmBranchApplication {
+  /** Whether the working copy exists. */
+  readonly ok: boolean
+  /** Failure reason, or the new path on success. */
+  readonly message: string
+  /** Absolute path of the new working copy, empty on failure. */
+  readonly path: string
+}

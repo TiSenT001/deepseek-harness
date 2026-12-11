@@ -16,6 +16,13 @@ export type GraphControl =
     readonly options: readonly { readonly value: string; readonly label: keyof Dict }[]
   }
   | {
+    readonly kind: 'number'
+    readonly path: string
+    readonly label: keyof Dict
+    readonly min?: number
+    readonly step?: number
+  }
+  | {
     readonly kind: 'range'
     readonly path: string
     readonly label: keyof Dict
@@ -68,19 +75,20 @@ export const GRAPH_SCHEMA: readonly GraphSection[] = [
       },
       { kind: 'toggle', path: 'display.animate', label: 'animateGraph' },
       { kind: 'toggle', path: 'display.showArrow', label: 'showArrow' },
-      { kind: 'range', path: 'display.textFade', label: 'textFade', min: 0, max: 0.9, step: 0.1 },
-      { kind: 'range', path: 'display.nodeScale', label: 'nodeSize', min: 0.5, max: 2, step: 0.1 },
-      { kind: 'range', path: 'display.linkWidth', label: 'linkWidth', min: 0.5, max: 4, step: 0.5 },
+      { kind: 'number', path: 'display.textFade', label: 'textFade', min: 0, step: 0.05 },
+      { kind: 'number', path: 'display.nodeScale', label: 'nodeSize', min: 0, step: 0.1 },
+      { kind: 'number', path: 'display.linkWidth', label: 'linkWidth', min: 0, step: 0.1 },
+      { kind: 'number', path: 'display.linkOpacity', label: 'linkOpacity', min: 0, step: 0.05 },
     ],
   },
   {
     id: 'forces',
     title: 'forces',
     controls: [
-      { kind: 'range', path: 'forces.center', label: 'centerForce', min: 0.01, max: 1, step: 0.01, curveMid: (0.1 - 0.01) / 0.99 },
-      { kind: 'range', path: 'forces.repel', label: 'repelForce', min: 1, max: 20, step: 0.5, curveMid: (10 - 1) / 19 },
-      { kind: 'range', path: 'forces.link', label: 'linkForce', min: 0.1, max: 1, step: 0.01, curveMid: (1 - 0.1) / 0.9 },
-      { kind: 'range', path: 'forces.linkDistance', label: 'linkDistance', min: 30, max: 500, step: 10, curveMid: (250 - 30) / 470 },
+      { kind: 'number', path: 'forces.center', label: 'centerForce', min: 0, step: 0.01 },
+      { kind: 'number', path: 'forces.repel', label: 'repelForce', min: 0, step: 0.5 },
+      { kind: 'number', path: 'forces.link', label: 'linkForce', min: 0, step: 0.01 },
+      { kind: 'number', path: 'forces.linkDistance', label: 'linkDistance', min: 0, step: 10 },
     ],
   },
 ]
