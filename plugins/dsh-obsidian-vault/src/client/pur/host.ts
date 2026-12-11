@@ -30,7 +30,7 @@ import { purReader } from './labels.ts'
 import { PurImageCache, fetchNoteSummary, resolveNoteLink } from './loader.ts'
 import { fileToDataURL, insertUrlInput } from './paste-drop.ts'
 import { openPurLink } from './sink.ts'
-import { runPurCode } from '../api-vault.ts'
+import { fetchPurRemoteImage, runPurCode } from '../api-vault.ts'
 import type { PurEditorKind } from './sink.ts'
 
 /** Background of an imported note card, matching the canvas default. */
@@ -408,7 +408,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
       const d = deps()
       void d.promptText(d.t('pur.importNet'), '').then((value) => {
         if (value === null) return
-        insertUrlInput(d.controller, at, value, { webLinkCard: d.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: d.run })
+        void insertRemoteUrl(d, at, value)
       })
     },
     savePur: () => {
@@ -578,5 +578,30 @@ async function pasteClipboardImages(deps: PurMenuHostDeps, at: { x: number; y: n
     await insertPickedImages(deps, at, files)
   } catch {
     deps.notice(deps.t('pur.pasteNoImage'))
+  }
+}
+/**
+ * Import a URL as an image. A page URL is reduced to its Open Graph image by
+ * the host; direct image URLs take the same path so hotlink/CORS rules cannot
+ * leave a blank card. Text and pages without an image keep the link card.
+ * @param deps - pane context.
+ * @param at - world point.
+ * @param value - pasted URL.
+ */
+async function insertRemoteUrl(deps: PurMenuHostDeps, at: { x: number; y: number }, value: string): Promise<void> {
+  const text = value.trim()
+  if (!/^https?:\/\//i.test(text)) {
+    insertUrlInput(deps.controller, at, text, { webLinkCard: deps.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: deps.run })
+    return
+  }
+  try {
+    const remote = await fetchPurRemoteImage(text)
+    let pixels = remote.width !== undefined && remote.height !== undefined
+      ? { w: remote.width, h: remote.height }
+      : await imagePixelSize(purAssetUrl(remote.ref)).catch(() => null)
+    if (pixels === null) pixels = { w: 0, h: 0 }
+    deps.run(deps.controller.insertImage(at.x, at.y, remote.ref, undefined, undefined, imageCardSize(pixels)))
+  } catch {
+    insertUrlInput(deps.controller, at, text, { webLinkCard: deps.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: deps.run })
   }
 }

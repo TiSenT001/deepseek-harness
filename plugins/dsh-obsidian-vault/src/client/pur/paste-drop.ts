@@ -18,6 +18,7 @@ import {
 import type { PurController, PurControllerEffect, PurMenuPoint, PurNoteRawOptions } from '../../pur-kernel/index.ts'
 import type { PurNoteSummary } from './loader.ts'
 import { storeImage } from '../api.ts'
+import { fetchPurRemoteImage, purAssetUrl } from '../api-vault.ts'
 import { imagePixelSize, thumbnailOf } from './loader.ts'
 import { imageCardSize } from './image-layout.ts'
 
@@ -231,6 +232,18 @@ async function insertImageUrl(
   y: number,
   deps: PurInsertDeps,
 ): Promise<void> {
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const remote = await fetchPurRemoteImage(url)
+      const pixels = remote.width !== undefined && remote.height !== undefined
+        ? { w: remote.width, h: remote.height }
+        : await imagePixelSize(purAssetUrl(remote.ref)).catch(() => null)
+      deps.run(controller.insertImage(x, y, remote.ref, undefined, undefined, imageCardSize(pixels ?? { w: 0, h: 0 })))
+      return
+    } catch {
+      // Fall through to the direct URL: the renderer will show its placeholder.
+    }
+  }
   const pixels = await imagePixelSize(url).catch(() => null)
   deps.run(controller.insertImage(x, y, url, undefined, undefined, imageCardSize(pixels ?? { w: 0, h: 0 })))
 }

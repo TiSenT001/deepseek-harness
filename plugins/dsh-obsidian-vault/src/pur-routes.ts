@@ -11,7 +11,8 @@ import { CONTENT_TYPES, extensionOf } from './routes-shared.ts'
 import { PACKAGE_ROOT, PLUGIN_DATA_FOLDER, PUR_ASSETS_FOLDER, SETTINGS_FILE } from './package-root.ts'
 import { VaultFiles } from './vault/files.ts'
 import { resolvePurImage } from './vault/pur-image.ts'
-import { importNativePur, importZipPur, isZipPur } from './vault/pur-import.ts'
+import { importNativePur, importZipPur, isZipPur, pictureSize } from './vault/pur-import.ts'
+import { fetchRemoteImage, isPublicRemoteUrl } from './vault/remote-image.ts'
 import { PUR_ASSET_SCHEME, readPurImage, storePurBytes, storePurImage } from './vault/pur-store.ts'
 import { findEmbeddingNotes } from './vault/pur-embedders.ts'
 import { externalizeCanvas } from './vault/pur-externalize.ts'
@@ -102,6 +103,34 @@ export async function servePurRoute(
         return true
       }
       send(response, 200, result)
+      return true
+    }
+    case 'pur/fetch-image': {
+      if (request.method !== 'POST') {
+        send(response, 405, { error: 'POST required' })
+        return true
+      }
+      const body = await readJson(request)
+      const source = typeof body['url'] === 'string' ? body['url'] : ''
+      if (!isPublicRemoteUrl(source)) {
+        send(response, 400, { error: 'a public http(s) URL is required' })
+        return true
+      }
+      const image = await fetchRemoteImage(source)
+      if (image === undefined) {
+        send(response, 502, { error: 'no image found at the URL' })
+        return true
+      }
+      const id = await storePurBytes(PUR_ASSETS_FOLDER, image.name, image.bytes)
+      if (id === undefined) {
+        send(response, 400, { error: 'could not store the image' })
+        return true
+      }
+      const size = pictureSize(image.bytes)
+      send(response, 200, {
+        ref: `${PUR_ASSET_SCHEME}${id}`,
+        ...(size === undefined ? {} : { width: size.width, height: size.height }),
+      })
       return true
     }
     case 'pur/store-image': {
