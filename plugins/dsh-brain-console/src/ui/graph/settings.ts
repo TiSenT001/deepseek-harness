@@ -26,7 +26,7 @@ export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
 
 /** 固定的显示参数：不开放调节，避免工具栏堆开关。 */
 export const GRAPH_DISPLAY: GraphDisplay = {
-  nodeScale: 1,
+  nodeScale: 0.7,
   linkOpacity: 0.22,
   textFade: 0,
 }

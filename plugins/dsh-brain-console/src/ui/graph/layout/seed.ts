@@ -10,7 +10,7 @@ const WORLD_SIZE = 680 * 600 * 600
 
 /** 节点世界半径：度数越大越大，夹在 5…24。 */
 export function nodeRadiusOf(degree: number): number {
-  return Math.max(5, Math.min(3 * Math.sqrt(degree + 1), 24))
+  return Math.max(3, Math.min(1.6 * Math.sqrt(degree + 1), 9))
 }
 
 /** 已存在节点的坐标表。 */

@@ -208,7 +208,7 @@ export class GraphScene3D {
       depthWrite: false,
       uniforms: {
         uScale: { value: 1 },
-        uMaxSize: { value: 160 },
+        uMaxSize: { value: 64 },
         uNear: { value: 1 },
         uFar: { value: 2 },
       },
@@ -381,7 +381,7 @@ export class GraphScene3D {
     this.camera.updateProjectionMatrix()
 
     this.nodeMaterial.uniforms.uScale!.value = pixelScale(view) * dpr
-    this.nodeMaterial.uniforms.uMaxSize!.value = 140 * dpr
+    this.nodeMaterial.uniforms.uMaxSize!.value = 64 * dpr
     const near = Math.max(NEAR, camera.distance * 0.15)
     const far = camera.distance * 2.4
     // 景深：前半段保持原色，越靠背半球越接近底色。
@@ -717,7 +717,7 @@ export class GraphScene3D {
       colors[slot * 3 + 1] = this.colors.ring.g
       colors[slot * 3 + 2] = this.colors.ring.b
       alphas[slot] = 0.85
-      sizes[slot] = (node.radius * 2 + 26) * display.nodeScale
+      sizes[slot] = (node.radius * 2 + 14) * display.nodeScale
     }
     position.needsUpdate = true
     color.needsUpdate = true
