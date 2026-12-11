@@ -37842,7 +37842,7 @@ void main() {
 			return maxX - minX + (maxY - minY) + (maxZ - minZ) < 1 ? void 0 : seed;
 		}
 		/** 黄金角，用于球面方向与邻居偏移。 */
-		const GOLDEN_ANGLE = 2.399963229728653;
+		const GOLDEN_ANGLE$1 = 2.399963229728653;
 		/** 确定性 0…1 伪随机（整数 hash），避免使用 Math.random 导致每次布局不同。 */
 		function hash01(value) {
 			let x = Math.imul(value ^ 2654435769, 2246822507);
@@ -37859,7 +37859,7 @@ void main() {
 		* @param degreeOf - 可见度数（只统计当前显示的边）
 		* @returns 带初始坐标、零速度与半径的仿真节点
 		*/
-		function seedNodes(nodes, edges, degreeOf, seed) {
+		function seedNodes(nodes, edges, degreeOf, seed, attractors) {
 			const count = Math.max(1, nodes.length);
 			const spacing = Math.cbrt(WORLD_SIZE / count) * .62;
 			const neighbours = /* @__PURE__ */ new Map();
@@ -37908,8 +37908,13 @@ void main() {
 					const x = anchors.reduce((sum, point) => sum + point.x, 0) / anchors.length;
 					const y = anchors.reduce((sum, point) => sum + point.y, 0) / anchors.length;
 					const z = anchors.reduce((sum, point) => sum + point.z, 0) / anchors.length;
-					const angle = index * GOLDEN_ANGLE;
+					const angle = index * GOLDEN_ANGLE$1;
 					return place(x + Math.cos(angle) * spacing * .35, y + Math.sin(angle * 1.7) * spacing * .3, z + Math.sin(angle) * spacing * .35);
+				}
+				const attractor = attractors?.get(node.id);
+				if (attractor !== void 0) {
+					const spread = Math.max(180, spacing * 12);
+					return place(attractor.x + (hash01(index * 3 + 1) - .5) * spread, attractor.y + (hash01(index * 3 + 2) - .5) * spread, attractor.z + (hash01(index * 3 + 3) - .5) * spread);
 				}
 				const spread = spacing * Math.cbrt(count) * 1.5;
 				return place((hash01(index * 3 + 1) - .5) * spread, (hash01(index * 3 + 2) - .5) * spread, (hash01(index * 3 + 3) - .5) * spread);
@@ -37932,6 +37937,10 @@ void main() {
 			alphaDecay;
 			forces;
 			alphaTarget = 0;
+			/** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
+			attractors;
+			/** 初始种子平均半径 × 2.2：拖拽/斥力不允许把图撑得比这更散。 */
+			containRadius;
 			centerStrength = 0;
 			chargeStrength = 0;
 			/** 轴投影强度 0…1：0 等于纯力导向，1 表示 X 完全由字段决定。 */
@@ -37947,18 +37956,33 @@ void main() {
 			* @param forces - 力参数
 			* @param seed - 上一次布局坐标
 			*/
-			constructor(nodes, edges, forces, seed) {
+			constructor(nodes, edges, forces, seed, attractors) {
 				this.forces = forces;
 				const degree = /* @__PURE__ */ new Map();
 				for (const edge of edges) {
 					degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
 					degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
 				}
-				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed);
+				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, attractors);
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
 				this.interval = tickIntervalMs(this.nodes.length);
-				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 60) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
+				if (attractors === void 0) this.attractors = null;
+				else {
+					const values = new Float64Array(this.nodes.length * 3);
+					for (let index = 0; index < this.nodes.length; index += 1) {
+						const center = attractors.get(this.nodes[index].id);
+						if (center === void 0) continue;
+						values[index * 3] = center.x;
+						values[index * 3 + 1] = center.y;
+						values[index * 3 + 2] = center.z;
+					}
+					this.attractors = values;
+				}
+				let seedRadius = 0;
+				for (const node of this.nodes) seedRadius += Math.hypot(node.x, node.y, node.z);
+				this.containRadius = Math.max(500, seedRadius / Math.max(1, this.nodes.length) * 2.4);
+				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 40) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
 				this.links = [];
 				const forceEdges = edges.length > 12e3 ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, 8e3) : edges;
 				for (const edge of forceEdges) {
@@ -38009,6 +38033,16 @@ void main() {
 				this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay;
 				const alpha = this.alpha;
 				const nodes = this.nodes;
+				if (this.attractors !== null) {
+					const pull = .05 * alpha;
+					for (let index = 0; index < nodes.length; index += 1) {
+						const node = nodes[index];
+						const base = index * 3;
+						node.vx += (this.attractors[base] - node.x) * pull;
+						node.vy += (this.attractors[base + 1] - node.y) * pull;
+						node.vz += (this.attractors[base + 2] - node.z) * pull;
+					}
+				}
 				if (this.centerStrength !== 0) for (const node of nodes) {
 					node.vx -= node.x * this.centerStrength * alpha;
 					node.vy -= node.y * this.centerStrength * alpha;
@@ -38069,10 +38103,8 @@ void main() {
 						node.vz = 0;
 					}
 				}
-				if (nodes.length > 5e3) {
-					let radiusSum = 0;
-					for (const node of nodes) radiusSum += Math.hypot(node.x, node.y, node.z);
-					const limit = Math.max(200, radiusSum / nodes.length * 2.2);
+				if (nodes.length > 0) {
+					const limit = this.containRadius;
 					for (const node of nodes) {
 						const radius = Math.hypot(node.x, node.y, node.z);
 						if (radius <= limit) continue;
@@ -38186,7 +38218,7 @@ void main() {
 		* @param input - 可见节点、边与力参数
 		* @returns 坐标引用与拖拽动作
 		*/
-		function useGraphLayout({ nodes, edges, forces }) {
+		function useGraphLayout({ nodes, edges, forces, attractors }) {
 			const simRef = (0, react.useRef)(null);
 			const positionsRef = (0, react.useRef)([]);
 			const forcesRef = (0, react.useRef)(forces);
@@ -38205,7 +38237,7 @@ void main() {
 					return;
 				}
 				const seed = simRef.current === null ? void 0 : simRef.current.positions();
-				const simulation = new Simulation(nodes, edges, forcesRef.current, seed);
+				const simulation = new Simulation(nodes, edges, forcesRef.current, seed, attractors);
 				if (seed === void 0 && nodes.length <= 5e3) simulation.warmup(WARMUP_TICKS);
 				simRef.current = simulation;
 				positionsRef.current = simulation.nodes;
@@ -38236,8 +38268,10 @@ void main() {
 		}
 		//#endregion
 		//#region src/ui/graph/modules.ts
-		/** 模块网格间距。 */
-		const GRID_SPACING = 1050;
+		/** 模块中心所在球面半径。 */
+		const CLUSTER_SPHERE_RADIUS = 1700;
+		/** 黄金角，用于把模块中心铺到球面。 */
+		const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 		/** 最多保留的模块数，其余并入「其他」。 */
 		const MAX_MODULES = 11;
 		/**
@@ -38279,20 +38313,21 @@ void main() {
 			}
 			for (const [id, name] of of) if (!keep.has(name)) of.set(id, "其他");
 			const kept = [...keptCounts.entries()].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1));
-			const columns = Math.max(1, Math.ceil(Math.sqrt(kept.length)));
-			const rows = Math.max(1, Math.ceil(kept.length / columns));
+			const total = Math.max(1, kept.length);
 			const list = kept.map(([name, count], index) => {
-				const column = index % columns;
-				const row = Math.floor(index / columns);
+				const y = 1 - 2 * (index + .5) / total;
+				const ring = Math.sqrt(Math.max(0, 1 - y * y));
+				const angle = GOLDEN_ANGLE * index;
+				const reach = CLUSTER_SPHERE_RADIUS + Math.sqrt(count) * 12;
 				return {
 					name,
 					count,
 					center: {
-						x: (column - (columns - 1) / 2) * GRID_SPACING,
-						y: ((rows - 1) / 2 - row) * GRID_SPACING,
-						z: 0
+						x: Math.cos(angle) * ring * reach,
+						y: y * reach,
+						z: Math.sin(angle) * ring * reach
 					},
-					radius: Math.min(560, 80 + 6.5 * Math.sqrt(count))
+					radius: Math.min(520, 110 + 6.5 * Math.sqrt(count))
 				};
 			});
 			return {
@@ -38642,15 +38677,14 @@ void main() {
 		//#endregion
 		//#region src/ui/GraphView.tsx
 		/**
-		* 神经全景：一次显示一个模块的内部力导向图。
-		* 模块按 code 路径首段 + 节点类型分组，顶部下拉切换；不再展示模块网格总览。
+		* 神经全景：全量节点与边在一张 3D 力导向图里。
+		* 按「code 路径首段 + 节点类型」给每个节点一个很弱的模块中心，避免全图收成一个球，
+		* 但不拆分视图、跨模块边照常绘制。
 		*/
 		/** 搜索去抖窗口。 */
 		const SEARCH_DEBOUNCE_MS = 250;
 		/** 高度数节点列表长度。 */
 		const TOP_NODES = 12;
-		/** 默认打开的模块（优先概念团，数据里没有时退回第一个）。 */
-		const DEFAULT_MODULE = "concept";
 		const EMPTY_NODES = [];
 		const EMPTY_EDGES = [];
 		/** 无边网络在筛选里的显示名。 */
@@ -38667,49 +38701,37 @@ void main() {
 			const data = useGraphData();
 			const palette = usePalette();
 			const modules = (0, react.useMemo)(() => data.sample === null ? null : buildModules(data.sample.nodes), [data.sample]);
+			const attractors = (0, react.useMemo)(() => {
+				if (data.sample === null || modules === null) return void 0;
+				const map = /* @__PURE__ */ new Map();
+				for (const node of data.sample.nodes) {
+					const module = modules.byName.get(modules.of.get(node.id) ?? "");
+					if (module !== void 0) map.set(node.id, module.center);
+				}
+				return map;
+			}, [data.sample, modules]);
 			const [types, setTypes] = (0, react.useState)([]);
 			const [relations, setRelations] = (0, react.useState)([]);
 			const [networks, setNetworks] = (0, react.useState)([]);
 			const [selectedId, setSelectedId] = (0, react.useState)(null);
-			const [activeModule, setActiveModule] = (0, react.useState)(null);
 			const [sideOpen, setSideOpen] = (0, react.useState)(true);
 			const [query, setQuery] = (0, react.useState)("");
 			const [results, setResults] = (0, react.useState)([]);
 			const [searching, setSearching] = (0, react.useState)(false);
 			const [searchFailed, setSearchFailed] = (0, react.useState)(false);
-			(0, react.useEffect)(() => {
-				if (modules === null) return;
-				setActiveModule((current) => {
-					if (current !== null && modules.byName.has(current)) return current;
-					return (modules.list.find((item) => item.name === DEFAULT_MODULE) ?? modules.list[0])?.name ?? null;
-				});
-			}, [modules]);
-			const scopeNodes = (0, react.useMemo)(() => {
-				if (data.sample === null || activeModule === null) return EMPTY_NODES;
-				return data.sample.nodes.filter((node) => modules?.of.get(node.id) === activeModule);
-			}, [
-				data.sample,
-				activeModule,
-				modules
-			]);
-			const scopeEdges = (0, react.useMemo)(() => {
-				if (data.sample === null || activeModule === null) return EMPTY_EDGES;
-				return data.sample.edges.filter((edge) => modules?.of.get(edge.source) === activeModule && modules?.of.get(edge.target) === activeModule);
-			}, [
-				data.sample,
-				activeModule,
-				modules
-			]);
 			const visible = (0, react.useMemo)(() => {
-				const nodes = types.length === 0 ? scopeNodes : scopeNodes.filter((node) => types.includes(node.type));
+				if (data.sample === null) return {
+					nodes: EMPTY_NODES,
+					edges: EMPTY_EDGES
+				};
+				const nodes = types.length === 0 ? data.sample.nodes : data.sample.nodes.filter((node) => types.includes(node.type));
 				const allowed = new Set(nodes.map((node) => node.id));
 				return {
 					nodes,
-					edges: scopeEdges.filter((edge) => allowed.has(edge.source) && allowed.has(edge.target) && (networks.length === 0 || networks.includes(networkOf(edge))) && (relations.length === 0 || relations.includes(relationKey(edge.type))))
+					edges: data.sample.edges.filter((edge) => allowed.has(edge.source) && allowed.has(edge.target) && (networks.length === 0 || networks.includes(networkOf(edge))) && (relations.length === 0 || relations.includes(relationKey(edge.type))))
 				};
 			}, [
-				scopeNodes,
-				scopeEdges,
+				data.sample,
 				types,
 				relations,
 				networks
@@ -38717,10 +38739,13 @@ void main() {
 			const layout = useGraphLayout({
 				nodes: visible.nodes,
 				edges: visible.edges,
-				forces: settings.forces
+				forces: settings.forces,
+				attractors
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
-			const camera = useOrbitCamera((0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]), layout.isCooling, layout.positionOf);
+			const visiblePoints = (0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]);
+			const fitUntilRef = (0, react.useRef)(0);
+			const camera = useOrbitCamera(visiblePoints, (0, react.useCallback)(() => layout.isCooling() && performance.now() < fitUntilRef.current, [layout.isCooling]), layout.positionOf);
 			const wakeRef = (0, react.useRef)(() => {});
 			const { fit, focusOn, panBy, zoomBy } = camera;
 			const { positionOf, signature } = layout;
@@ -38760,43 +38785,26 @@ void main() {
 				setSettings(saveGraphSettings(patch));
 			}, []);
 			(0, react.useEffect)(() => {
+				fitUntilRef.current = performance.now() + 2500;
 				fit();
 				wakeRef.current();
-			}, [
-				data.loadToken,
-				activeModule,
-				fit
-			]);
-			const moduleOfNode = (0, react.useCallback)((id) => modules?.of.get(id) ?? null, [modules]);
+			}, [data.loadToken, fit]);
 			const activateNode = (0, react.useCallback)((id) => {
 				setSelectedId(id);
-				const module = moduleOfNode(id);
-				if (module !== null && module !== activeModule) setActiveModule(module);
-			}, [activeModule, moduleOfNode]);
+			}, []);
 			const focusNode = (0, react.useCallback)((id) => {
 				setSelectedId(id);
-				const module = moduleOfNode(id);
-				if (module !== null && module !== activeModule) {
-					setActiveModule(module);
-					return;
-				}
 				if (positionOf(id) !== void 0) {
 					focusOn(id, .6);
 					wakeRef.current();
 				}
-			}, [
-				activeModule,
-				focusOn,
-				moduleOfNode,
-				positionOf
-			]);
+			}, [focusOn, positionOf]);
 			(0, react.useEffect)(() => {
-				if (selectedId === null || activeModule === null) return;
+				if (selectedId === null) return;
 				if (positionOf(selectedId) === void 0) return;
 				focusOn(selectedId, .6);
 				wakeRef.current();
 			}, [
-				activeModule,
 				positionOf,
 				selectedId,
 				signature,
@@ -38866,7 +38874,7 @@ void main() {
 				window.addEventListener("keydown", onKeyDown);
 				return () => window.removeEventListener("keydown", onKeyDown);
 			}, [panBy, zoomBy]);
-			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : `模块 ${activeModule ?? "—"} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边`;
+			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · 当前 ${visible.nodes.length} 节点 / ${visible.edges.length} 边`;
 			const empty = data.sample !== null && visible.nodes.length === 0;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: "bc-graph",
@@ -38882,24 +38890,6 @@ void main() {
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h2", {
 								className: "bc-graph-title",
 								children: "神经全景"
-							}),
-							modules !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
-								className: "bc-graph-select",
-								"aria-label": "选择模块",
-								value: activeModule ?? "",
-								onChange: (event) => {
-									setSelectedId(null);
-									setActiveModule(event.target.value);
-								},
-								children: modules.list.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-									value: item.name,
-									children: [
-										item.name,
-										"（",
-										item.count,
-										"）"
-									]
-								}, item.name))
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 								className: "bc-graph-stats",
@@ -39010,7 +39000,7 @@ void main() {
 							}),
 							empty && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: "bc-graph-overlay",
-								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: types.length > 0 || networks.length > 0 || relations.length > 0 ? "当前筛选没有节点" : "该模块没有节点" })
+								children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: types.length > 0 || networks.length > 0 || relations.length > 0 ? "当前筛选没有节点" : "还没有可显示的图数据" })
 							}),
 							data.sample === null && data.loading && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 								className: "bc-graph-overlay",

@@ -71,6 +71,10 @@ export class Simulation {
   private readonly alphaDecay: number
   private forces: GraphForces
   private alphaTarget = 0
+  /** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
+  private readonly attractors: Float64Array | null
+  /** 初始种子平均半径 × 2.2：拖拽/斥力不允许把图撑得比这更散。 */
+  private readonly containRadius: number
   private centerStrength = 0
   private chargeStrength = 0
   /** 轴投影强度 0…1：0 等于纯力导向，1 表示 X 完全由字段决定。 */
@@ -92,6 +96,7 @@ export class Simulation {
     edges: readonly GraphEdge[],
     forces: GraphForces,
     seed?: LayoutSeed,
+    attractors?: ReadonlyMap<string, { x: number; y: number; z: number }>,
   ) {
     this.forces = forces
     const degree = new Map<string, number>()
@@ -99,12 +104,28 @@ export class Simulation {
       degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
       degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
     }
-    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed)
+    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, attractors)
     this.byId = new Map(this.nodes.map((node) => [node.id, node]))
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
     this.interval = tickIntervalMs(this.nodes.length)
+    if (attractors === undefined) {
+      this.attractors = null
+    } else {
+      const values = new Float64Array(this.nodes.length * 3)
+      for (let index = 0; index < this.nodes.length; index += 1) {
+        const center = attractors.get(this.nodes[index]!.id)
+        if (center === undefined) continue
+        values[index * 3] = center.x
+        values[index * 3 + 1] = center.y
+        values[index * 3 + 2] = center.z
+      }
+      this.attractors = values
+    }
+    let seedRadius = 0
+    for (const node of this.nodes) seedRadius += Math.hypot(node.x, node.y, node.z)
+    this.containRadius = Math.max(500, (seedRadius / Math.max(1, this.nodes.length)) * 2.4)
     this.alphaDecay = this.nodes.length > 5000
-      ? 1 - Math.pow(0.001, 1 / 60)
+      ? 1 - Math.pow(0.001, 1 / 40)
       : this.nodes.length > 2000
         ? 1 - Math.pow(0.001, 1 / 120)
         : ALPHA_DECAY
@@ -158,6 +179,18 @@ export class Simulation {
     this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay
     const alpha = this.alpha
     const nodes = this.nodes
+
+    if (this.attractors !== null) {
+      // 软模块引力：很弱，只维持大块结构，不阻止跨模块边把图连成一体。
+      const pull = 0.05 * alpha
+      for (let index = 0; index < nodes.length; index += 1) {
+        const node = nodes[index]!
+        const base = index * 3
+        node.vx += (this.attractors[base]! - node.x) * pull
+        node.vy += (this.attractors[base + 1]! - node.y) * pull
+        node.vz += (this.attractors[base + 2]! - node.z) * pull
+      }
+    }
 
     if (this.centerStrength !== 0) {
       for (const node of nodes) {
@@ -233,10 +266,9 @@ export class Simulation {
 
     // 极少数无链接节点会被斥力甩到主簇外，形成悬空的“扁平长边”。
     // 以平均半径为软边界把远端节点拉回，避免边飞成一圈薄片。
-    if (nodes.length > 5000) {
-      let radiusSum = 0
-      for (const node of nodes) radiusSum += Math.hypot(node.x, node.y, node.z)
-      const limit = Math.max(200, (radiusSum / nodes.length) * 2.2)
+    // 固定软边界：种子阶段平均半径，避免拖拽/持续动画把图越撑越大。
+    if (nodes.length > 0) {
+      const limit = this.containRadius
       for (const node of nodes) {
         const radius = Math.hypot(node.x, node.y, node.z)
         if (radius <= limit) continue

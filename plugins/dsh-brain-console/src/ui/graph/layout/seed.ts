@@ -61,6 +61,7 @@ export function seedNodes(
   edges: readonly GraphEdge[],
   degreeOf: (node: GraphNode) => number,
   seed?: LayoutSeed,
+  attractors?: ReadonlyMap<string, { x: number; y: number; z: number }>,
 ): SimNode[] {
   const count = Math.max(1, nodes.length)
   const spacing = Math.cbrt(WORLD_SIZE / count) * 0.62
@@ -117,8 +118,17 @@ export function seedNodes(
         z + Math.sin(angle) * spacing * 0.35,
       )
     }
-    // 全量图不用球面壳：均匀随机铺在立方体里，让力导向按链接自己收成簇，
-    // 而不是先摆成一个球再被球面约束住。
+    // 软模块引力：先落在模块中心附近，再由全量边把跨模块结构连起来。
+    const attractor = attractors?.get(node.id)
+    if (attractor !== undefined) {
+      const spread = Math.max(180, spacing * 12)
+      return place(
+        attractor.x + (hash01(index * 3 + 1) - 0.5) * spread,
+        attractor.y + (hash01(index * 3 + 2) - 0.5) * spread,
+        attractor.z + (hash01(index * 3 + 3) - 0.5) * spread,
+      )
+    }
+    // 没有模块中心时均匀随机铺在立方体里，交给力导向自己收簇。
     const spread = spacing * Math.cbrt(count) * 1.5
     return place(
       (hash01(index * 3 + 1) - 0.5) * spread,

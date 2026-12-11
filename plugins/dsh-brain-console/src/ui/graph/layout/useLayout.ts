@@ -12,6 +12,8 @@ export interface GraphLayoutInput {
   nodes: readonly GraphNode[]
   edges: readonly GraphEdge[]
   forces: GraphForces
+  /** 软模块中心；不传则纯力导向。 */
+  attractors?: ReadonlyMap<string, { x: number; y: number; z: number }>
 }
 
 /** 布局仿真最小接口：力导向仿真与静态球面布局都满足。 */
@@ -45,7 +47,7 @@ const WARMUP_TICKS = 30
  * @param input - 可见节点、边与力参数
  * @returns 坐标引用与拖拽动作
  */
-export function useGraphLayout({ nodes, edges, forces }: GraphLayoutInput): GraphLayoutApi {
+export function useGraphLayout({ nodes, edges, forces, attractors }: GraphLayoutInput): GraphLayoutApi {
   const simRef = useRef<Simulation | null>(null)
   const positionsRef = useRef<readonly SimNode[]>([])
   const forcesRef = useRef(forces)
@@ -69,7 +71,7 @@ export function useGraphLayout({ nodes, edges, forces }: GraphLayoutInput): Grap
       return
     }
     const seed = simRef.current === null ? undefined : simRef.current.positions()
-    const simulation = new Simulation(nodes, edges, forcesRef.current, seed)
+    const simulation = new Simulation(nodes, edges, forcesRef.current, seed, attractors)
     // 首次布局同步预热；沿用旧坐标的重建不需要，否则图会突然散开。
     // 全量图 (>5000) 预热会阻塞首帧，直接交给帧循环渐进收敛。
     if (seed === undefined && nodes.length <= 5000) simulation.warmup(WARMUP_TICKS)

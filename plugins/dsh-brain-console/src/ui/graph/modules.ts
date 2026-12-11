@@ -18,8 +18,10 @@ export interface GraphModules {
   byName: ReadonlyMap<string, GraphModule>
 }
 
-/** 模块网格间距。 */
-const GRID_SPACING = 1050
+/** 模块中心所在球面半径。 */
+const CLUSTER_SPHERE_RADIUS = 1700
+/** 黄金角，用于把模块中心铺到球面。 */
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 /** 最多保留的模块数，其余并入「其他」。 */
 const MAX_MODULES = 11
 
@@ -67,20 +69,22 @@ export function buildModules(nodes: readonly GraphNode[]): GraphModules {
   }
   const kept = [...keptCounts.entries()].sort((left, right) =>
     right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
-  const columns = Math.max(1, Math.ceil(Math.sqrt(kept.length)))
-  const rows = Math.max(1, Math.ceil(kept.length / columns))
+  // 软模块中心铺在一个大球面上：全图仍是一张连续图，但不会全被斥力推成一个球。
+  const total = Math.max(1, kept.length)
   const list: GraphModule[] = kept.map(([name, count], index) => {
-    const column = index % columns
-    const row = Math.floor(index / columns)
+    const y = 1 - (2 * (index + 0.5)) / total
+    const ring = Math.sqrt(Math.max(0, 1 - y * y))
+    const angle = GOLDEN_ANGLE * index
+    const reach = CLUSTER_SPHERE_RADIUS + Math.sqrt(count) * 12
     return {
       name,
       count,
       center: {
-        x: (column - (columns - 1) / 2) * GRID_SPACING,
-        y: ((rows - 1) / 2 - row) * GRID_SPACING,
-        z: 0,
+        x: Math.cos(angle) * ring * reach,
+        y: y * reach,
+        z: Math.sin(angle) * ring * reach,
       },
-      radius: Math.min(560, 80 + 6.5 * Math.sqrt(count)),
+      radius: Math.min(520, 110 + 6.5 * Math.sqrt(count)),
     }
   })
   return { of, list, byName: new Map(list.map((item) => [item.name, item])) }
