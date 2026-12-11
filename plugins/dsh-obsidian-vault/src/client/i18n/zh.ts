@@ -274,6 +274,7 @@ export const ZH = {
   canvasHintGroup: "双击编辑群组",
   canvasHintLine: "双击编辑连线",
   canvasHintLink: "双击打开链接",
+  canvasHintImage: "双击在画布内定位放大图片",
   canvasHintPreview: "双击预览图片",
   fileMetaName: '名称',
   fileMetaType: '类型',

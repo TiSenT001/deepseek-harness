@@ -109,7 +109,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 拖动卡片 | 移动；靠近其他元素时 8px 吸附并显示参考线，`Alt` 临时关闭 |
 | 拖到画布边缘 | 自动平移，速度随进入深度增长 |
 | 8 个手柄 | 缩放选中卡片（多选时按同一比例整体缩放；图片在所有手柄都保持原始比例，文本自由）；拖动边缘同样吸附 |
-| 双击空白 / 卡片 / 群组 / 图片 | 新建文本 / 编辑 / 编辑群组 / 预览或打开链接 |
+| 双击空白 / 卡片 / 群组 / 图片 | 新建文本 / 编辑 / 编辑群组 / 在画布内定位放大图片 |
 | 单击连线 / 双击连线 | 选中连线（Delete 删除）/ 编辑线条样式与箭头 |
 | 右键连线 → 取消连接 | 断开两端但保留线条形状，可继续拖动、删除 |
 | 点击连线 | 沿绘制路径命中（贝塞尔弧线任意位置都能选中；卡片覆盖处优先选卡片） |
@@ -205,7 +205,7 @@ src/vault/watch.ts   目录监听 + 去抖
 ## 开发
 
 ```sh
-node --test tests/*.test.ts     # 111 个测试文件 / 793 个用例（Node 类型剥离，无需构建）
+node --test tests/*.test.ts     # 111 个测试文件 / 794 个用例（Node 类型剥离，无需构建）
 tsc -p tsconfig.json --noEmit   # 类型检查
 tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur/tools chunk
 ```

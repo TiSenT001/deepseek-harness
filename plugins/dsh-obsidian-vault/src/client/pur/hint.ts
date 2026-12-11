@@ -18,9 +18,6 @@ export function canvasHintFor(element: PurElement | null, t: Translate): string 
   if (element.type === 'group') return t('canvasHintGroup')
   if (element.type === 'line') return t('canvasHintLine')
   if (element.type === 'note-link') return t('canvasHintLink')
-  if (element.type === 'image') {
-    const link = element.link
-    return link !== undefined && link !== '' ? t('canvasHintLink') : t('canvasHintPreview')
-  }
+  if (element.type === 'image') return t('canvasHintImage')
   return t('canvasHintEdit')
 }
