@@ -6,7 +6,7 @@
 ## 前置
 
 - Windows 10/11、Windows PowerShell 5.1+（`pwsh` 7 亦可）
-- Node.js ≥ 24.9（`node --version`）
+- Node.js ≥ 24.22.3（`node --version`）
 - pnpm（`corepack enable` 或 `npm i -g pnpm`）
 - Git
 - Obsidian 仓库目录（例如 `G:\个人知识库`），可以稍后再建

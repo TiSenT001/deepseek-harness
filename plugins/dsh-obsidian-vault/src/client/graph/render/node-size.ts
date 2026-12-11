@@ -1,21 +1,18 @@
 /**
- * Node radius on screen: the degree-derived world radius scaled by the display
- * preference and kept constant in screen pixels as the camera zooms. The
- * renderer and the hit test share this so clicking matches what is drawn.
+ * Node radius on screen: the pre-Obsidian degree radius in world units. The
+ * canvas transform multiplies it by zoom, so dots grow when zooming in and
+ * shrink when zooming out. No screen-space floor is applied.
  * @module dsh-obsidian-vault/graph/render/node-size
  */
 
-/** Screen-size multiplier for the degree-derived radius. */
-export const NODE_SCREEN_SCALE = 0.3
-
 /**
  * Radius for drawing and hit-testing one node.
- * @param radius - degree-derived radius in world units at zoom 1.
+ * @param radius - degree-derived radius in world units.
  * @param nodeScale - user's node size multiplier.
- * @param zoom - current camera zoom (screen pixels per world unit).
- * @returns radius in world units that renders at a constant screen size.
+ * @param zoom - current camera zoom; kept for the shared renderer/hit signature.
+ * @returns radius in world units.
  */
 export function screenRadius(radius: number, nodeScale: number, zoom: number): number {
-  if (zoom <= 0) return radius * nodeScale
-  return (radius * nodeScale * NODE_SCREEN_SCALE) / zoom
+  void zoom
+  return radius * nodeScale
 }

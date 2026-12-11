@@ -51,5 +51,8 @@
     "lib/**/*.d.ts",
     "locale/*.json",
     "pack.ps1"
-  ]
+  ],
+  "dependencies": {
+    "@deepseek-ai/schemastery": "3.20.0-alpha.4"
+  }
 }

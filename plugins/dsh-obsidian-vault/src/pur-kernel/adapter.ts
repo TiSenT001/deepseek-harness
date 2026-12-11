@@ -170,6 +170,9 @@ export function runMenuAction(controller: PurController, host: PurMenuHost, acti
     case 'add-note-link':
       host.addNoteLink(world)
       return []
+    case 'import-paste':
+      host.pasteImage(world)
+      return []
     case 'import-local':
       host.importLocal(world)
       return []

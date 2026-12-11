@@ -11,6 +11,8 @@ import { pushHistory } from './history.ts'
 import { finishPinDrag, local, momentumStep, reparentDragged } from './controller-gestures.ts'
 import { applyDragToPointer } from './controller-drag.ts'
 import { snapDrag, snapResize } from './controller-snap.ts'
+import type { PurMultiResizeItem } from './controller-types.ts'
+import type { PurElement } from './types.ts'
 
 /**
  * Snap radius to use for this controller: zero when snapping is switched off.
@@ -21,7 +23,6 @@ function snapPixels(tools: PurControllerTools): number {
   return tools.options.snapEnabled ? tools.options.snapDistance : 0
 }
 import type { PurControllerEffect, PurControllerState, PurControllerTools, PurPointerEvent } from './controller-types.ts'
-import type { PurElement } from './types.ts'
 
 /**
  * Handle a pointer press: pin drags first, then resize handles, then element
@@ -74,6 +75,23 @@ export function pointerDown(tools: PurControllerTools, event: PurPointerEvent): 
         y: site.element.y ?? 0,
         parentX: site.parentX,
         parentY: site.parentY,
+      }
+      if (state.selectedIds.size > 1) {
+        const multi: PurMultiResizeItem[] = []
+        for (const id of state.selectedIds) {
+          const selected = findElement(state.elements, id)
+          if (selected === null || selected.element.locked || selected.element.type === 'line') continue
+          multi.push({
+            element: selected.element,
+            x: (selected.element.x ?? 0) + selected.parentX,
+            y: (selected.element.y ?? 0) + selected.parentY,
+            w: selected.element.w ?? 0,
+            h: selected.element.h ?? 0,
+            parentX: selected.parentX,
+            parentY: selected.parentY,
+          })
+        }
+        if (multi.length > 1) state.resize.multi = multi
       }
       return [{ type: 'cursor', cursor: cursorForHandle(grabbed.handle) }]
     }
@@ -230,6 +248,33 @@ export function pointerMove(tools: PurControllerTools, event: PurPointerEvent): 
     state.view.offsetY += dy
     effects.push({ type: 'render' })
   } else if (state.resizing && state.resize !== null) {
+    const resize = state.resize
+    if (resize.multi !== undefined) {
+      const start = { x: resize.x, y: resize.y, w: resize.w, h: resize.h }
+      const moveX = (event.clientX - resize.startX) / state.view.scale
+      const moveY = (event.clientY - resize.startY) / state.view.scale
+      const next = resizeRect(resize.handle, start, moveX, moveY)
+      const scaleX = start.w <= 0 ? 1 : next.w / start.w
+      const scaleY = start.h <= 0 ? 1 : next.h / start.h
+      const scale = resize.handle === 'e' || resize.handle === 'w' || resize.handle === 'nw' || resize.handle === 'sw'
+        ? scaleX
+        : resize.handle === 'n' || resize.handle === 's' || resize.handle === 'ne' || resize.handle === 'se'
+          ? scaleY
+          : (Math.abs(moveX) >= Math.abs(moveY) ? scaleX : scaleY)
+      const safeScale = scale > 0 ? scale : 1
+      const anchorX = resize.handle.includes('w') ? start.x + start.w : start.x
+      const anchorY = resize.handle.includes('n') ? start.y + start.h : start.y
+      for (const item of resize.multi) {
+        item.element.x = anchorX + (item.x - anchorX) * safeScale - item.parentX
+        item.element.y = anchorY + (item.y - anchorY) * safeScale - item.parentY
+        item.element.w = item.w * safeScale
+        item.element.h = item.h * safeScale
+        scaleGroupContents(item.element, safeScale)
+      }
+      state.snapGuides = { x: null, y: null }
+      effects.push({ type: 'render' })
+      return effects
+    }
     const site = findElement(state.elements, state.resize.elementId)
     if (site !== null && site.element.type !== 'line') {
       const moveX = (event.clientX - state.resize.startX) / state.view.scale
@@ -256,7 +301,11 @@ export function pointerMove(tools: PurControllerTools, event: PurPointerEvent): 
       // and Alt keeps it exactly where the pointer put it.
       state.snapGuides = { x: null, y: null }
       if (event.altKey !== true && next.w > 0 && next.h > 0) {
-        const snapped = snapResize(state, site.element.id, next, state.resize.handle, snapPixels(tools))
+        // Snapping an image edge after the aspect lock would change only one
+        // side, so images resize freely and keep their ratio.
+        const snapped = site.element.type === 'image'
+          ? { x: null, y: null }
+          : snapResize(state, site.element.id, next, state.resize.handle, snapPixels(tools))
         if (snapped.x !== null) {
           if (state.resize.handle === 'w' || state.resize.handle === 'nw' || state.resize.handle === 'sw') {
             site.element.x = (site.element.x ?? 0) + snapped.x.delta
@@ -264,7 +313,7 @@ export function pointerMove(tools: PurControllerTools, event: PurPointerEvent): 
           } else {
             site.element.w = (site.element.w ?? 0) + snapped.x.delta
           }
-          state.snapGuides.x = snapped.x.guide
+          if (tools.options.showGuides) state.snapGuides.x = snapped.x.guide
         }
         if (snapped.y !== null) {
           if (state.resize.handle === 'n' || state.resize.handle === 'nw' || state.resize.handle === 'ne') {
@@ -273,7 +322,7 @@ export function pointerMove(tools: PurControllerTools, event: PurPointerEvent): 
           } else {
             site.element.h = (site.element.h ?? 0) + snapped.y.delta
           }
-          state.snapGuides.y = snapped.y.guide
+          if (tools.options.showGuides) state.snapGuides.y = snapped.y.guide
         }
       }
     }
@@ -292,7 +341,7 @@ export function pointerMove(tools: PurControllerTools, event: PurPointerEvent): 
           if (site === null || site.element.type === 'line') continue
           site.element.x = (site.element.x ?? 0) + snap.x.delta
         }
-        state.snapGuides.x = snap.x.guide
+        if (tools.options.showGuides) state.snapGuides.x = snap.x.guide
       }
       if (snap.y !== null) {
         for (const entry of state.dragStart.elements) {
@@ -301,7 +350,7 @@ export function pointerMove(tools: PurControllerTools, event: PurPointerEvent): 
           if (site === null || site.element.type === 'line') continue
           site.element.y = (site.element.y ?? 0) + snap.y.delta
         }
-        state.snapGuides.y = snap.y.guide
+        if (tools.options.showGuides) state.snapGuides.y = snap.y.guide
       }
     }
     effects.push({ type: 'render' })
@@ -390,4 +439,21 @@ function cursorForHandle(handle: PurResizeHandle): string {
   if (handle === 'e' || handle === 'w') return 'ew-resize'
   if (handle === 'nw' || handle === 'se') return 'nwse-resize'
   return 'nesw-resize'
+}
+
+/**
+ * Scale a group's children with the group itself, preserving their relative
+ * positions and sizes.
+ * @param element - the element whose contents scale.
+ * @param scale - positive scale factor.
+ */
+function scaleGroupContents(element: PurElement, scale: number): void {
+  if (element.type !== 'group') return
+  for (const child of element.children) {
+    child.x = (child.x ?? 0) * scale
+    child.y = (child.y ?? 0) * scale
+    child.w = (child.w ?? 0) * scale
+    child.h = (child.h ?? 0) * scale
+    scaleGroupContents(child, scale)
+  }
 }

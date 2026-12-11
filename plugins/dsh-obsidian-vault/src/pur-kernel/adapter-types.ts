@@ -59,6 +59,8 @@ export interface PurMenuHost {
   addNoteLink(at: PurMenuPoint): void
   /** Import a local image file at the point. */
   importLocal(at: PurMenuPoint): void
+  /** Paste one or more images from the OS clipboard at the point. */
+  pasteImage(at: PurMenuPoint): void
   /** Import a YAML/IR file at the point. */
   importIr(at: PurMenuPoint): void
   /** Import a PureRef \.pur\ document at one canvas point. */

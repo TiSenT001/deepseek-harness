@@ -18,7 +18,9 @@ import {
 import type { PurController, PurControllerEffect, PurMenuPoint, PurNoteRawOptions } from '../../pur-kernel/index.ts'
 import type { PurNoteSummary } from './loader.ts'
 import { storeImage } from '../api.ts'
-import { thumbnailOf } from './loader.ts'
+import { fetchPurRemoteImage, purAssetUrl } from '../api-vault.ts'
+import { imagePixelSize, thumbnailOf } from './loader.ts'
+import { imageCardSize } from './image-layout.ts'
 
 /** What the paste/drop flows need from the pane. */
 export interface PurInsertDeps {
@@ -93,7 +95,7 @@ export function pasteIntoCanvas(controller: PurController, event: ClipboardEvent
   const spec = classifyPasteText(text, imageItem !== undefined)
   switch (spec.kind) {
     case 'image-url':
-      deps.run(controller.insertImage(at.x, at.y, spec.url))
+      void insertImageUrl(controller, spec.url, at.x, at.y, deps)
       return
     case 'fetch-url':
       deps.run(controller.insertNoteLink(at.x, at.y, spec.url, deps.webLinkCard))
@@ -151,7 +153,7 @@ export function dropIntoCanvas(controller: PurController, event: DragEvent, deps
       void insertNote(controller, at, spec.linkText, spec.linkText, NOTE_RAW_WIKI, deps)
       return
     case 'image-url':
-      deps.run(controller.insertImage(at.x, at.y, spec.url))
+      void insertImageUrl(controller, spec.url, at.x, at.y, deps)
       return
     case 'video-url':
     case 'web-url':
@@ -176,7 +178,7 @@ export function insertUrlInput(controller: PurController, at: PurMenuPoint, valu
   const spec = classifyUrlInput(value)
   switch (spec.kind) {
     case 'image-url':
-      deps.run(controller.insertImage(at.x, at.y, spec.url))
+      void insertImageUrl(controller, spec.url, at.x, at.y, deps)
       return
     case 'web-url':
       deps.run(controller.insertNoteLink(at.x, at.y, spec.url, deps.webLinkCard))
@@ -210,7 +212,38 @@ async function insertStoredImage(
   const thumbData = await thumbnailOf(dataURL).catch(() => null)
   const thumb = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
   const thumbRef = thumb.length === 0 ? undefined : thumb
+  const size = imageCardSize(await imagePixelSize(dataURL) ?? { w: 0, h: 0 })
   deps.run(path.length === 0
-    ? controller.insertImage(x, y, '', dataURL, thumbRef)
-    : controller.insertImage(x, y, path, undefined, thumbRef))
+    ? controller.insertImage(x, y, '', dataURL, thumbRef, size)
+    : controller.insertImage(x, y, path, undefined, thumbRef, size))
+}
+
+/**
+ * Insert an image URL after the browser reports its natural size.
+ * @param controller - the canvas controller.
+ * @param url - image URL or data URL.
+ * @param x - world x. @param y - world y.
+ * @param deps - effect drain.
+ */
+async function insertImageUrl(
+  controller: PurController,
+  url: string,
+  x: number,
+  y: number,
+  deps: PurInsertDeps,
+): Promise<void> {
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const remote = await fetchPurRemoteImage(url)
+      const pixels = remote.width !== undefined && remote.height !== undefined
+        ? { w: remote.width, h: remote.height }
+        : await imagePixelSize(purAssetUrl(remote.ref)).catch(() => null)
+      deps.run(controller.insertImage(x, y, remote.ref, undefined, undefined, imageCardSize(pixels ?? { w: 0, h: 0 })))
+      return
+    } catch {
+      // Fall through to the direct URL: the renderer will show its placeholder.
+    }
+  }
+  const pixels = await imagePixelSize(url).catch(() => null)
+  deps.run(controller.insertImage(x, y, url, undefined, undefined, imageCardSize(pixels ?? { w: 0, h: 0 })))
 }

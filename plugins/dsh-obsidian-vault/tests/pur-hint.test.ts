@@ -38,11 +38,11 @@ test('a group offers group editing', () => {
 })
 
 test('an image without a link offers the preview', () => {
-  assert.equal(canvasHintFor(elementOf('image'), t), 'canvasHintPreview')
+  assert.equal(canvasHintFor(elementOf('image'), t), 'canvasHintImage')
 })
 
-test('an image with a link offers opening the link', () => {
-  assert.equal(canvasHintFor(elementOf('image', { link: 'https://example.com' }), t), 'canvasHintLink')
+test('an image with a link still offers canvas focus', () => {
+  assert.equal(canvasHintFor(elementOf('image', { link: 'https://example.com' }), t), 'canvasHintImage')
 })
 
 test('a note link offers opening the link', () => {

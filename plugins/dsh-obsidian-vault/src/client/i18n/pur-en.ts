@@ -41,6 +41,8 @@ export const PUR_EN: Record<keyof typeof PUR_ZH, string> = {
   'pur.addCodeNodes': 'Add Code Nodes',
   'pur.import': 'Import',
   'pur.importLocal': 'Import Local Files',
+  'pur.importPaste': 'Paste Image from Clipboard',
+  'pur.pasteNoImage': 'No image in the clipboard, or clipboard access was denied',
   'pur.importIr': 'Import UAsset IR',
   'pur.importCanvas': 'Import JSON Canvas (.canvas)',
   'pur.importNet': 'Import Web Data / Link',

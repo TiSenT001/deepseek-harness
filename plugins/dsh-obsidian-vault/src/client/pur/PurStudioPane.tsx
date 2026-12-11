@@ -9,18 +9,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PurController, createElementId, elementAt, executeEffects, pushHistory, screenToWorld } from '../../pur-kernel/index.ts'
 import type { PurElement } from '../../pur-kernel/index.ts'
-import type { PurControllerEffect, PurControllerEnv, PurMenuContext, PurPointerEvent, PurRenderPreferences } from '../../pur-kernel/index.ts'
+import type { PurControllerEffect, PurControllerEnv, PurMenuContext, PurPointerEvent } from '../../pur-kernel/index.ts'
 import type { Translate } from '../i18n.ts'
 import { createPurMenuHost, exportSelectedText } from './host.ts'
 import type { PurMenuHostDeps } from './host.ts'
 import { purBundles } from './labels.ts'
 import { PurImageCache, loadStudioDocument, resolveNoteLink, saveStudioDocument } from './loader.ts'
-import { fetchPurClientSettings, runPurCode } from '../api-vault.ts'
+import { runPurCode } from '../api-vault.ts'
 import { canvasHintFor } from './hint.ts'
 import { fetchCodeSnippets, fetchOpenPrograms, saveCodeSnippet } from '../api.ts'
 import type { CodeSnippetDto } from '../api.ts'
 import { refreshNoteLinks } from './refresh-links.ts'
-import { VaultWriteConflict } from '../api.ts'
 import { css, LoadingState, useAsk } from '../ui/kit/index.ts'
 import type { PurMenuState } from './menu.tsx'
 import type { PurOpenDestination } from '../../pur-kernel/index.ts'
@@ -31,6 +30,8 @@ import { pointerEventOf } from './pane-events.ts'
 import { startPurPaintLoop, wirePurPaneDrop, wirePurPaneWheel } from './pane-paint.ts'
 import { pasteIntoCanvas } from './paste-drop.ts'
 import type { PurInsertDeps } from './paste-drop.ts'
+import { usePurClientSettings } from './pane-settings.ts'
+import { usePurScheduledSave } from './pane-save.ts'
 import { createPurSink } from './sink.ts'
 
 /** Props for {@link PurStudioPane}. */
@@ -41,32 +42,6 @@ export interface PurStudioPaneProps {
   readonly path: string
   /** Open another vault path; newly created canvases navigate to themselves. */
   readonly onOpenPath?: (path: string, destination?: PurOpenDestination) => void
-}
-
-// Defaults used until the Host answers with the configured settings.
-const DEFAULT_CLIENT_SETTINGS = {
-  runTimeoutMs: 1500,
-  saveDelayMs: 400,
-  largeCanvasHintMb: 4,
-  showGrid: true,
-  allowCodeExecution: true,
-  exportScale: 1,
-  exportTransparent: true,
-  exportJpgQuality: 0.9,
-  gridOpacity: 1,
-  snapEnabled: true,
-  snapDistance: 8,
-  autoPanMaxSpeed: 12,
-  lineHitTolerance: 25,
-}
-
-/**
- * Render preferences derived from the configured grid visibility.
- * @param showGrid - whether the grid is drawn.
- * @returns the render preferences.
- */
-function preferencesOf(showGrid: boolean, gridOpacity: number): PurRenderPreferences {
-  return { backgroundColor: 'transparent', gridColor: '#333333', showGrid, gridOpacity }
 }
 
 /**
@@ -129,30 +104,8 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
   const dialogRef = useRef(false)
   // Code nodes currently being evaluated; the paint loop reads this set per frame.
   const runningIdsRef = useRef(new Set<string>())
-  const [clientSettings, setClientSettings] = useState(DEFAULT_CLIENT_SETTINGS)
-  const clientSettingsRef = useRef(DEFAULT_CLIENT_SETTINGS)
-  useEffect(() => {
-    clientSettingsRef.current = clientSettings
-    // Canvas behaviour is read from the controller's shared options object, so a
-    // saved change reaches an already-open canvas without recreating it.
-    const controller = controllerRef.current
-    if (controller !== null) {
-      controller.canvasOptions.snapEnabled = clientSettings.snapEnabled
-      controller.canvasOptions.snapDistance = clientSettings.snapDistance
-      controller.canvasOptions.autoPanMaxSpeed = clientSettings.autoPanMaxSpeed
-      controller.canvasOptions.lineHitTolerance = clientSettings.lineHitTolerance
-      dirtyRef.current = true
-    }
-  }, [clientSettings])
-  useEffect(() => {
-    void fetchPurClientSettings().then((next) => setClientSettings(next)).catch(() => undefined)
-  }, [])
-  const preferences = useMemo(
-    () => preferencesOf(clientSettings.showGrid, clientSettings.gridOpacity),
-    [clientSettings.showGrid, clientSettings.gridOpacity],
-  )
   const dirtyRef = useRef(true)
-  const saveTimerRef = useRef<number | null>(null)
+  const { clientSettingsRef, preferences } = usePurClientSettings(controllerRef, dirtyRef)
   const noticeTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -165,24 +118,25 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3000)
   }, [])
 
-  const scheduleSave = useCallback(() => {
-    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null
-      const controller = controllerRef.current
-      if (controller === null) return
-      const document = { elements: controller.state.elements, viewState: controller.state.view }
-void saveStudioDocument(path, document).catch(async (error: unknown) => {
-        if (error instanceof VaultWriteConflict) {
-          const overwrite = await ask.askConfirm(`${t('pur.saveConflictTitle')}\n\n${t('pur.saveConflictBody')}`)
-          if (overwrite) await saveStudioDocument(path, document, true).catch(() => showNotice(t('pur.saveFailed')))
-          else showNotice(t('pur.saveConflictKept'))
-          return
-        }
-        showNotice(t('pur.saveFailed'))
-      })
-    }, clientSettingsRef.current.saveDelayMs)
-  }, [path, t, showNotice])
+  const { schedule: scheduleSave, saveNow } = usePurScheduledSave({
+    path,
+    t,
+    askConfirm: ask.askConfirm,
+    showNotice,
+    controllerRef,
+    clientSettingsRef,
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        saveNow()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [saveNow])
 
   const sink = useMemo(
     () =>
@@ -355,13 +309,9 @@ void saveStudioDocument(path, document).catch(async (error: unknown) => {
     })
     return () => {
       cancelled = true
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current)
-        saveTimerRef.current = null
-      }
       const controller = controllerRef.current
-      if (controller !== null) {
-        // Best-effort flush of the outgoing document.
+      if (controller !== null && clientSettingsRef.current.autoSaveEnabled) {
+        // Best-effort flush of the outgoing document when autosave is on.
         void saveStudioDocument(path, { elements: controller.state.elements, viewState: controller.state.view }).catch(() => undefined)
       }
     }

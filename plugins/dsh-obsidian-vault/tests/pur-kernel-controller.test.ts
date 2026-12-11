@@ -92,3 +92,20 @@ test('controller undo/redo facade swaps the tree and clears the selection', () =
   assert.deepEqual(controller.state.elements, [textAt(1)])
   assert.equal(controller.state.selectedIds.size, 0)
 })
+
+test('insertImage uses the supplied source aspect instead of 300x200', () => {
+  const controller = new PurController(envOf(), LABELS, [])
+  controller.insertImage(10, 20, 'wide.png', undefined, undefined, { w: 360, h: 180 })
+  controller.insertImage(20, 30, 'tall.png', undefined, undefined, { w: 120, h: 480 })
+  assert.deepEqual(controller.state.elements.map((element) => [element.w, element.h]), [[360, 180], [120, 480]])
+})
+test('double-clicking an image frames it on the canvas instead of opening it', () => {
+  const image: PurElement = { id: 'img', type: 'image', x: 100, y: 100, w: 200, h: 100, original: 'pur-asset:x.png', rotation: 0, opacity: 1 }
+  const controller = new PurController(envOf(), LABELS, [image])
+  const effects = controller.doubleClick({ clientX: 150, clientY: 150, rectLeft: 0, rectTop: 0, button: 0, ctrlKey: false, metaKey: false, shiftKey: false })
+  assert.deepEqual(effects.map((effect) => effect.type), ['render', 'save'])
+  assert.deepEqual([...controller.state.selectedIds], ['img'])
+  assert.equal(controller.state.view.scale, 3.52)
+  assert.equal(controller.state.view.offsetX, 400 - 200 * 3.52)
+  assert.equal(controller.state.view.offsetY, 300 - 150 * 3.52)
+})

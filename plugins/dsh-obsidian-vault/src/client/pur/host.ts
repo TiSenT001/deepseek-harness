@@ -24,12 +24,13 @@ import { fetchNote, findEmbeddingNotes, purAssetUrl, saveNote, storeImage } from
 import { findElement } from '../../pur-kernel/index.ts'
 import { bridgeWriteText, deleteCodeSnippet, fetchCodeSnippets, importPurFile, openFileWith, saveCodeSnippet } from '../api.ts'
 import type { ImportedPurElement } from '../api.ts'
-import { thumbnailOf } from './loader.ts'
+import { imagePixelSize, thumbnailOf } from './loader.ts'
+import { gridBounds, imageCardSize, layoutImages } from './image-layout.ts'
 import { purReader } from './labels.ts'
 import { PurImageCache, fetchNoteSummary, resolveNoteLink } from './loader.ts'
 import { fileToDataURL, insertUrlInput } from './paste-drop.ts'
 import { openPurLink } from './sink.ts'
-import { runPurCode } from '../api-vault.ts'
+import { fetchPurRemoteImage, runPurCode } from '../api-vault.ts'
 import type { PurEditorKind } from './sink.ts'
 
 /** Background of an imported note card, matching the canvas default. */
@@ -216,14 +217,23 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 function pickFile(accept: string, consume: (file: File) => Promise<void>): void {
+  pickFiles(accept, async (files) => {
+    const file = files[0]
+    if (file !== undefined) await consume(file)
+  })
+}
+
+/** Open the OS picker for one or more files. */
+function pickFiles(accept: string, consume: (files: File[]) => Promise<void>): void {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = accept
+  input.multiple = true
   input.style.display = 'none'
   input.addEventListener('change', () => {
-    const file = input.files?.[0]
+    const files = Array.from(input.files ?? [])
     input.remove()
-    if (file !== undefined) void consume(file)
+    if (files.length > 0) void consume(files)
   })
   document.body.appendChild(input)
   input.click()
@@ -236,6 +246,49 @@ async function insertPickedNote(deps: PurMenuHostDeps, at: { x: number; y: numbe
   const note = await fetchNoteSummary(picked)
   if (note === null) deps.run(deps.controller.insertNoteLink(at.x, at.y, picked, picked.replace(/\.md$/i, '')))
   else deps.run(deps.controller.insertNoteLink(at.x, at.y, note.path, note.title === '' ? picked : note.title, note.content, NOTE_RAW_PICKER))
+}
+
+/**
+ * Import one or more pictures at their source aspect ratio, packed into a grid
+ * centred on the drop point.
+ * @param deps - pane context.
+ * @param at - world drop point.
+ * @param files - picked image files.
+ */
+async function insertPickedImages(deps: PurMenuHostDeps, at: { x: number; y: number }, files: readonly File[]): Promise<void> {
+  const prepared: Array<{
+    readonly path: string
+    readonly dataURL: string
+    readonly thumb: string | undefined
+    readonly size: { readonly w: number; readonly h: number }
+  }> = []
+  for (const file of files) {
+    const dataURL = await fileToDataURL(file)
+    const pixels = await imagePixelSize(dataURL)
+    const size = imageCardSize(pixels ?? { w: 0, h: 0 })
+    const path = await storeImage(file.name, dataURL).catch(() => '')
+    // Store a small copy too: a zoomed-out board draws it instead of decoding
+    // the full picture for a few dozen pixels.
+    const thumbData = await thumbnailOf(dataURL).catch(() => null)
+    const thumbStored = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
+    prepared.push({
+      path,
+      dataURL,
+      thumb: thumbStored.length === 0 ? undefined : thumbStored,
+      size,
+    })
+  }
+  const cells = layoutImages(prepared.map((item) => item.size))
+  const bounds = gridBounds(cells)
+  const originX = at.x - bounds.w / 2
+  const originY = at.y - bounds.h / 2
+  for (const [index, item] of prepared.entries()) {
+    const cell = cells[index]
+    if (cell === undefined) continue
+    deps.run(item.path.length === 0
+      ? deps.controller.insertImage(originX + cell.x, originY + cell.y, '', item.dataURL, item.thumb, { w: cell.w, h: cell.h })
+      : deps.controller.insertImage(originX + cell.x, originY + cell.y, item.path, undefined, item.thumb, { w: cell.w, h: cell.h }))
+  }
 }
 
 /**
@@ -281,18 +334,8 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
     },
     newCanvas: () => void writeFreshDocument(deps()),
     addNoteLink: (at) => void insertPickedNote(deps(), at),
-    importLocal: (at) => pickFile('image/*', async (file) => {
-      const dataURL = await fileToDataURL(file)
-      const path = await storeImage(file.name, dataURL).catch(() => '')
-      // Store a small copy too: a zoomed-out board draws it instead of decoding
-      // the full picture for a few dozen pixels.
-      const thumbData = await thumbnailOf(dataURL).catch(() => null)
-      const thumbStored = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
-      const thumb = thumbStored.length === 0 ? undefined : thumbStored
-      deps().run(path.length === 0
-        ? deps().controller.insertImage(at.x, at.y, '', dataURL, thumb)
-        : deps().controller.insertImage(at.x, at.y, path, undefined, thumb))
-    }),
+    importLocal: (at) => pickFiles('image/*', (files) => insertPickedImages(deps(), at, files)),
+    pasteImage: (at) => void pasteClipboardImages(deps(), at),
     importPur: (at) => {
       const d = deps()
       pickFile('.pur,.purz', async (file) => {
@@ -365,7 +408,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
       const d = deps()
       void d.promptText(d.t('pur.importNet'), '').then((value) => {
         if (value === null) return
-        insertUrlInput(d.controller, at, value, { webLinkCard: d.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: d.run })
+        void insertRemoteUrl(d, at, value)
       })
     },
     savePur: () => {
@@ -504,4 +547,61 @@ function findImageElement(elements: readonly PurElement[], id: string): PurEleme
     }
   }
   return undefined
+}
+
+/**
+ * Read image blobs from the OS clipboard and insert them with the same aspect
+ * and grid rules as the local-file import.
+ * @param deps - pane context.
+ * @param at - world drop point.
+ */
+async function pasteClipboardImages(deps: PurMenuHostDeps, at: { x: number; y: number }): Promise<void> {
+  const clipboard = navigator.clipboard
+  if (clipboard?.read === undefined) {
+    deps.notice(deps.t('pur.pasteNoImage'))
+    return
+  }
+  try {
+    const items = await clipboard.read()
+    const files: File[] = []
+    for (const [index, item] of items.entries()) {
+      const type = item.types.find((candidate) => candidate.startsWith('image/'))
+      if (type === undefined) continue
+      const blob = await item.getType(type)
+      const extension = type.slice(type.indexOf('/') + 1).replace(/[^a-z0-9]+/gi, '') || 'png'
+      files.push(new File([blob], `clipboard-${index}.${extension}`, { type }))
+    }
+    if (files.length === 0) {
+      deps.notice(deps.t('pur.pasteNoImage'))
+      return
+    }
+    await insertPickedImages(deps, at, files)
+  } catch {
+    deps.notice(deps.t('pur.pasteNoImage'))
+  }
+}
+/**
+ * Import a URL as an image. A page URL is reduced to its Open Graph image by
+ * the host; direct image URLs take the same path so hotlink/CORS rules cannot
+ * leave a blank card. Text and pages without an image keep the link card.
+ * @param deps - pane context.
+ * @param at - world point.
+ * @param value - pasted URL.
+ */
+async function insertRemoteUrl(deps: PurMenuHostDeps, at: { x: number; y: number }, value: string): Promise<void> {
+  const text = value.trim()
+  if (!/^https?:\/\//i.test(text)) {
+    insertUrlInput(deps.controller, at, text, { webLinkCard: deps.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: deps.run })
+    return
+  }
+  try {
+    const remote = await fetchPurRemoteImage(text)
+    let pixels = remote.width !== undefined && remote.height !== undefined
+      ? { w: remote.width, h: remote.height }
+      : await imagePixelSize(purAssetUrl(remote.ref)).catch(() => null)
+    if (pixels === null) pixels = { w: 0, h: 0 }
+    deps.run(deps.controller.insertImage(at.x, at.y, remote.ref, undefined, undefined, imageCardSize(pixels)))
+  } catch {
+    insertUrlInput(deps.controller, at, text, { webLinkCard: deps.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: deps.run })
+  }
 }

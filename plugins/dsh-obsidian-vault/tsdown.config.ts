@@ -48,7 +48,7 @@ const clientBundle: UserConfig = {
     entryFileNames: 'client.js',
     banner: 'window.__ModuleLoader__.load({ id: ' + JSON.stringify(PLUGIN_ID) + ', factory: (require) => {',
     footer: 'return module.exports; } });',
-    intro: 'var module = { exports: {} }; var exports = module.exports;',
+    intro: 'var module = { exports: {} }; var exports = module.exports; window.__OV_REQUIRE__ = require;',
     codeSplitting: false,
   },
 }
@@ -90,4 +90,40 @@ const mermaidBundle: UserConfig = {
   outputOptions: { entryFileNames: 'mermaid.js' },
 }
 
-export default [hostBundle, clientBundle, workerBundle, obsidianBundle, mermaidBundle]
+
+/**
+ * Build one package-local lazy chunk. The module loader fetches it from the
+ * owner row's directory and materializes the registered factory.
+ * @param fileName - emitted chunk name and loader chunk id.
+ * @param entry - source entry.
+ */
+function chunkBundle(fileName: string, entry: string): UserConfig {
+  return {
+    entry: { [fileName.replace(/\.js$/, '')]: entry },
+    outDir: 'lib',
+    format: 'cjs',
+    platform: 'browser',
+    dts: false,
+    sourcemap: true,
+    clean: false,
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
+    },
+    deps: {
+      neverBundle: [...CLIENT_EXTERNALS],
+      alwaysBundle: (id: string) => !CLIENT_EXTERNALS.includes(id),
+    },
+    outputOptions: {
+      entryFileNames: fileName,
+      banner: 'window.__ModuleLoader__.load({ id: ' + JSON.stringify(PLUGIN_ID) + ', chunk: ' + JSON.stringify(fileName) + ', factory: (require) => {',
+      footer: 'return module.exports; } });',
+      intro: 'var module = { exports: {} }; var exports = module.exports;',
+      codeSplitting: false,
+    },
+  }
+}
+
+const purChunkBundle = chunkBundle('client.pur.js', 'src/client/pur/pur-chunk.tsx')
+const toolsChunkBundle = chunkBundle('client.tools.js', 'src/client/ui/tools-chunk.tsx')
+
+export default [hostBundle, clientBundle, workerBundle, obsidianBundle, mermaidBundle, purChunkBundle, toolsChunkBundle]

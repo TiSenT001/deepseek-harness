@@ -3,8 +3,8 @@
  * writes one dotted path back into the settings object.
  * @module dsh-obsidian-vault/client/ui/GraphSettingsPanel
  */
-import { useMemo } from 'react'
-import type { GraphSettings } from '../graph/settings'
+import { useEffect, useMemo, useState } from 'react'
+import { DEFAULT_GRAPH_SETTINGS, type GraphSettings } from '../graph/settings'
 import {
   curveFor,
   GRAPH_SCHEMA,
@@ -35,11 +35,30 @@ const GROUP_COLORS = ['#4d6bfe', '#3fb950', '#d29922', '#f85149', '#a371f7', '#3
  * @param props - current settings and change callbacks.
  */
 export function GraphSettingsPanel({ t, settings, onChange, onClose }: GraphSettingsPanelProps): JSX.Element {
+  const [collapsed, setCollapsed] = useState(false)
   return (
     <div className={css.graphPanel} role="dialog" aria-label={t('graphSettings')}>
       <div className={css.graphPanelHead}>
         <strong>{t('graphSettings')}</strong>
         <span className={css.grow} />
+        <button
+          type="button"
+          className={css.iconButton}
+          title={t('resetDefaults')}
+          aria-label={t('resetDefaults')}
+          onClick={() => onChange(DEFAULT_GRAPH_SETTINGS)}
+        >
+          ↺
+        </button>
+        <button
+          type="button"
+          className={css.iconButton}
+          title={collapsed ? t('expand') : t('collapse')}
+          aria-label={collapsed ? t('expand') : t('collapse')}
+          onClick={() => setCollapsed(current => !current)}
+        >
+          {collapsed ? '+' : '−'}
+        </button>
         <button
           type="button"
           className={css.iconButton}
@@ -50,6 +69,7 @@ export function GraphSettingsPanel({ t, settings, onChange, onClose }: GraphSett
           <Icon name="close" />
         </button>
       </div>
+      {collapsed ? null : (
       <div className={css.graphPanelBody}>
         {GRAPH_SCHEMA.map(section => (
           <section key={section.id} className={css.graphPanelSection}>
@@ -114,6 +134,7 @@ export function GraphSettingsPanel({ t, settings, onChange, onClose }: GraphSett
           </section>
         ))}
       </div>
+      )}
     </div>
   )
 }
@@ -161,6 +182,17 @@ function renderControl(
     )
   }
   if (control.kind === 'select') return renderSelect(control, settings, onChange, t)
+  if (control.kind === 'number') {
+    return (
+      <NumberControl
+        key={control.path}
+        control={control}
+        value={typeof value === 'number' ? value : 0}
+        label={label}
+        onChange={(next) => onChange(writePath(settings, control.path, next))}
+      />
+    )
+  }
   if (control.kind === 'range') {
     const current = typeof value === 'number' ? value : control.min
     return (
@@ -183,6 +215,63 @@ function renderControl(
         onChange={(event) => onChange(writePath(settings, control.path, event.target.value))}
       />
     </label>
+  )
+}
+
+/** One free-form number row: a lower bound, no upper bound. */
+function NumberControl({ control, value, label, onChange }: {
+  readonly control: Extract<GraphControl, { readonly kind: 'number' }>
+  readonly value: number
+  readonly label: string
+  readonly onChange: (value: number) => void
+}): JSX.Element {
+  const [draft, setDraft] = useState(String(value))
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (!editing) setDraft(String(value))
+  }, [editing, value])
+  const apply = (raw: string): void => {
+    setDraft(raw)
+    const parsed = Number(raw)
+    if (raw.trim().length === 0 || !Number.isFinite(parsed)) return
+    onChange(Math.max(control.min ?? Number.NEGATIVE_INFINITY, parsed))
+  }
+  const commit = (): void => {
+    const parsed = Number(draft)
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value))
+      return
+    }
+    onChange(Math.max(control.min ?? Number.NEGATIVE_INFINITY, parsed))
+  }
+  return (
+    <div className={css.graphNumberRow}>
+      <span>{label}</span>
+      <input
+        type="number"
+        className={css.graphText}
+        aria-label={label}
+        min={control.min}
+        step={control.step}
+        value={draft}
+        onChange={(event) => apply(event.target.value)}
+        onFocus={() => setEditing(true)}
+        onBlur={() => {
+          setEditing(false)
+          commit()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+            event.currentTarget.blur()
+          } else if (event.key === 'Escape') {
+            setDraft(String(value))
+            event.currentTarget.blur()
+          }
+        }}
+      />
+    </div>
   )
 }
 
@@ -211,6 +300,7 @@ function RangeControl({ control, value, label, onChange }: {
       label={label}
       onChange={onChange}
       format={round}
+      editable
       {...(mapping ?? {})}
     />
   )
