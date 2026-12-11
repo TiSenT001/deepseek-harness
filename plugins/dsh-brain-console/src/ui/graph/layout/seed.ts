@@ -62,6 +62,7 @@ export function seedNodes(
   degreeOf: (node: GraphNode) => number,
   seed?: LayoutSeed,
   attractors?: ReadonlyMap<string, { x: number; y: number; z: number }>,
+  radialTargets?: Float64Array,
 ): SimNode[] {
   const count = Math.max(1, nodes.length)
   const spacing = Math.cbrt(WORLD_SIZE / count) * 0.62
@@ -118,14 +119,17 @@ export function seedNodes(
         z + Math.sin(angle) * spacing * 0.35,
       )
     }
-    // 软模块引力：先落在模块中心附近，再由全量边把跨模块结构连起来。
-    const attractor = attractors?.get(node.id)
-    if (attractor !== undefined) {
-      const spread = Math.max(180, spacing * 12)
+    // 核心-外围分层：按目标半径落在不同壳层，方向随机。
+    const target = radialTargets?.[index]
+    if (target !== undefined) {
+      const theta = hash01(index * 5 + 1) * Math.PI * 2
+      const cosPhi = hash01(index * 5 + 2) * 2 - 1
+      const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi))
+      const radius = target * (0.85 + hash01(index * 5 + 3) * 0.3)
       return place(
-        attractor.x + (hash01(index * 3 + 1) - 0.5) * spread,
-        attractor.y + (hash01(index * 3 + 2) - 0.5) * spread,
-        attractor.z + (hash01(index * 3 + 3) - 0.5) * spread,
+        Math.cos(theta) * sinPhi * radius,
+        cosPhi * radius,
+        Math.sin(theta) * sinPhi * radius,
       )
     }
     // 没有模块中心时均匀随机铺在立方体里，交给力导向自己收簇。

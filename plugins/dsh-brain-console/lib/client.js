@@ -35924,7 +35924,8 @@ void main() {
 					const source = highlighted ? this.colors.edgeActive : pair.color;
 					const weightLift = .5 + .2 * weight;
 					const tierLift = .65 + .15 * pair.tierFactor;
-					const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift);
+					const radialFade = highlighted ? 1 : 1 - .65 * Math.min(1, (Math.hypot(from.x, from.y, from.z) + Math.hypot(to.x, to.y, to.z)) / 2 / 1920);
+					const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift * radialFade);
 					const fade = highlighted ? 1 : dim;
 					const cBase = cursor * 6;
 					bucket.colors[cBase] = source.r * brightness * fade;
@@ -37842,7 +37843,7 @@ void main() {
 			return maxX - minX + (maxY - minY) + (maxZ - minZ) < 1 ? void 0 : seed;
 		}
 		/** 黄金角，用于球面方向与邻居偏移。 */
-		const GOLDEN_ANGLE$1 = 2.399963229728653;
+		const GOLDEN_ANGLE = 2.399963229728653;
 		/** 确定性 0…1 伪随机（整数 hash），避免使用 Math.random 导致每次布局不同。 */
 		function hash01(value) {
 			let x = Math.imul(value ^ 2654435769, 2246822507);
@@ -37859,7 +37860,7 @@ void main() {
 		* @param degreeOf - 可见度数（只统计当前显示的边）
 		* @returns 带初始坐标、零速度与半径的仿真节点
 		*/
-		function seedNodes(nodes, edges, degreeOf, seed, attractors) {
+		function seedNodes(nodes, edges, degreeOf, seed, attractors, radialTargets) {
 			const count = Math.max(1, nodes.length);
 			const spacing = Math.cbrt(WORLD_SIZE / count) * .62;
 			const neighbours = /* @__PURE__ */ new Map();
@@ -37908,13 +37909,16 @@ void main() {
 					const x = anchors.reduce((sum, point) => sum + point.x, 0) / anchors.length;
 					const y = anchors.reduce((sum, point) => sum + point.y, 0) / anchors.length;
 					const z = anchors.reduce((sum, point) => sum + point.z, 0) / anchors.length;
-					const angle = index * GOLDEN_ANGLE$1;
+					const angle = index * GOLDEN_ANGLE;
 					return place(x + Math.cos(angle) * spacing * .35, y + Math.sin(angle * 1.7) * spacing * .3, z + Math.sin(angle) * spacing * .35);
 				}
-				const attractor = attractors?.get(node.id);
-				if (attractor !== void 0) {
-					const spread = Math.max(180, spacing * 12);
-					return place(attractor.x + (hash01(index * 3 + 1) - .5) * spread, attractor.y + (hash01(index * 3 + 2) - .5) * spread, attractor.z + (hash01(index * 3 + 3) - .5) * spread);
+				const target = radialTargets?.[index];
+				if (target !== void 0) {
+					const theta = hash01(index * 5 + 1) * Math.PI * 2;
+					const cosPhi = hash01(index * 5 + 2) * 2 - 1;
+					const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+					const radius = target * (.85 + hash01(index * 5 + 3) * .3);
+					return place(Math.cos(theta) * sinPhi * radius, cosPhi * radius, Math.sin(theta) * sinPhi * radius);
 				}
 				const spread = spacing * Math.cbrt(count) * 1.5;
 				return place((hash01(index * 3 + 1) - .5) * spread, (hash01(index * 3 + 2) - .5) * spread, (hash01(index * 3 + 3) - .5) * spread);
@@ -37939,8 +37943,10 @@ void main() {
 			alphaTarget = 0;
 			/** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
 			attractors;
-			/** 初始种子平均半径 × 2.2：拖拽/斥力不允许把图撑得比这更散。 */
-			containRadius;
+			/** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
+			radialTargets;
+			/** 外层叶子的软边界。 */
+			outerRadius;
 			centerStrength = 0;
 			chargeStrength = 0;
 			/** 轴投影强度 0…1：0 等于纯力导向，1 表示 X 完全由字段决定。 */
@@ -37963,7 +37969,19 @@ void main() {
 					degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
 					degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
 				}
-				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, attractors);
+				const ranked = [...nodes].sort((left, right) => (left.degree ?? 0) - (right.degree ?? 0));
+				const rankOf = /* @__PURE__ */ new Map();
+				ranked.forEach((node, index) => {
+					rankOf.set(node.id, ranked.length <= 1 ? 1 : index / (ranked.length - 1));
+				});
+				const radialTargets = new Float64Array(nodes.length);
+				nodes.forEach((node, index) => {
+					const rank = rankOf.get(node.id) ?? 0;
+					radialTargets[index] = 220 + Math.pow(1 - rank, 1.5) * 1700;
+				});
+				this.radialTargets = radialTargets;
+				this.outerRadius = 1920;
+				this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, void 0, this.radialTargets);
 				this.byId = new Map(this.nodes.map((node) => [node.id, node]));
 				this.radiusOf = (index) => this.nodes[index]?.radius ?? 0;
 				this.interval = tickIntervalMs(this.nodes.length);
@@ -37979,9 +37997,6 @@ void main() {
 					}
 					this.attractors = values;
 				}
-				let seedRadius = 0;
-				for (const node of this.nodes) seedRadius += Math.hypot(node.x, node.y, node.z);
-				this.containRadius = Math.max(500, seedRadius / Math.max(1, this.nodes.length) * 2.4);
 				this.alphaDecay = this.nodes.length > 5e3 ? 1 - Math.pow(.001, 1 / 40) : this.nodes.length > 2e3 ? 1 - Math.pow(.001, 1 / 120) : ALPHA_DECAY;
 				this.links = [];
 				const forceEdges = edges.length > 12e3 ? [...edges].sort((left, right) => right.weight - left.weight).slice(0, 8e3) : edges;
@@ -38042,6 +38057,16 @@ void main() {
 						node.vy += (this.attractors[base + 1] - node.y) * pull;
 						node.vz += (this.attractors[base + 2] - node.z) * pull;
 					}
+				}
+				const radialPull = .045 * alpha;
+				for (let index = 0; index < nodes.length; index += 1) {
+					const node = nodes[index];
+					const radius = Math.hypot(node.x, node.y, node.z);
+					if (radius < 1) continue;
+					const delta = (this.radialTargets[index] - radius) * radialPull;
+					node.vx += node.x / radius * delta;
+					node.vy += node.y / radius * delta;
+					node.vz += node.z / radius * delta;
 				}
 				if (this.centerStrength !== 0) for (const node of nodes) {
 					node.vx -= node.x * this.centerStrength * alpha;
@@ -38104,7 +38129,7 @@ void main() {
 					}
 				}
 				if (nodes.length > 0) {
-					const limit = this.containRadius;
+					const limit = this.outerRadius * 1.25;
 					for (const node of nodes) {
 						const radius = Math.hypot(node.x, node.y, node.z);
 						if (radius <= limit) continue;
@@ -38264,76 +38289,6 @@ void main() {
 				}, []),
 				positionOf: (0, react.useCallback)((id) => simRef.current?.nodes.find((node) => node.id === id), []),
 				isCooling: (0, react.useCallback)(() => simRef.current?.cooling === true, [])
-			};
-		}
-		//#endregion
-		//#region src/ui/graph/modules.ts
-		/** 模块中心所在球面半径。 */
-		const CLUSTER_SPHERE_RADIUS = 1700;
-		/** 黄金角，用于把模块中心铺到球面。 */
-		const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-		/** 最多保留的模块数，其余并入「其他」。 */
-		const MAX_MODULES = 11;
-		/**
-		* 节点 id → 模块名：code 取路径第一段，其余取节点类型。
-		* @param id - 节点 id
-		* @returns 模块名
-		*/
-		function moduleOf(id) {
-			const colon = id.indexOf(":");
-			if (colon < 0) return "其他";
-			const prefix = id.slice(0, colon);
-			const rest = id.slice(colon + 1);
-			if (prefix === "code") {
-				const segment = rest.split(".")[0] ?? "";
-				return segment.length > 0 ? `code/${segment}` : "code";
-			}
-			if (prefix === "note") return "note";
-			return prefix;
-		}
-		/**
-		* 把节点分模块并摆到网格上。
-		* @param nodes - 全量节点
-		* @returns 分团结果
-		*/
-		function buildModules(nodes) {
-			const counts = /* @__PURE__ */ new Map();
-			const of = /* @__PURE__ */ new Map();
-			for (const node of nodes) {
-				const name = moduleOf(node.id);
-				of.set(node.id, name);
-				counts.set(name, (counts.get(name) ?? 0) + 1);
-			}
-			const names = [...counts.entries()].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1));
-			const keep = new Set(names.slice(0, MAX_MODULES - 1).map(([name]) => name));
-			const keptCounts = /* @__PURE__ */ new Map();
-			for (const [name, count] of names) {
-				const group = keep.has(name) ? name : "其他";
-				keptCounts.set(group, (keptCounts.get(group) ?? 0) + count);
-			}
-			for (const [id, name] of of) if (!keep.has(name)) of.set(id, "其他");
-			const kept = [...keptCounts.entries()].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1));
-			const total = Math.max(1, kept.length);
-			const list = kept.map(([name, count], index) => {
-				const y = 1 - 2 * (index + .5) / total;
-				const ring = Math.sqrt(Math.max(0, 1 - y * y));
-				const angle = GOLDEN_ANGLE * index;
-				const reach = CLUSTER_SPHERE_RADIUS + Math.sqrt(count) * 12;
-				return {
-					name,
-					count,
-					center: {
-						x: Math.cos(angle) * ring * reach,
-						y: y * reach,
-						z: Math.sin(angle) * ring * reach
-					},
-					radius: Math.min(520, 110 + 6.5 * Math.sqrt(count))
-				};
-			});
-			return {
-				of,
-				list,
-				byName: new Map(list.map((item) => [item.name, item]))
 			};
 		}
 		//#endregion
@@ -38700,16 +38655,6 @@ void main() {
 			const [settings, setSettings] = (0, react.useState)(loadGraphSettings);
 			const data = useGraphData();
 			const palette = usePalette();
-			const modules = (0, react.useMemo)(() => data.sample === null ? null : buildModules(data.sample.nodes), [data.sample]);
-			const attractors = (0, react.useMemo)(() => {
-				if (data.sample === null || modules === null) return void 0;
-				const map = /* @__PURE__ */ new Map();
-				for (const node of data.sample.nodes) {
-					const module = modules.byName.get(modules.of.get(node.id) ?? "");
-					if (module !== void 0) map.set(node.id, module.center);
-				}
-				return map;
-			}, [data.sample, modules]);
 			const [types, setTypes] = (0, react.useState)([]);
 			const [relations, setRelations] = (0, react.useState)([]);
 			const [networks, setNetworks] = (0, react.useState)([]);
@@ -38739,8 +38684,7 @@ void main() {
 			const layout = useGraphLayout({
 				nodes: visible.nodes,
 				edges: visible.edges,
-				forces: settings.forces,
-				attractors
+				forces: settings.forces
 			});
 			const visibleIds = (0, react.useMemo)(() => new Set(visible.nodes.map((node) => node.id)), [visible.nodes]);
 			const visiblePoints = (0, react.useCallback)(() => layout.positionsRef.current.filter((node) => visibleIds.has(node.id)), [layout.positionsRef, visibleIds]);

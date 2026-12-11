@@ -13,7 +13,6 @@ import { GraphToolbar } from './graph/GraphToolbar.tsx'
 import { BackIcon, PanelIcon } from './graph/icons.tsx'
 import { DEFAULT_FORCES } from './graph/layout/forces.ts'
 import { useGraphLayout } from './graph/layout/useLayout.ts'
-import { buildModules } from './graph/modules.ts'
 import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
 import { useOrbitCamera } from './graph/useOrbitCamera.ts'
@@ -46,20 +45,6 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const [settings, setSettings] = useState<GraphSettings>(loadGraphSettings)
   const data = useGraphData()
   const palette = usePalette()
-  const modules = useMemo(
-    () => (data.sample === null ? null : buildModules(data.sample.nodes)),
-    [data.sample],
-  )
-  // 每个节点一个软模块中心；全图仍是一张连续图。
-  const attractors = useMemo(() => {
-    if (data.sample === null || modules === null) return undefined
-    const map = new Map<string, { x: number; y: number; z: number }>()
-    for (const node of data.sample.nodes) {
-      const module = modules.byName.get(modules.of.get(node.id) ?? '')
-      if (module !== undefined) map.set(node.id, module.center)
-    }
-    return map
-  }, [data.sample, modules])
 
   const [types, setTypes] = useState<readonly string[]>([])
   const [relations, setRelations] = useState<readonly string[]>([])
@@ -89,7 +74,6 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     nodes: visible.nodes,
     edges: visible.edges,
     forces: settings.forces,
-    attractors,
   })
   const visibleIds = useMemo(
     () => new Set(visible.nodes.map((node) => node.id)),

@@ -73,8 +73,10 @@ export class Simulation {
   private alphaTarget = 0
   /** 每个节点的软模块中心（xyz 连续存储）；null 表示纯力导向。 */
   private readonly attractors: Float64Array | null
-  /** 初始种子平均半径 × 2.2：拖拽/斥力不允许把图撑得比这更散。 */
-  private readonly containRadius: number
+  /** 每个节点的目标壳层半径：hub 在内、叶子在外。 */
+  private readonly radialTargets: Float64Array
+  /** 外层叶子的软边界。 */
+  private readonly outerRadius: number
   private centerStrength = 0
   private chargeStrength = 0
   /** 轴投影强度 0…1：0 等于纯力导向，1 表示 X 完全由字段决定。 */
@@ -104,7 +106,19 @@ export class Simulation {
       degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
       degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
     }
-    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, attractors)
+    const ranked = [...nodes].sort((left, right) => (left.degree ?? 0) - (right.degree ?? 0))
+    const rankOf = new Map<string, number>()
+    ranked.forEach((node, index) => {
+      rankOf.set(node.id, ranked.length <= 1 ? 1 : index / (ranked.length - 1))
+    })
+    const radialTargets = new Float64Array(nodes.length)
+    nodes.forEach((node, index) => {
+      const rank = rankOf.get(node.id) ?? 0
+      radialTargets[index] = 220 + Math.pow(1 - rank, 1.5) * 1700
+    })
+    this.radialTargets = radialTargets
+    this.outerRadius = 1920
+    this.nodes = seedNodes(nodes, edges, (node) => degree.get(node.id) ?? node.degree ?? 0, seed, undefined, this.radialTargets)
     this.byId = new Map(this.nodes.map((node) => [node.id, node]))
     this.radiusOf = (index) => this.nodes[index]?.radius ?? 0
     this.interval = tickIntervalMs(this.nodes.length)
@@ -121,9 +135,6 @@ export class Simulation {
       }
       this.attractors = values
     }
-    let seedRadius = 0
-    for (const node of this.nodes) seedRadius += Math.hypot(node.x, node.y, node.z)
-    this.containRadius = Math.max(500, (seedRadius / Math.max(1, this.nodes.length)) * 2.4)
     this.alphaDecay = this.nodes.length > 5000
       ? 1 - Math.pow(0.001, 1 / 40)
       : this.nodes.length > 2000
@@ -190,6 +201,18 @@ export class Simulation {
         node.vy += (this.attractors[base + 1]! - node.y) * pull
         node.vz += (this.attractors[base + 2]! - node.z) * pull
       }
+    }
+
+    // 核心-外围分层：按度数排名给目标壳层，hub 在内、叶子在外。
+    const radialPull = 0.045 * alpha
+    for (let index = 0; index < nodes.length; index += 1) {
+      const node = nodes[index]!
+      const radius = Math.hypot(node.x, node.y, node.z)
+      if (radius < 1) continue
+      const delta = (this.radialTargets[index]! - radius) * radialPull
+      node.vx += (node.x / radius) * delta
+      node.vy += (node.y / radius) * delta
+      node.vz += (node.z / radius) * delta
     }
 
     if (this.centerStrength !== 0) {
@@ -266,9 +289,9 @@ export class Simulation {
 
     // 极少数无链接节点会被斥力甩到主簇外，形成悬空的“扁平长边”。
     // 以平均半径为软边界把远端节点拉回，避免边飞成一圈薄片。
-    // 固定软边界：种子阶段平均半径，避免拖拽/持续动画把图越撑越大。
+    // 固定软边界：外层半径，避免拖拽把图越撑越大。
     if (nodes.length > 0) {
-      const limit = this.containRadius
+      const limit = this.outerRadius * 1.25
       for (const node of nodes) {
         const radius = Math.hypot(node.x, node.y, node.z)
         if (radius <= limit) continue

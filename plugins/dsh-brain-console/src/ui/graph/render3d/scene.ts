@@ -542,7 +542,10 @@ export class GraphScene3D {
       // 深色背景下保留亮度下限，但整体压低：全量边只做背景结构，不抢节点。
       const weightLift = 0.5 + 0.2 * weight
       const tierLift = 0.65 + 0.15 * pair.tierFactor
-      const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift)
+      const radialFade = highlighted
+        ? 1
+        : 1 - 0.65 * Math.min(1, (Math.hypot(from.x, from.y, from.z) + Math.hypot(to.x, to.y, to.z)) / 2 / 1920)
+      const brightness = highlighted ? 1 : Math.min(1, weightLift * tierLift * radialFade)
       const fade = highlighted ? 1 : dim
       const cBase = cursor * 6
       bucket.colors[cBase] = source.r * brightness * fade
