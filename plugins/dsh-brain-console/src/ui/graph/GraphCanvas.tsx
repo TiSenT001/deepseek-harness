@@ -31,8 +31,6 @@ export interface GraphCanvasProps {
   onActivate: (id: string) => void
   /** 星系标签（仅全部星系模式）；点击标签聚焦星系。 */
   groupLabels?: readonly { name: string; count: number; radius: number; x: number; y: number; z: number }[]
-  /** 当前聚焦的星系（高亮标题与圈）。 */
-  activeGroup?: string | null
   onGroupActivate?: (name: string) => void
   /** 画布帧循环的唤醒入口，视图层在相机/选中变化后调用。 */
   wakeRef: MutableRefObject<() => void>
@@ -213,35 +211,21 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       // 星系标签：画在每团上方，点击可聚焦该星系。
       const groups = current.groupLabels
       if (groups !== undefined && groups.length > 0) {
+        labelContext.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif'
         labelContext.textAlign = 'center'
         labelContext.textBaseline = 'middle'
         labelContext.lineWidth = 3
         labelContext.strokeStyle = current.palette.bg
+        labelContext.fillStyle = current.palette.labelActive
         const rects: { name: string; x1: number; y1: number; x2: number; y2: number }[] = []
         for (const group of groups) {
           const projected = projectPoint(camera, group, view)
           if (projected === null) continue
-          const active = current.activeGroup === group.name
-          const screenRadius = group.radius * projected.scale
           const x = projected.x
-          const y = Math.max(16, projected.y - screenRadius - 14)
-          if (active) {
-            labelContext.globalAlpha = 0.55
-            labelContext.beginPath()
-            labelContext.arc(projected.x, projected.y, screenRadius + 10, 0, Math.PI * 2)
-            labelContext.strokeStyle = current.palette.nodeActive
-            labelContext.lineWidth = 1.5
-            labelContext.stroke()
-            labelContext.lineWidth = 3
-            labelContext.strokeStyle = current.palette.bg
-          }
-          labelContext.font = active
-            ? '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif'
-            : '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif'
+          const y = Math.max(16, projected.y - group.radius * projected.scale - 14)
           const text = `${group.name} · ${group.count}`
-          labelContext.globalAlpha = active ? 1 : 0.72
+          labelContext.globalAlpha = 0.95
           labelContext.strokeText(text, x, y)
-          labelContext.fillStyle = active ? current.palette.labelActive : current.palette.label
           labelContext.fillText(text, x, y)
           const half = labelContext.measureText(text).width / 2 + 8
           rects.push({ name: group.name, x1: x - half, y1: y - 12, x2: x + half, y2: y + 12 })

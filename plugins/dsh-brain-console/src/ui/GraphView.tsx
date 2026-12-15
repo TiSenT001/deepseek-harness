@@ -93,11 +93,17 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     if (data.sample === null) {
       return { nodes: EMPTY_NODES, edges: EMPTY_EDGES, forceEdges: EMPTY_EDGES, attractors: undefined }
     }
-    // 始终保留全部星系场景；点击星系标题只移动相机聚焦，不删节点、不改布局。
-    const forceEdges = data.sample.edges.filter((edge) =>
-      modules?.of.get(edge.source) === modules?.of.get(edge.target))
-    return { nodes: data.sample.nodes, edges: [...forceEdges, ...bridges], forceEdges, attractors }
-  }, [data.sample, modules, attractors, bridges])
+    if (focusModule === null) {
+      // 多星系：星系内边保留；跨星系边聚合成每对星系一条桥接线。
+      const forceEdges = data.sample.edges.filter((edge) =>
+        modules?.of.get(edge.source) === modules?.of.get(edge.target))
+      return { nodes: data.sample.nodes, edges: [...forceEdges, ...bridges], forceEdges, attractors }
+    }
+    const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule)
+    const edges = data.sample.edges.filter((edge) =>
+      modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule)
+    return { nodes, edges, forceEdges: edges, attractors: undefined }
+  }, [data.sample, focusModule, modules, attractors, bridges])
 
   const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[]; forceEdges: GraphEdge[] } => {
     const nodes = types.length === 0
@@ -176,14 +182,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   useEffect(() => {
     fit()
     wakeRef.current()
-  }, [data.loadToken, fit])
-
-  const backToAll = useCallback((): void => {
-    setSelectedId(null)
-    setFocusModule(null)
-    fit()
-    wakeRef.current()
-  }, [fit])
+  }, [data.loadToken, focusModule, fit])
 
   const activateNode = useCallback((id: string): void => {
     setSelectedId(id)
@@ -281,11 +280,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const statsText = data.sample === null
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
     : focusModule === null
-      ? `全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）· ${modules?.list.length ?? 0} 个星系`
-      : `星系 ${focusModule} · ${modules?.byName.get(focusModule)?.count ?? 0} 节点 · 全量 ${data.sample.node_count} 节点`
+      ? `全部星系 ${modules?.list.length ?? 0} 个 · ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）`
+      : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
 
   const empty = data.sample !== null && visible.nodes.length === 0
-  const groupLabels = modules !== null
+  const groupLabels = focusModule === null && modules !== null
     ? modules.list.map((item) => ({
         name: item.name,
         count: item.count,
@@ -299,8 +298,21 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       <div className="bc-graph-head">
         <IconButton label="返回面板" icon={BackIcon} onClick={onBack} />
         <h2 className="bc-graph-title">神经全景</h2>
-        {focusModule !== null && (
-          <button type="button" className="bc-graph-action" onClick={backToAll}>← 全部星系</button>
+        {modules !== null && (
+          <select
+            className="bc-graph-select"
+            aria-label="选择星系"
+            value={focusModule ?? ''}
+            onChange={(event) => {
+              setSelectedId(null)
+              setFocusModule(event.target.value === '' ? null : event.target.value)
+            }}
+          >
+            <option value="">全部星系（{modules.list.length}）</option>
+            {modules.list.map((item) => (
+              <option key={item.name} value={item.name}>{item.name}（{item.count}）</option>
+            ))}
+          </select>
         )}
         <span className="bc-graph-stats">{statsText}</span>
         <span className="bc-graph-side-toggle">
@@ -376,12 +388,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           edges={visible.edges}
           visibleIds={visibleIds}
           selectedId={selectedId}
-          hint={focusModule === null
-            ? '滚轮缩放 · 拖拽旋转 · 点击星系标题聚焦 · 点击节点看详情'
-            : '已聚焦星系 · 点其他星系标题切换 · 顶部「← 全部星系」返回'}
+          hint="滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段"
           onActivate={activateNode}
           groupLabels={groupLabels}
-          activeGroup={focusModule}
           onGroupActivate={(name) => {
             setSelectedId(null)
             setFocusModule(name)
