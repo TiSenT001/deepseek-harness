@@ -38960,14 +38960,11 @@ vec3 driftOffset(vec3 p) {
 			const data = useGraphData();
 			const palette = usePalette();
 			const modules = (0, react.useMemo)(() => data.sample === null ? null : buildModules(data.sample.nodes), [data.sample]);
-			const [focusModule, setFocusModule] = (0, react.useState)("concept");
+			const [focusModule, setFocusModule] = (0, react.useState)(null);
 			(0, react.useEffect)(() => {
-				if (modules === null) return;
-				setFocusModule((current) => {
-					if (current !== null && modules.byName.has(current)) return current;
-					return modules.list[0]?.name ?? null;
-				});
-			}, [modules]);
+				if (modules === null || focusModule === null) return;
+				if (!modules.byName.has(focusModule)) setFocusModule(null);
+			}, [modules, focusModule]);
 			const [types, setTypes] = (0, react.useState)([]);
 			const [relations, setRelations] = (0, react.useState)([]);
 			const [networks, setNetworks] = (0, react.useState)([]);
@@ -39012,7 +39009,7 @@ vec3 driftOffset(vec3 p) {
 					nodes,
 					edges,
 					forceEdges: edges,
-					attractors: void 0
+					attractors
 				};
 			}, [
 				data.sample,
@@ -39091,6 +39088,12 @@ vec3 driftOffset(vec3 p) {
 				focusModule,
 				fit
 			]);
+			const backToAll = (0, react.useCallback)(() => {
+				setSelectedId(null);
+				setFocusModule(null);
+				fit();
+				wakeRef.current();
+			}, [fit]);
 			const activateNode = (0, react.useCallback)((id) => {
 				setSelectedId(id);
 			}, []);
@@ -39186,7 +39189,7 @@ vec3 driftOffset(vec3 p) {
 				window.addEventListener("keydown", onKeyDown);
 				return () => window.removeEventListener("keydown", onKeyDown);
 			}, [panBy, zoomBy]);
-			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全部星系 ${modules?.list.length ?? 0} 个 · ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）` : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`;
+			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）· ${modules?.list.length ?? 0} 个星系` : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`;
 			const empty = data.sample !== null && visible.nodes.length === 0;
 			const groupLabels = focusModule === null && modules !== null ? modules.list.map((item) => ({
 				name: item.name,
@@ -39209,30 +39212,11 @@ vec3 driftOffset(vec3 p) {
 								className: "bc-graph-title",
 								children: "神经全景"
 							}),
-							modules !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-								className: "bc-graph-select",
-								"aria-label": "选择星系",
-								value: focusModule ?? "",
-								onChange: (event) => {
-									setSelectedId(null);
-									setFocusModule(event.target.value === "" ? null : event.target.value);
-								},
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-									value: "",
-									children: [
-										"全部星系（",
-										modules.list.length,
-										"）"
-									]
-								}), modules.list.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-									value: item.name,
-									children: [
-										item.name,
-										"（",
-										item.count,
-										"）"
-									]
-								}, item.name))]
+							focusModule !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "bc-graph-action",
+								onClick: backToAll,
+								children: "← 全部星系"
 							}),
 							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 								className: "bc-graph-stats",
@@ -39320,7 +39304,7 @@ vec3 driftOffset(vec3 p) {
 								edges: visible.edges,
 								visibleIds,
 								selectedId,
-								hint: "滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段",
+								hint: focusModule === null ? "滚轮缩放 · 拖拽旋转 · 点击星系标题进入 · 点击节点看详情" : "滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段",
 								onActivate: activateNode,
 								groupLabels,
 								onGroupActivate: (name) => {

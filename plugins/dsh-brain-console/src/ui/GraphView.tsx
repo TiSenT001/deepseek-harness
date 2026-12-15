@@ -53,14 +53,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     () => (data.sample === null ? null : buildModules(data.sample.nodes)),
     [data.sample],
   )
-  const [focusModule, setFocusModule] = useState<string | null>('concept')
+  const [focusModule, setFocusModule] = useState<string | null>(null)
   useEffect(() => {
-    if (modules === null) return
-    setFocusModule((current) => {
-      if (current !== null && modules.byName.has(current)) return current
-      return modules.list[0]?.name ?? null
-    })
-  }, [modules])
+    if (modules === null || focusModule === null) return
+    if (!modules.byName.has(focusModule)) setFocusModule(null)
+  }, [modules, focusModule])
 
   const [types, setTypes] = useState<readonly string[]>([])
   const [relations, setRelations] = useState<readonly string[]>([])
@@ -105,7 +102,8 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule)
     const edges = data.sample.edges.filter((edge) =>
       modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule)
-    return { nodes, edges, forceEdges: edges, attractors: undefined }
+    // 聚焦星系时沿用星系中心，保持和全部星系里一致的团块形状。
+    return { nodes, edges, forceEdges: edges, attractors }
   }, [data.sample, focusModule, modules, attractors, bridges])
 
   const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[]; forceEdges: GraphEdge[] } => {
@@ -186,6 +184,13 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     fit()
     wakeRef.current()
   }, [data.loadToken, focusModule, fit])
+
+  const backToAll = useCallback((): void => {
+    setSelectedId(null)
+    setFocusModule(null)
+    fit()
+    wakeRef.current()
+  }, [fit])
 
   const activateNode = useCallback((id: string): void => {
     setSelectedId(id)
@@ -283,7 +288,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const statsText = data.sample === null
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
     : focusModule === null
-      ? `全部星系 ${modules?.list.length ?? 0} 个 · ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）`
+      ? `全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）· ${modules?.list.length ?? 0} 个星系`
       : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
 
   const empty = data.sample !== null && visible.nodes.length === 0
@@ -301,21 +306,8 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       <div className="bc-graph-head">
         <IconButton label="返回面板" icon={BackIcon} onClick={onBack} />
         <h2 className="bc-graph-title">神经全景</h2>
-        {modules !== null && (
-          <select
-            className="bc-graph-select"
-            aria-label="选择星系"
-            value={focusModule ?? ''}
-            onChange={(event) => {
-              setSelectedId(null)
-              setFocusModule(event.target.value === '' ? null : event.target.value)
-            }}
-          >
-            <option value="">全部星系（{modules.list.length}）</option>
-            {modules.list.map((item) => (
-              <option key={item.name} value={item.name}>{item.name}（{item.count}）</option>
-            ))}
-          </select>
+        {focusModule !== null && (
+          <button type="button" className="bc-graph-action" onClick={backToAll}>← 全部星系</button>
         )}
         <span className="bc-graph-stats">{statsText}</span>
         <span className="bc-graph-side-toggle">
@@ -391,7 +383,9 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           edges={visible.edges}
           visibleIds={visibleIds}
           selectedId={selectedId}
-          hint="滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段"
+          hint={focusModule === null
+            ? '滚轮缩放 · 拖拽旋转 · 点击星系标题进入 · 点击节点看详情'
+            : '滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段'}
           onActivate={activateNode}
           groupLabels={groupLabels}
           onGroupActivate={(name) => {
