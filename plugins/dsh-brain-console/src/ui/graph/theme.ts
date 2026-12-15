@@ -40,6 +40,7 @@ export const RELATION_ITEMS: readonly GraphTypeItem[] = [
   { key: 'LEADS_TO', label: '导向', color: '#3fb950' },
   { key: 'CAUSED', label: '因果', color: '#f97316' },
   { key: 'SUPPORTS', label: '支持', color: '#22d3ee' },
+  { key: 'BRIDGE', label: '星系桥接', color: '#7c8598' },
 ]
 
 /** 未登记关系的回退色。 */

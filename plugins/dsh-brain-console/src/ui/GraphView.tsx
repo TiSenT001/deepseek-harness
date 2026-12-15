@@ -15,6 +15,7 @@ import { BackIcon, PanelIcon } from './graph/icons.tsx'
 import { DEFAULT_FORCES } from './graph/layout/forces.ts'
 import { useGraphLayout } from './graph/layout/useLayout.ts'
 import { buildModules } from './graph/modules.ts'
+import { buildGalaxyBridges } from './graph/galaxyBridges.ts'
 import { GRAPH_DISPLAY, loadGraphSettings, saveGraphSettings, type GraphSettings } from './graph/settings.ts'
 import { relationKey } from './graph/theme.ts'
 import { useOrbitCamera } from './graph/useOrbitCamera.ts'
@@ -81,6 +82,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     return map
   }, [data.sample, modules])
 
+  const bridges = useMemo(() => {
+    if (data.sample === null || modules === null) return EMPTY_EDGES
+    return buildGalaxyBridges(data.sample.nodes, data.sample.edges, modules)
+  }, [data.sample, modules])
+
   const scope = useMemo((): {
     nodes: GraphNode[]
     edges: GraphEdge[]
@@ -91,16 +97,16 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
       return { nodes: EMPTY_NODES, edges: EMPTY_EDGES, forceEdges: EMPTY_EDGES, attractors: undefined }
     }
     if (focusModule === null) {
-      // 多星系：所有节点/边都画，但受力只用星系内部边，避免星系互相吸成一团。
+      // 多星系：星系内边保留；跨星系边聚合成每对星系一条桥接线。
       const forceEdges = data.sample.edges.filter((edge) =>
         modules?.of.get(edge.source) === modules?.of.get(edge.target))
-      return { nodes: data.sample.nodes, edges: data.sample.edges, forceEdges, attractors }
+      return { nodes: data.sample.nodes, edges: [...forceEdges, ...bridges], forceEdges, attractors }
     }
     const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule)
     const edges = data.sample.edges.filter((edge) =>
       modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule)
     return { nodes, edges, forceEdges: edges, attractors: undefined }
-  }, [data.sample, focusModule, modules, attractors])
+  }, [data.sample, focusModule, modules, attractors, bridges])
 
   const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[]; forceEdges: GraphEdge[] } => {
     const nodes = types.length === 0
@@ -277,10 +283,18 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const statsText = data.sample === null
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
     : focusModule === null
-      ? `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · ${modules?.list.length ?? 0} 个星系`
+      ? `全部星系 ${modules?.list.length ?? 0} 个 · ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）`
       : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
 
   const empty = data.sample !== null && visible.nodes.length === 0
+  const groupLabels = focusModule === null && modules !== null
+    ? modules.list.map((item) => ({
+        name: item.name,
+        count: item.count,
+        radius: item.radius,
+        ...item.center,
+      }))
+    : []
 
   return (
     <div className="bc-graph">
@@ -379,6 +393,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           selectedId={selectedId}
           hint="滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段"
           onActivate={activateNode}
+          groupLabels={groupLabels}
+          onGroupActivate={(name) => {
+            setSelectedId(null)
+            setFocusModule(name)
+          }}
           wakeRef={wakeRef}
         />
         {sideOpen && (

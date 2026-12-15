@@ -123,7 +123,7 @@ export function seedNodes(
     // 多星系：先落在所属星系中心附近，再由星系内部边成形。
     const attractor = attractors?.get(node.id)
     if (attractor !== undefined) {
-      const spread = Math.max(320, spacing * 10)
+      const spread = Math.max(620, spacing * 16)
       return place(
         attractor.x + (hash01(index * 3 + 1) - 0.5) * spread,
         attractor.y + (hash01(index * 3 + 2) - 0.5) * spread,

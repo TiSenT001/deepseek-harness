@@ -24,6 +24,8 @@ export interface ControlsState {
   visible: () => ReadonlySet<string>
   /** 节点半径倍率。 */
   nodeScale: () => number
+  /** 星系标签命中；没有命中返回 null。 */
+  hitGroup?: (clientX: number, clientY: number) => string | null
 }
 
 /** 手势回调。 */
@@ -31,6 +33,8 @@ export interface ControlsCallbacks {
   onHover: (target: HoverTarget | null, clientX: number, clientY: number) => void
   onLeave: () => void
   onActivate: (node: SimNode) => void
+  /** 点击星系标签。 */
+  onGroupActivate?: (name: string) => void
   onDragStart: (id: string) => void
   onDragMove: (point: Vec3) => void
   onDragEnd: () => void
@@ -254,6 +258,9 @@ export function attachGraphControls(
       if (!dragMoved) callbacks.onActivate(wasDragging)
     } else if (clicked !== null && !dragMoved) {
       callbacks.onActivate(clicked)
+    } else if (!dragMoved && callbacks.onGroupActivate !== undefined) {
+      const group = state.hitGroup?.(event.clientX, event.clientY) ?? null
+      if (group !== null) callbacks.onGroupActivate(group)
     }
     dragMoved = false
     if (wasOrbit !== null) callbacks.onWake()
