@@ -36308,21 +36308,33 @@ vec3 driftOffset(vec3 p) {
 					}
 					const groups = current.groupLabels;
 					if (groups !== void 0 && groups.length > 0) {
-						labelContext.font = "600 12px -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", sans-serif";
 						labelContext.textAlign = "center";
 						labelContext.textBaseline = "middle";
 						labelContext.lineWidth = 3;
 						labelContext.strokeStyle = current.palette.bg;
-						labelContext.fillStyle = current.palette.labelActive;
 						const rects = [];
 						for (const group of groups) {
 							const projected = projectPoint(camera, group, view);
 							if (projected === null) continue;
+							const active = current.activeGroup === group.name;
+							const screenRadius = group.radius * projected.scale;
 							const x = projected.x;
-							const y = Math.max(16, projected.y - group.radius * projected.scale - 14);
+							const y = Math.max(16, projected.y - screenRadius - 14);
+							if (active) {
+								labelContext.globalAlpha = .55;
+								labelContext.beginPath();
+								labelContext.arc(projected.x, projected.y, screenRadius + 10, 0, Math.PI * 2);
+								labelContext.strokeStyle = current.palette.nodeActive;
+								labelContext.lineWidth = 1.5;
+								labelContext.stroke();
+								labelContext.lineWidth = 3;
+								labelContext.strokeStyle = current.palette.bg;
+							}
+							labelContext.font = active ? "700 13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", sans-serif" : "600 12px -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", sans-serif";
 							const text = `${group.name} · ${group.count}`;
-							labelContext.globalAlpha = .95;
+							labelContext.globalAlpha = active ? 1 : .72;
 							labelContext.strokeText(text, x, y);
+							labelContext.fillStyle = active ? current.palette.labelActive : current.palette.label;
 							labelContext.fillText(text, x, y);
 							const half = labelContext.measureText(text).width / 2 + 8;
 							rects.push({
@@ -38994,26 +39006,15 @@ vec3 driftOffset(vec3 p) {
 					forceEdges: EMPTY_EDGES,
 					attractors: void 0
 				};
-				if (focusModule === null) {
-					const forceEdges = data.sample.edges.filter((edge) => modules?.of.get(edge.source) === modules?.of.get(edge.target));
-					return {
-						nodes: data.sample.nodes,
-						edges: [...forceEdges, ...bridges],
-						forceEdges,
-						attractors
-					};
-				}
-				const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule);
-				const edges = data.sample.edges.filter((edge) => modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule);
+				const forceEdges = data.sample.edges.filter((edge) => modules?.of.get(edge.source) === modules?.of.get(edge.target));
 				return {
-					nodes,
-					edges,
-					forceEdges: edges,
+					nodes: data.sample.nodes,
+					edges: [...forceEdges, ...bridges],
+					forceEdges,
 					attractors
 				};
 			}, [
 				data.sample,
-				focusModule,
 				modules,
 				attractors,
 				bridges
@@ -39083,11 +39084,7 @@ vec3 driftOffset(vec3 p) {
 			(0, react.useEffect)(() => {
 				fit();
 				wakeRef.current();
-			}, [
-				data.loadToken,
-				focusModule,
-				fit
-			]);
+			}, [data.loadToken, fit]);
 			const backToAll = (0, react.useCallback)(() => {
 				setSelectedId(null);
 				setFocusModule(null);
@@ -39189,9 +39186,9 @@ vec3 driftOffset(vec3 p) {
 				window.addEventListener("keydown", onKeyDown);
 				return () => window.removeEventListener("keydown", onKeyDown);
 			}, [panBy, zoomBy]);
-			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）· ${modules?.list.length ?? 0} 个星系` : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`;
+			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）· ${modules?.list.length ?? 0} 个星系` : `星系 ${focusModule} · ${modules?.byName.get(focusModule)?.count ?? 0} 节点 · 全量 ${data.sample.node_count} 节点`;
 			const empty = data.sample !== null && visible.nodes.length === 0;
-			const groupLabels = focusModule === null && modules !== null ? modules.list.map((item) => ({
+			const groupLabels = modules !== null ? modules.list.map((item) => ({
 				name: item.name,
 				count: item.count,
 				radius: item.radius,
@@ -39304,9 +39301,10 @@ vec3 driftOffset(vec3 p) {
 								edges: visible.edges,
 								visibleIds,
 								selectedId,
-								hint: focusModule === null ? "滚轮缩放 · 拖拽旋转 · 点击星系标题进入 · 点击节点看详情" : "滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段",
+								hint: focusModule === null ? "滚轮缩放 · 拖拽旋转 · 点击星系标题聚焦 · 点击节点看详情" : "已聚焦星系 · 点其他星系标题切换 · 顶部「← 全部星系」返回",
 								onActivate: activateNode,
 								groupLabels,
+								activeGroup: focusModule,
 								onGroupActivate: (name) => {
 									setSelectedId(null);
 									setFocusModule(name);

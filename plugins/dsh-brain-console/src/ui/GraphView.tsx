@@ -93,18 +93,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     if (data.sample === null) {
       return { nodes: EMPTY_NODES, edges: EMPTY_EDGES, forceEdges: EMPTY_EDGES, attractors: undefined }
     }
-    if (focusModule === null) {
-      // 多星系：星系内边保留；跨星系边聚合成每对星系一条桥接线。
-      const forceEdges = data.sample.edges.filter((edge) =>
-        modules?.of.get(edge.source) === modules?.of.get(edge.target))
-      return { nodes: data.sample.nodes, edges: [...forceEdges, ...bridges], forceEdges, attractors }
-    }
-    const nodes = data.sample.nodes.filter((node) => modules?.of.get(node.id) === focusModule)
-    const edges = data.sample.edges.filter((edge) =>
-      modules?.of.get(edge.source) === focusModule && modules?.of.get(edge.target) === focusModule)
-    // 聚焦星系时沿用星系中心，保持和全部星系里一致的团块形状。
-    return { nodes, edges, forceEdges: edges, attractors }
-  }, [data.sample, focusModule, modules, attractors, bridges])
+    // 始终保留全部星系场景；点击星系标题只移动相机聚焦，不删节点、不改布局。
+    const forceEdges = data.sample.edges.filter((edge) =>
+      modules?.of.get(edge.source) === modules?.of.get(edge.target))
+    return { nodes: data.sample.nodes, edges: [...forceEdges, ...bridges], forceEdges, attractors }
+  }, [data.sample, modules, attractors, bridges])
 
   const visible = useMemo((): { nodes: GraphNode[]; edges: GraphEdge[]; forceEdges: GraphEdge[] } => {
     const nodes = types.length === 0
@@ -183,7 +176,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   useEffect(() => {
     fit()
     wakeRef.current()
-  }, [data.loadToken, focusModule, fit])
+  }, [data.loadToken, fit])
 
   const backToAll = useCallback((): void => {
     setSelectedId(null)
@@ -289,10 +282,10 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
     : focusModule === null
       ? `全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）· ${modules?.list.length ?? 0} 个星系`
-      : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
+      : `星系 ${focusModule} · ${modules?.byName.get(focusModule)?.count ?? 0} 节点 · 全量 ${data.sample.node_count} 节点`
 
   const empty = data.sample !== null && visible.nodes.length === 0
-  const groupLabels = focusModule === null && modules !== null
+  const groupLabels = modules !== null
     ? modules.list.map((item) => ({
         name: item.name,
         count: item.count,
@@ -384,10 +377,11 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
           visibleIds={visibleIds}
           selectedId={selectedId}
           hint={focusModule === null
-            ? '滚轮缩放 · 拖拽旋转 · 点击星系标题进入 · 点击节点看详情'
-            : '滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段'}
+            ? '滚轮缩放 · 拖拽旋转 · 点击星系标题聚焦 · 点击节点看详情'
+            : '已聚焦星系 · 点其他星系标题切换 · 顶部「← 全部星系」返回'}
           onActivate={activateNode}
           groupLabels={groupLabels}
+          activeGroup={focusModule}
           onGroupActivate={(name) => {
             setSelectedId(null)
             setFocusModule(name)
