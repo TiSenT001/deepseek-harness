@@ -280,7 +280,7 @@ export function GraphView({ onBack }: GraphViewProps): JSX.Element {
   const statsText = data.sample === null
     ? (data.loading ? '正在加载全量图谱…' : '尚无数据')
     : focusModule === null
-      ? `全部星系 ${modules?.list.length ?? 0} 个 · ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）`
+      ? `全部星系 ${modules?.list.length ?? 0} 个 · 全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）`
       : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`
 
   const empty = data.sample !== null && visible.nodes.length === 0
