@@ -120,14 +120,18 @@ export function seedNodes(
       )
     }
     // 核心-外围分层：按目标半径落在不同壳层，方向随机。
-    // 多星系：先落在所属星系中心附近，再由星系内部边成形。
+    // 多星系：先按球面落在所属星系中心附近，避免立方体种子让无内部边的星系变成方块。
     const attractor = attractors?.get(node.id)
     if (attractor !== undefined) {
       const spread = Math.max(620, spacing * 16)
+      const theta = hash01(index * 3 + 1) * Math.PI * 2
+      const cosPhi = hash01(index * 3 + 2) * 2 - 1
+      const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi))
+      const radius = Math.cbrt(hash01(index * 3 + 3)) * spread * 0.55
       return place(
-        attractor.x + (hash01(index * 3 + 1) - 0.5) * spread,
-        attractor.y + (hash01(index * 3 + 2) - 0.5) * spread,
-        attractor.z + (hash01(index * 3 + 3) - 0.5) * spread,
+        attractor.x + Math.cos(theta) * sinPhi * radius,
+        attractor.y + cosPhi * radius,
+        attractor.z + Math.sin(theta) * sinPhi * radius,
       )
     }
     const target = radialTargets?.[index]

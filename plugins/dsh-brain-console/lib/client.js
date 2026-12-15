@@ -38002,7 +38002,11 @@ vec3 driftOffset(vec3 p) {
 				const attractor = attractors?.get(node.id);
 				if (attractor !== void 0) {
 					const spread = Math.max(620, spacing * 16);
-					return place(attractor.x + (hash01(index * 3 + 1) - .5) * spread, attractor.y + (hash01(index * 3 + 2) - .5) * spread, attractor.z + (hash01(index * 3 + 3) - .5) * spread);
+					const theta = hash01(index * 3 + 1) * Math.PI * 2;
+					const cosPhi = hash01(index * 3 + 2) * 2 - 1;
+					const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+					const radius = Math.cbrt(hash01(index * 3 + 3)) * spread * .55;
+					return place(attractor.x + Math.cos(theta) * sinPhi * radius, attractor.y + cosPhi * radius, attractor.z + Math.sin(theta) * sinPhi * radius);
 				}
 				const target = radialTargets?.[index];
 				if (target !== void 0) {
