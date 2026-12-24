@@ -28,6 +28,7 @@
     "bench:vault": "node --experimental-strip-types scripts/vault-scale-bench.mjs",
     "bench:graph": "node --experimental-strip-types scripts/graph-scale-bench.mjs",
     "test:e2e": "node scripts/e2e-vault.mjs",
+    "test:e2e:sidebar": "node scripts/e2e-sidebar.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "release:check": "node scripts/release-check.mjs"
   },

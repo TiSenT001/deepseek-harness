@@ -42,7 +42,7 @@ export function VaultSidebar(): JSX.Element {
 
   if (status === undefined) return <div style={{ height: '100%', background: SURFACE }}><LoadingState label={t('loadingNote')} /></div>
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: SURFACE, color: TEXT, fontSize: 13 }}>
+    <div data-vault-sidebar="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: SURFACE, color: TEXT, fontSize: 13 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderBottom: `1px solid ${BORDER}` }}>
         <strong style={{ flex: 1, fontWeight: 600 }}>{t('vault')}</strong>
         <button
@@ -56,6 +56,7 @@ export function VaultSidebar(): JSX.Element {
         </button>
       </div>
       <input
+        data-vault-filter="true"
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
         placeholder={t('filterPlaceholder')}
@@ -68,6 +69,7 @@ export function VaultSidebar(): JSX.Element {
           : visible.map((path) => (
             <button
               key={path}
+              data-note-path={path}
               type="button"
               onClick={() => setSelected(path)}
               title={path}
@@ -81,7 +83,7 @@ export function VaultSidebar(): JSX.Element {
             </button>
           ))}
       </div>
-      <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 10px 16px' }}>
+      <div data-vault-reader="true" ref={scrollRef} style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 10px 16px' }}>
         {error !== undefined
           ? <div style={{ padding: 12, color: MUTED }}>{t('loadFailed')}: {error}</div>
           : selected === undefined
