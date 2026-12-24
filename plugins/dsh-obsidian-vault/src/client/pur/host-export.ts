@@ -17,6 +17,7 @@ import {
   serializeStudioDocument,
 } from '../../pur-kernel/index.ts'
 import type { PurMenuHostDeps } from './host.ts'
+import type { PurImageElement } from '../../pur-kernel/index.ts'
 import { ensureExportDir, uniqueExportPath, writeExportDataURL, writeExportText } from './loader.ts'
 
 /** Vault folder save-as and new-canvas documents land in, mirroring upstream. */
@@ -139,8 +140,19 @@ export async function generateCodeFlow(deps: PurMenuHostDeps, format: 'js' | 'py
   if (await writeText(deps, path, code)) exportedNotice(deps, path)
 }
 
-/** Export the canvas bounds as a bitmap under `收件箱/`, redrawing offscreen. */
+/**
+ * Export the selected images, or the whole canvas when no image is selected,
+ * as a bitmap under `收件箱/`.
+ * @param deps - menu host context.
+ * @param format - image format.
+ * @returns completion.
+ */
 export async function exportImageFlow(deps: PurMenuHostDeps, format: 'png' | 'jpg'): Promise<void> {
+  const images = selectedImages(deps.controller.state.elements, deps.controller.state.selectedIds)
+  if (images.length > 0) {
+    await exportSelectedImages(deps, format, images)
+    return
+  }
   const elements = deps.controller.state.elements.filter((element) => element.type !== 'line')
   if (elements.length === 0) return
   let minX = Infinity
@@ -191,6 +203,69 @@ export async function exportImageFlow(deps: PurMenuHostDeps, format: 'png' | 'jp
   } catch {
     deps.notice(deps.t('pur.saveFailed'))
   }
+}
+
+/**
+ * Export one image card at its own bounds, without the surrounding canvas.
+ * @param deps - menu host context.
+ * @param format - image format.
+ * @param images - selected image elements.
+ * @returns completion.
+ */
+async function exportSelectedImages(deps: PurMenuHostDeps, format: 'png' | 'jpg', images: readonly PurImageElement[]): Promise<void> {
+  const options = deps.exportOptions
+  const scale = Math.min(3, Math.max(1, Math.round(options.scale)))
+  const base = fileBaseName(deps.path) ?? deps.t('pur.untitled')
+  await ensureExportDir()
+  for (const [index, image] of images.entries()) {
+    const width = Math.max(1, Math.round((image.w ?? 0) * scale))
+    const height = Math.max(1, Math.round((image.h ?? 0) * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (ctx === null) continue
+    const copy: PurImageElement = { ...image, x: 0, y: 0 }
+    drawScene(ctx, {
+      elements: [copy],
+      view: { offsetX: 0, offsetY: 0, scale },
+      width,
+      height,
+      preferences: {
+        ...deps.preferences,
+        backgroundColor: format === 'jpg' || !options.transparent ? '#1e1e1e' : 'transparent',
+        showGrid: false,
+      },
+      labels: deps.labels.render,
+      images: deps.images.map,
+    })
+    const dataURL = canvas.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', format === 'jpg' ? Math.min(1, Math.max(0.4, options.jpgQuality)) : 1)
+    const path = await uniqueExportPath(`${base}-${index + 1}`, format)
+    try {
+      await writeExportDataURL(path, dataURL)
+      exportedNotice(deps, path)
+    } catch {
+      deps.notice(deps.t('pur.saveFailed'))
+    }
+  }
+}
+
+/**
+ * Collect selected image elements, including children of selected groups.
+ * @param elements - top-level elements.
+ * @param selectedIds - current selection.
+ * @returns selected image elements.
+ */
+function selectedImages(elements: readonly import('../../pur-kernel/index.ts').PurElement[], selectedIds: ReadonlySet<string>): PurImageElement[] {
+  const images: PurImageElement[] = []
+  const walk = (nodes: readonly import('../../pur-kernel/index.ts').PurElement[]): void => {
+    for (const element of nodes) {
+      if (element.type === 'group') walk(element.children)
+      else if (element.type === 'image' && selectedIds.has(element.id)) images.push(element)
+    }
+  }
+  walk(elements)
+  return images
 }
 
 /** Export the elements as a JSON Canvas document under `收件箱/`. */
