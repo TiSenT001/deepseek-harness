@@ -222,7 +222,10 @@ CHROMIUM_PATH=<chrome.exe> node scripts/ui-check.mjs 'http://127.0.0.1:3080/?tok
 
 ```sh
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e
+DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:sidebar
 ```
+
+`test:e2e:sidebar` 打开右侧栏指南中的「知识库」，筛选并点击笔记，验证紧凑阅读视图；截图输出 `.artifacts/e2e/sidebar-vault.png`。
 
 没有 `DSH_E2E_URL` 时 E2E 打印 skip 并退出 0。截图输出到 `.artifacts/e2e/`。
 
