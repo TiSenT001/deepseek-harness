@@ -9,6 +9,7 @@ import { BUILD_ID } from './build.ts'
 import { createT, detectLang } from './i18n.ts'
 import { createNoteTriggerSource } from './composer/note-trigger.ts'
 import { VaultPage } from './ui/VaultPage.tsx'
+import { VaultSidebar } from './ui/VaultSidebar.tsx'
 
 console.info('[obsidian-vault] build', BUILD_ID)
 
@@ -17,6 +18,26 @@ export const inject: readonly string[] = ['slots']
 
 /** Panel id shared by the rail entry and the main panel it selects. */
 const PANEL_ID = 'obsidian'
+
+/** Right Sidebar implementation identity and page kind. */
+const RIGHT_TAB_ID = 'dsh-obsidian-vault'
+const RIGHT_KIND = 'obsidian-vault'
+
+/** Tab definition fields the right Sidebar registry consumes. */
+interface SidebarRightTabDefinition {
+  readonly id: string
+  readonly kind: string
+  readonly title: (address: string) => string
+  readonly guide?: readonly { readonly id: string; readonly order: number; readonly title: () => string }[]
+}
+
+interface SidebarRightTabRegistry {
+  register(definition: SidebarRightTabDefinition): () => void
+}
+
+interface SidebarRightService {
+  openTab(kind: string, options?: { readonly params?: Record<string, never> }): void
+}
 
 interface SlotRegistration {
   readonly name: string
@@ -35,6 +56,8 @@ export interface ClientContext {
   }
   effect(callback: () => (() => void) | void, label?: string): () => void
   get(name: string): unknown
+  readonly sidebarRightTabs?: SidebarRightTabRegistry
+  readonly sidebarRight?: SidebarRightService
   /**
    * Run `callback` once the named services exist, waiting for late providers.
    * @param deps - service names to wait for.
@@ -77,7 +100,11 @@ export function apply(ctx: ClientContext): void {
     if (!result.ok) throw new Error(result.error.message)
     return result.value
   }
-  const page = (): JSX.Element => <VaultPage hasPicker={hasPicker} pickDirectory={pickDirectory} />
+  const openSidebar = (): void => {
+    const service = ctx.get('sidebarRight') as SidebarRightService | undefined
+    service?.openTab(RIGHT_KIND)
+  }
+  const page = (): JSX.Element => <VaultPage hasPicker={hasPicker} pickDirectory={pickDirectory} onOpenSidebar={openSidebar} />
   ctx.effect(
     () => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist',
@@ -94,6 +121,7 @@ export function apply(ctx: ClientContext): void {
     )),
     'obsidian-vault: page',
   )
+  registerRightSidebar(ctx)
   installNoteTrigger(ctx)
 }
 
@@ -129,4 +157,34 @@ function VaultIcon({ size = 16 }: { readonly size?: number }): JSX.Element {
       <path d="M5.5 5h5M5.5 7.5h5M5.5 10h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </svg>
   )
+}
+
+/**
+ * Register the compact vault page as a right Sidebar tab and as a guide entry.
+ * The services are optional: an older client without a right Sidebar keeps the
+ * main vault page working.
+ * @param ctx - Client plugin context.
+ */
+function registerRightSidebar(ctx: ClientContext): void {
+  const register = (scope: ClientContext): void => {
+    const tabs = scope.sidebarRightTabs ?? (scope.get('sidebarRightTabs') as SidebarRightTabRegistry | undefined)
+    if (tabs === undefined) return
+    const label = (): string => createT(detectLang())('vault')
+    scope.effect(() => tabs.register({
+      id: RIGHT_TAB_ID,
+      kind: RIGHT_KIND,
+      title: label,
+      guide: [{ id: RIGHT_KIND, order: 30, title: label }],
+    }), 'obsidian-vault: right sidebar type')
+    scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register(
+      { name: 'sidebar.right.pane.tab', key: RIGHT_TAB_ID },
+      VaultSidebar as unknown as (props: never) => ReactNode,
+    )), 'obsidian-vault: right sidebar body')
+    scope.effect(() => scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register(
+      { name: 'sidebar.right.pane.tab.title', key: RIGHT_TAB_ID },
+      (() => <span>{label()}</span>) as unknown as (props: never) => ReactNode,
+    )), 'obsidian-vault: right sidebar title')
+  }
+  if (ctx.inject !== undefined) ctx.inject(['sidebarRightTabs'], register)
+  else register(ctx)
 }

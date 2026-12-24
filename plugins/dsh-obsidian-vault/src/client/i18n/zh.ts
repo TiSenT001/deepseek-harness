@@ -222,6 +222,7 @@ export const ZH = {
   resizeRail: '调整侧栏宽度',
   resizePane: '调整窗格大小',
   switchVault: '切换知识库',
+  openInSidebar: '在侧边栏打开',
   vaultManager: '知识库管理器',
   openFolder: '打开文件夹…',
   newVault: '新建知识库…',

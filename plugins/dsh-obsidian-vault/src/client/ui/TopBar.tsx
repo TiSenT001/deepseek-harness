@@ -21,6 +21,8 @@ export interface TopBarProps {
   readonly onRefresh: () => void
   readonly onToggleRail: () => void
   readonly onSwitchVault: () => void
+  /** Open the compact vault in the right Sidebar when available. */
+  readonly onOpenSidebar?: () => void
 }
 
 /**
@@ -28,7 +30,7 @@ export interface TopBarProps {
  * @param props - history state, panel state, and the entries it owns.
  */
 export function TopBar({
-  t, vaultName, canBack, canForward, railOpen, onBack, onForward, onRefresh, onToggleRail, onSwitchVault,
+  t, vaultName, canBack, canForward, railOpen, onBack, onForward, onRefresh, onToggleRail, onSwitchVault, onOpenSidebar,
 }: TopBarProps): JSX.Element {
   return (
     <header className={css.top}>
@@ -67,6 +69,19 @@ export function TopBar({
         </button>
       </span>
       <span className={css.grow} />
+      {onOpenSidebar === undefined
+        ? null
+        : (
+          <button
+            type="button"
+            className={css.iconButton}
+            title={t('openInSidebar')}
+            aria-label={t('openInSidebar')}
+            onClick={onOpenSidebar}
+          >
+            <Icon name="panelRight" />
+          </button>
+        )}
       <button
         type="button"
         className={`${css.iconButton} ${css.narrowOnly}`}

@@ -47,6 +47,8 @@ export interface VaultPageProps {
   readonly pickDirectory?: () => Promise<string | null>
   /** Probe for picker availability, evaluated when the vault manager opens. */
   readonly hasPicker?: () => boolean
+  /** Open the compact vault in the DSH right Sidebar, when available. */
+  readonly onOpenSidebar?: () => void
 }
 
 /**
@@ -61,7 +63,7 @@ function railOf(value: string | undefined): Rail {
 /**
  * Render the page registered as the `obsidian` main panel.
  */
-export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JSX.Element {
+export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPageProps = {}): JSX.Element {
   // What the user left open last time; read once, before the first paint, so
   // the reading area opens on the same page instead of an empty state.
   const remembered = useRef(readViewMemory())
@@ -472,6 +474,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         widths={widths}
         openMenu={openMenu}
         onToggleRail={() => setRailOpen(value => !value)}
+        onOpenSidebar={onOpenSidebar}
         onSelectRibbon={selectRibbon}
         tree={tree}
         tags={tags}
