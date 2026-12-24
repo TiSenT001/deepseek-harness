@@ -343,7 +343,14 @@ export class PurController {
     }
     if (ctrl && event.key === 'a') return { handled: true, effects: selectAll(state) }
     if (ctrl && event.key === 'c') return { handled: true, effects: copySelected(this.tools) }
-    if (ctrl && event.key === 'v') return { handled: true, effects: pasteClipboard(this.tools) }
+    if (ctrl && event.key === 'v') {
+      // With an internal element clipboard, paste those cards. Otherwise leave
+      // the key to the browser so the canvas paste event can read an image from
+      // the OS clipboard.
+      return state.clipboard.length === 0
+        ? { handled: false, effects: [] }
+        : { handled: true, effects: pasteClipboard(this.tools) }
+    }
     if (ctrl && event.key === 'g') return { handled: true, effects: groupSelected(this.tools) }
     if (ctrl && (event.key === 'G' || (event.shiftKey === true && event.key === 'g'))) {
       return { handled: true, effects: this.ungroup() }
