@@ -28,6 +28,7 @@ import { useVaultBookmarks } from './useVaultBookmarks.ts'
 import { useVaultCommands } from './useVaultCommands.ts'
 import { useVaultShortcuts } from './useVaultShortcuts.ts'
 import { useVaultTabs } from './useVaultTabs.ts'
+import { onMainPathRequested, takeRequestedMainPath } from './vaultRequest.ts'
 import { readHostViewMemory, readViewMemory, writeHostViewMemory, writeViewMemory, type ViewMemory, type WorkspaceLayout } from './viewMemory.ts'
 import { WorkspaceLayoutsDialog } from './WorkspaceLayoutsDialog.tsx'
 import { TemplatePickerDialog } from './TemplatePickerDialog.tsx'
@@ -104,6 +105,17 @@ export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPage
     tabs, panes, activePane, direction, openPath, goBack, goForward, closeTab, mapTabs, splitPane, closePane,
     reset: resetTabs, restore: restoreTabs, selectTab, newTab: addEmptyTab,
   } = tabsApi
+  useEffect(() => {
+    const initial = takeRequestedMainPath()
+    if (initial !== undefined) {
+      setView('note')
+      openPath(initial)
+    }
+    return onMainPathRequested((path) => {
+      setView('note')
+      openPath(path)
+    })
+  }, [openPath])
   const current = activeTab(tabs)
   /** The empty new-tab page has no file; the reading area shows the start page. */
   const path = current?.path === '' ? undefined : current?.path

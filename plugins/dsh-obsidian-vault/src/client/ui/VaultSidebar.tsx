@@ -38,11 +38,18 @@ function storeNote(path: string): void {
   }
 }
 
+/** Props for {@link VaultSidebar}. */
+export interface VaultSidebarProps {
+  /** Open a note in the main workspace; absent when the host has no main panel. */
+  readonly onOpenMain?: (path: string) => void
+}
+
 /**
  * Render the compact knowledge-base view inside the right Sidebar.
+ * @param props - optional main-workspace navigation.
  * @returns the sidebar page.
  */
-export function VaultSidebar(): JSX.Element {
+export function VaultSidebar({ onOpenMain }: VaultSidebarProps = {}): JSX.Element {
   const t = useMemo(() => createT(detectLang()), [])
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState<string | undefined>(readStoredNote)
@@ -68,6 +75,19 @@ export function VaultSidebar(): JSX.Element {
     <div data-vault-sidebar="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: SURFACE, color: TEXT, fontSize: 13 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderBottom: `1px solid ${BORDER}` }}>
         <strong style={{ flex: 1, fontWeight: 600 }}>{t('vault')}</strong>
+        {onOpenMain === undefined || selected === undefined
+          ? null
+          : (
+            <button
+              type="button"
+              onClick={() => onOpenMain(selected)}
+              title={t('openInMain')}
+              aria-label={t('openInMain')}
+              style={{ border: 'none', background: 'transparent', color: MUTED, cursor: 'pointer', padding: '2px 4px' }}
+            >
+              ↗
+            </button>
+          )}
         <button
           type="button"
           onClick={() => void reload()}

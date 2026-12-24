@@ -10,6 +10,7 @@ import { createT, detectLang } from './i18n.ts'
 import { createNoteTriggerSource } from './composer/note-trigger.ts'
 import { VaultPage } from './ui/VaultPage.tsx'
 import { VaultSidebar } from './ui/VaultSidebar.tsx'
+import { requestMainPath } from './ui/vaultRequest.ts'
 
 console.info('[obsidian-vault] build', BUILD_ID)
 
@@ -179,6 +180,11 @@ function registerRightSidebar(ctx: ClientContext): void {
     const tabs = scope.sidebarRightTabs ?? (scope.get('sidebarRightTabs') as SidebarRightTabRegistry | undefined)
     if (tabs === undefined) return
     const label = (): string => createT(detectLang())('vault')
+    const openMain = (path: string): void => {
+      requestMainPath(path)
+      const layout = scope.get('layout') as LayoutService | undefined
+      layout?.selectPanel(PANEL_ID)
+    }
     scope.effect(() => tabs.register({
       id: RIGHT_TAB_ID,
       kind: RIGHT_KIND,
@@ -187,7 +193,7 @@ function registerRightSidebar(ctx: ClientContext): void {
     }), 'obsidian-vault: right sidebar type')
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register(
       { name: 'sidebar.right.pane.tab', key: RIGHT_TAB_ID },
-      VaultSidebar as unknown as (props: never) => ReactNode,
+      (() => <VaultSidebar onOpenMain={openMain} />) as unknown as (props: never) => ReactNode,
     )), 'obsidian-vault: right sidebar body')
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register(
       { name: 'sidebar.right.pane.tab.title', key: RIGHT_TAB_ID },

@@ -48,10 +48,14 @@ try {
   await page.waitForTimeout(800)
   assert.ok(await page.locator('[data-vault-reader="true"]').innerText().then(text => text.length > 0), 'Sidebar reader is empty')
   await page.screenshot({ path: join(outDir, 'sidebar-vault.png') })
-  // The main-page action must switch back to the Conversation so the
-  // session-scoped right Sidebar is visible with the vault tab.
-  await page.locator('button[aria-label="知识库"]').first().click({ force: true })
-  await page.waitForTimeout(600)
+  // The Sidebar action must open the selected note in the main vault, then the
+  // main-page action must switch back to the Conversation and reveal the tab.
+  const openMain = page.locator('button[aria-label="在主工作区打开"]').first()
+  assert.ok(await openMain.count() > 0, 'Sidebar open-in-main action is missing')
+  await openMain.click({ force: true })
+  await page.waitForTimeout(1000)
+  const mainText = await page.locator('body').innerText()
+  assert.match(mainText, /AssetViewer/)
   const openSidebar = page.locator('button[aria-label="在侧边栏打开"]').first()
   assert.ok(await openSidebar.count() > 0, 'main-page open-in-sidebar action is missing')
   await openSidebar.click({ force: true })
