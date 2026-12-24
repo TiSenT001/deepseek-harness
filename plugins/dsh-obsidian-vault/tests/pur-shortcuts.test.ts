@@ -106,3 +106,10 @@ test('plus and minus step the zoom and stay clamped', () => {
   for (let index = 0; index < 80; index++) press(controller, '-')
   assert.equal(controller.state.view.scale, 0.05)
 })
+
+test('ctrl+v with no internal clipboard is left to the browser paste event', () => {
+  const controller = controllerOf()
+  const result = press(controller, 'v', true)
+  assert.equal(result.handled, false)
+  assert.equal(controller.state.elements.length, 2)
+})

@@ -372,6 +372,21 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     return wirePurPaneDrop(container, () => controllerRef.current, insertDeps)
   }, [ready, insertDeps])
 
+  // Listen on the window so Ctrl+V works after a click on the canvas even when
+  // the browser does not focus the canvas element; editors keep their own paste.
+  useEffect(() => {
+    if (!ready) return undefined
+    const onPaste = (event: ClipboardEvent): void => {
+      const target = event.target
+      if (target instanceof HTMLElement
+        && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
+      const controller = controllerRef.current
+      if (controller !== null) pasteIntoCanvas(controller, event, insertDeps)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [ready, insertDeps])
+
   // Assistive technology cannot read a canvas, so the selection and zoom are
   // mirrored into a polite live region; polling keeps that out of the paint loop.
   useEffect(() => {
@@ -410,10 +425,6 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     <div
       ref={containerRef}
       style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}
-      onPaste={(event) => {
-        const controller = controllerRef.current
-        if (controller !== null) pasteIntoCanvas(controller, event.nativeEvent, insertDeps)
-      }}
     >
       <canvas
         ref={canvasRef}

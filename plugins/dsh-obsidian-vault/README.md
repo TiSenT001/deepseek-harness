@@ -207,7 +207,7 @@ src/vault/watch.ts   目录监听 + 去抖
 ## 开发
 
 ```sh
-node --test tests/*.test.ts     # 111 个测试文件 / 799 个用例（Node 类型剥离，无需构建）
+node --test tests/*.test.ts     # 111 个测试文件 / 800 个用例（Node 类型剥离，无需构建）
 tsc -p tsconfig.json --noEmit   # 类型检查
 tsdown --config tsdown.config.ts # 构建 host/client/worker/mermaid/pur/tools chunk
 ```

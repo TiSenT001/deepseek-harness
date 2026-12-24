@@ -92,7 +92,21 @@ export function pasteIntoCanvas(controller: PurController, event: ClipboardEvent
   if (text === '' && imageItem === undefined) return
   event.preventDefault()
   const at = controller.canvasCentreWorld()
-  const spec = classifyPasteText(text, imageItem !== undefined)
+  // Browsers often attach both the bitmap and a page URL/HTML to a copied
+  // image. The bitmap is what the user copied, so it wins over text.
+  if (imageItem !== undefined) {
+    const file = imageItem.getAsFile()
+    if (file !== null) {
+      void insertStoredImage(controller, file, at.x, at.y, deps)
+      return
+    }
+  }
+  const htmlImage = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i.exec(data.getData('text/html'))?.[1]
+  if (htmlImage !== undefined && /^(https?:|data:image\/)/i.test(htmlImage)) {
+    void insertImageUrl(controller, htmlImage, at.x, at.y, deps)
+    return
+  }
+  const spec = classifyPasteText(text, false)
   switch (spec.kind) {
     case 'image-url':
       void insertImageUrl(controller, spec.url, at.x, at.y, deps)
