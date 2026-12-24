@@ -39,6 +39,11 @@ interface SidebarRightService {
   openTab(kind: string, options?: { readonly params?: Record<string, never> }): void
 }
 
+interface LayoutService {
+  /** `null` selects the Conversation panel. */
+  selectPanel(panel: string | null): void
+}
+
 interface SlotRegistration {
   readonly name: string
   readonly id?: string
@@ -102,6 +107,10 @@ export function apply(ctx: ClientContext): void {
   }
   const openSidebar = (): void => {
     const service = ctx.get('sidebarRight') as SidebarRightService | undefined
+    const layout = ctx.get('layout') as LayoutService | undefined
+    // The right Sidebar is session-scoped; switching to the Conversation makes
+    // the newly opened vault tab visible instead of queuing it off-screen.
+    layout?.selectPanel(null)
     service?.openTab(RIGHT_KIND)
   }
   const page = (): JSX.Element => <VaultPage hasPicker={hasPicker} pickDirectory={pickDirectory} onOpenSidebar={openSidebar} />

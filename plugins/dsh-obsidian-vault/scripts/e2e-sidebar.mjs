@@ -48,6 +48,15 @@ try {
   await page.waitForTimeout(800)
   assert.ok(await page.locator('[data-vault-reader="true"]').innerText().then(text => text.length > 0), 'Sidebar reader is empty')
   await page.screenshot({ path: join(outDir, 'sidebar-vault.png') })
+  // The main-page action must switch back to the Conversation so the
+  // session-scoped right Sidebar is visible with the vault tab.
+  await page.locator('button[aria-label="知识库"]').first().click({ force: true })
+  await page.waitForTimeout(600)
+  const openSidebar = page.locator('button[aria-label="在侧边栏打开"]').first()
+  assert.ok(await openSidebar.count() > 0, 'main-page open-in-sidebar action is missing')
+  await openSidebar.click({ force: true })
+  await page.waitForTimeout(900)
+  assert.equal(await page.locator('[data-vault-sidebar="true"]').count(), 1, 'main-page action did not reveal the Sidebar vault')
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   console.log(JSON.stringify({ ok: true, rows: await rows.count(), screenshot: join(outDir, 'sidebar-vault.png') }))
 } catch (error) {
