@@ -223,6 +223,7 @@ export const EN: Dict = {
   resizeRail: 'Resize sidebar',
   resizePane: 'Resize panes',
   switchVault: 'Switch vault',
+  openInSidebar: 'Open in sidebar',
   vaultManager: 'Vault manager',
   openFolder: 'Open folder…',
   newVault: 'New vault…',
