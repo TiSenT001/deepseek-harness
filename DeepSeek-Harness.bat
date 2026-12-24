@@ -14,6 +14,12 @@ set "EDGE=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 rem Ensure pnpm and node are reachable (new terminal may not have refreshed PATH)
 set "PATH=%NPM_BIN%;G:\Software\Node;%PATH%"
 
+rem Keep the server's TEMP/TMP outside the workspace (Windows ACL sandbox
+rem requirement), matching DeepSeek-Harness.pyw and scripts\restart-dsh.ps1.
+set "TEMP=G:\Cache\dsh-temp"
+set "TMP=G:\Cache\dsh-temp"
+if not exist "%TEMP%" mkdir "%TEMP%"
+
 rem --- 1. If the server is already running, skip straight to opening ---
 powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri '%URL%' -UseBasicParsing -TimeoutSec 2; exit 0 } catch { exit 1 }" >nul 2>&1
 if "%errorlevel%"=="0" goto open

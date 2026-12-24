@@ -68,6 +68,13 @@ if ([string]::IsNullOrWhiteSpace($env:DEEPSEEK_API_KEY)) {
   Write-Host 'DEEPSEEK_API_KEY is not set; sign in through the GUI account panel or set it in machine.env.ps1.' -ForegroundColor Yellow
 }
 
+# The server's TEMP/TMP must be outside the workspace for the Windows ACL
+# sandbox; keep it in the shared cache directory used by the desktop launcher.
+$TempDir = 'G:\Cache\dsh-temp'
+New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
+$env:TEMP = $TempDir
+$env:TMP = $TempDir
+
 # Only URLs appended after this launch count: the log already holds URLs from
 # earlier runs, and the newest process prints its token a moment later.
 $before = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log).Count } else { 0 }
