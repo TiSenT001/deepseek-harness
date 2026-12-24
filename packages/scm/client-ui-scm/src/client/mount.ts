@@ -23,7 +23,7 @@ export const inject = ['remote', 'slots', 'locale']
  */
 export async function mountScm(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
   const unmountRemote = await ctx.remote.$mount(contribution)
-  const ui = ctx.inject(['remote.scmPanel', 'slots', 'locale'], registerUi)
+  const ui = ctx.inject(['remote:scmPanel', 'slots', 'locale'], registerUi)
   try {
     await ui
   } catch (error) {

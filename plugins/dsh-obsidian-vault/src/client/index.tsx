@@ -59,7 +59,7 @@ interface DirectoryPickerLike {
  * @param ctx - Client plugin context.
  */
 function pickerOf(ctx: ClientContext): DirectoryPickerLike | undefined {
-  return ctx.get('remote.directoryPicker') as DirectoryPickerLike | undefined
+  return ctx.get('remote:directoryPicker') as DirectoryPickerLike | undefined
 }
 
 /**

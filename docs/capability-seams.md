@@ -709,8 +709,8 @@ flowchart LR
   svc_sandboxPolicy --> pkg_bash_sandbox
   svc_sandboxPolicy --> pkg_fs_sandbox
   svc_sandboxPolicy --> pkg_terminal_bash
-  svc_scmPanel --> pkg_client_ui_scm
   svc_sandboxPolicy --> pkg_terminal_panel
+  svc_scmPanel --> pkg_client_ui_scm
   svc_sessionData --> pkg_agent_loop
   svc_sessionData --> pkg_session_projection
   svc_sessionData --> pkg_session_projection_cache
