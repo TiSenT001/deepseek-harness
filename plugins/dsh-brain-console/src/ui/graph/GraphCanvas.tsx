@@ -29,6 +29,9 @@ export interface GraphCanvasProps {
   hint: string
   /** 点击节点（区分于拖拽）。 */
   onActivate: (id: string) => void
+  /** 星系标签（仅全部星系模式）；点击标签聚焦星系。 */
+  groupLabels?: readonly { name: string; count: number; radius: number; x: number; y: number; z: number }[]
+  onGroupActivate?: (name: string) => void
   /** 画布帧循环的唤醒入口，视图层在相机/选中变化后调用。 */
   wakeRef: MutableRefObject<() => void>
 }
@@ -52,6 +55,8 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
   /** 当前悬停边；与节点互斥，节点命中优先。 */
   const hoveredEdgeRef = useRef<GraphEdge | null>(null)
   const sceneRef = useRef<GraphScene3D | null>(null)
+  /** 当前帧星系标签的屏幕命中框。 */
+  const groupRectsRef = useRef<{ name: string; x1: number; y1: number; x2: number; y2: number }[]>([])
   const [failed, setFailed] = useState<string | null>(null)
 
   useEffect(() => {
@@ -203,6 +208,32 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
         labelContext.fillStyle = active ? current.palette.labelActive : current.palette.label
         labelContext.fillText(label.text, label.x, labelTop(node))
       }
+      // 星系标签：画在每团上方，点击可聚焦该星系。
+      const groups = current.groupLabels
+      if (groups !== undefined && groups.length > 0) {
+        labelContext.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif'
+        labelContext.textAlign = 'center'
+        labelContext.textBaseline = 'middle'
+        labelContext.lineWidth = 3
+        labelContext.strokeStyle = current.palette.bg
+        labelContext.fillStyle = current.palette.labelActive
+        const rects: { name: string; x1: number; y1: number; x2: number; y2: number }[] = []
+        for (const group of groups) {
+          const projected = projectPoint(camera, group, view)
+          if (projected === null) continue
+          const x = projected.x
+          const y = Math.max(16, projected.y - group.radius * projected.scale - 14)
+          const text = `${group.name} · ${group.count}`
+          labelContext.globalAlpha = 0.95
+          labelContext.strokeText(text, x, y)
+          labelContext.fillText(text, x, y)
+          const half = labelContext.measureText(text).width / 2 + 8
+          rects.push({ name: group.name, x1: x - half, y1: y - 12, x2: x + half, y2: y + 12 })
+        }
+        groupRectsRef.current = rects
+      } else {
+        groupRectsRef.current = []
+      }
       labelContext.globalAlpha = 1
     }
 
@@ -278,6 +309,15 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       view: () => propsRef.current.camera.viewRef.current,
       visible: () => propsRef.current.visibleIds,
       nodeScale: () => propsRef.current.display.nodeScale,
+      hitGroup: (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect()
+        const x = clientX - rect.left
+        const y = clientY - rect.top
+        for (const item of groupRectsRef.current) {
+          if (x >= item.x1 && x <= item.x2 && y >= item.y1 && y <= item.y2) return item.name
+        }
+        return null
+      },
     }, {
       onHover: (target, clientX, clientY) => {
         hoverRef.current = target?.kind === 'node' ? target.node.id : null
@@ -294,6 +334,13 @@ export function GraphCanvas(props: GraphCanvasProps): JSX.Element {
       onActivate: (node) => {
         propsRef.current.onActivate(node.id)
       },
+      ...(propsRef.current.onGroupActivate === undefined
+        ? {}
+        : {
+            onGroupActivate: (name: string) => {
+              propsRef.current.onGroupActivate?.(name)
+            },
+          }),
       onDragStart: (id) => {
         draggingId = id
         propsRef.current.layout.pin(id)

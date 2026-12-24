@@ -2216,6 +2216,11 @@ window.__ModuleLoader__.load({
 				key: "SUPPORTS",
 				label: "支持",
 				color: "#22d3ee"
+			},
+			{
+				key: "BRIDGE",
+				label: "星系桥接",
+				color: "#7c8598"
 			}
 		];
 		/** 默认关系：后端缺省时按「相关」处理。 */
@@ -2605,6 +2610,10 @@ window.__ModuleLoader__.load({
 					callbacks.onDragEnd();
 					if (!dragMoved) callbacks.onActivate(wasDragging);
 				} else if (clicked !== null && !dragMoved) callbacks.onActivate(clicked);
+				else if (!dragMoved && callbacks.onGroupActivate !== void 0) {
+					const group = state.hitGroup?.(event.clientX, event.clientY) ?? null;
+					if (group !== null) callbacks.onGroupActivate(group);
+				}
 				dragMoved = false;
 				if (wasOrbit !== null) callbacks.onWake();
 				if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -36162,6 +36171,8 @@ vec3 driftOffset(vec3 p) {
 			/** 当前悬停边；与节点互斥，节点命中优先。 */
 			const hoveredEdgeRef = (0, react.useRef)(null);
 			const sceneRef = (0, react.useRef)(null);
+			/** 当前帧星系标签的屏幕命中框。 */
+			const groupRectsRef = (0, react.useRef)([]);
 			const [failed, setFailed] = (0, react.useState)(null);
 			(0, react.useEffect)(() => {
 				const canvas = canvasRef.current;
@@ -36295,6 +36306,35 @@ vec3 driftOffset(vec3 p) {
 						labelContext.fillStyle = active ? current.palette.labelActive : current.palette.label;
 						labelContext.fillText(label.text, label.x, labelTop(node));
 					}
+					const groups = current.groupLabels;
+					if (groups !== void 0 && groups.length > 0) {
+						labelContext.font = "600 12px -apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", sans-serif";
+						labelContext.textAlign = "center";
+						labelContext.textBaseline = "middle";
+						labelContext.lineWidth = 3;
+						labelContext.strokeStyle = current.palette.bg;
+						labelContext.fillStyle = current.palette.labelActive;
+						const rects = [];
+						for (const group of groups) {
+							const projected = projectPoint(camera, group, view);
+							if (projected === null) continue;
+							const x = projected.x;
+							const y = Math.max(16, projected.y - group.radius * projected.scale - 14);
+							const text = `${group.name} · ${group.count}`;
+							labelContext.globalAlpha = .95;
+							labelContext.strokeText(text, x, y);
+							labelContext.fillText(text, x, y);
+							const half = labelContext.measureText(text).width / 2 + 8;
+							rects.push({
+								name: group.name,
+								x1: x - half,
+								y1: y - 12,
+								x2: x + half,
+								y2: y + 12
+							});
+						}
+						groupRectsRef.current = rects;
+					} else groupRectsRef.current = [];
 					labelContext.globalAlpha = 1;
 				};
 				const draw = () => {
@@ -36356,7 +36396,14 @@ vec3 driftOffset(vec3 p) {
 					camera: () => propsRef.current.camera.cameraRef.current,
 					view: () => propsRef.current.camera.viewRef.current,
 					visible: () => propsRef.current.visibleIds,
-					nodeScale: () => propsRef.current.display.nodeScale
+					nodeScale: () => propsRef.current.display.nodeScale,
+					hitGroup: (clientX, clientY) => {
+						const rect = canvas.getBoundingClientRect();
+						const x = clientX - rect.left;
+						const y = clientY - rect.top;
+						for (const item of groupRectsRef.current) if (x >= item.x1 && x <= item.x2 && y >= item.y1 && y <= item.y2) return item.name;
+						return null;
+					}
 				}, {
 					onHover: (target, clientX, clientY) => {
 						hoverRef.current = target?.kind === "node" ? target.node.id : null;
@@ -36373,6 +36420,9 @@ vec3 driftOffset(vec3 p) {
 					onActivate: (node) => {
 						propsRef.current.onActivate(node.id);
 					},
+					...propsRef.current.onGroupActivate === void 0 ? {} : { onGroupActivate: (name) => {
+						propsRef.current.onGroupActivate?.(name);
+					} },
 					onDragStart: (id) => {
 						draggingId = id;
 						propsRef.current.layout.pin(id);
@@ -37951,8 +38001,12 @@ vec3 driftOffset(vec3 p) {
 				}
 				const attractor = attractors?.get(node.id);
 				if (attractor !== void 0) {
-					const spread = Math.max(320, spacing * 10);
-					return place(attractor.x + (hash01(index * 3 + 1) - .5) * spread, attractor.y + (hash01(index * 3 + 2) - .5) * spread, attractor.z + (hash01(index * 3 + 3) - .5) * spread);
+					const spread = Math.max(620, spacing * 16);
+					const theta = hash01(index * 3 + 1) * Math.PI * 2;
+					const cosPhi = hash01(index * 3 + 2) * 2 - 1;
+					const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+					const radius = Math.cbrt(hash01(index * 3 + 3)) * spread * .55;
+					return place(attractor.x + Math.cos(theta) * sinPhi * radius, attractor.y + cosPhi * radius, attractor.z + Math.sin(theta) * sinPhi * radius);
 				}
 				const target = radialTargets?.[index];
 				if (target !== void 0) {
@@ -38176,7 +38230,7 @@ vec3 driftOffset(vec3 p) {
 				const alpha = this.alpha;
 				const nodes = this.nodes;
 				if (this.attractors !== null) {
-					const pull = .02 * alpha;
+					const pull = .012 * alpha;
 					for (let index = 0; index < nodes.length; index += 1) {
 						const node = nodes[index];
 						const base = index * 3;
@@ -38489,6 +38543,57 @@ vec3 driftOffset(vec3 p) {
 				list,
 				byName: new Map(list.map((item) => [item.name, item]))
 			};
+		}
+		//#endregion
+		//#region src/ui/graph/galaxyBridges.ts
+		/**
+		* 生成星系间聚合桥。
+		* @param nodes - 全量节点
+		* @param edges - 全量边
+		* @param modules - 星系划分
+		* @returns 每对星系一条的合成边（type = BRIDGE）
+		*/
+		function buildGalaxyBridges(nodes, edges, modules) {
+			const aggregator = /* @__PURE__ */ new Map();
+			for (const node of nodes) {
+				const name = modules.of.get(node.id);
+				if (name === void 0) continue;
+				const current = aggregator.get(name);
+				if (current === void 0 || node.degree > current.degree || node.degree === current.degree && node.id < current.id) aggregator.set(name, node);
+			}
+			const pairs = /* @__PURE__ */ new Map();
+			for (const edge of edges) {
+				const left = modules.of.get(edge.source);
+				const right = modules.of.get(edge.target);
+				if (left === void 0 || right === void 0 || left === right) continue;
+				const a = left < right ? left : right;
+				const b = left < right ? right : left;
+				const key = `${a}\u0000${b}`;
+				const pair = pairs.get(key);
+				if (pair === void 0) pairs.set(key, {
+					a,
+					b,
+					count: 1
+				});
+				else pair.count += 1;
+			}
+			const result = [];
+			for (const pair of pairs.values()) {
+				const source = aggregator.get(pair.a);
+				const target = aggregator.get(pair.b);
+				if (source === void 0 || target === void 0) continue;
+				result.push({
+					source: source.id,
+					target: target.id,
+					weight: Math.min(.45, .15 + Math.log1p(pair.count) / 30),
+					network: null,
+					tier: "peripheral",
+					type: "BRIDGE",
+					last_seen: "",
+					hop: 0
+				});
+			}
+			return result.sort((left, right) => right.weight - left.weight);
 		}
 		//#endregion
 		//#region src/ui/graph/settings.ts
@@ -38855,14 +38960,11 @@ vec3 driftOffset(vec3 p) {
 			const data = useGraphData();
 			const palette = usePalette();
 			const modules = (0, react.useMemo)(() => data.sample === null ? null : buildModules(data.sample.nodes), [data.sample]);
-			const [focusModule, setFocusModule] = (0, react.useState)("concept");
+			const [focusModule, setFocusModule] = (0, react.useState)(null);
 			(0, react.useEffect)(() => {
-				if (modules === null) return;
-				setFocusModule((current) => {
-					if (current !== null && modules.byName.has(current)) return current;
-					return modules.list[0]?.name ?? null;
-				});
-			}, [modules]);
+				if (modules === null || focusModule === null) return;
+				if (!modules.byName.has(focusModule)) setFocusModule(null);
+			}, [modules, focusModule]);
 			const [types, setTypes] = (0, react.useState)([]);
 			const [relations, setRelations] = (0, react.useState)([]);
 			const [networks, setNetworks] = (0, react.useState)([]);
@@ -38881,6 +38983,10 @@ vec3 driftOffset(vec3 p) {
 				}
 				return map;
 			}, [data.sample, modules]);
+			const bridges = (0, react.useMemo)(() => {
+				if (data.sample === null || modules === null) return EMPTY_EDGES;
+				return buildGalaxyBridges(data.sample.nodes, data.sample.edges, modules);
+			}, [data.sample, modules]);
 			const scope = (0, react.useMemo)(() => {
 				if (data.sample === null) return {
 					nodes: EMPTY_NODES,
@@ -38892,7 +38998,7 @@ vec3 driftOffset(vec3 p) {
 					const forceEdges = data.sample.edges.filter((edge) => modules?.of.get(edge.source) === modules?.of.get(edge.target));
 					return {
 						nodes: data.sample.nodes,
-						edges: data.sample.edges,
+						edges: [...forceEdges, ...bridges],
 						forceEdges,
 						attractors
 					};
@@ -38909,7 +39015,8 @@ vec3 driftOffset(vec3 p) {
 				data.sample,
 				focusModule,
 				modules,
-				attractors
+				attractors,
+				bridges
 			]);
 			const visible = (0, react.useMemo)(() => {
 				const nodes = types.length === 0 ? scope.nodes : scope.nodes.filter((node) => types.includes(node.type));
@@ -39076,8 +39183,14 @@ vec3 driftOffset(vec3 p) {
 				window.addEventListener("keydown", onKeyDown);
 				return () => window.removeEventListener("keydown", onKeyDown);
 			}, [panBy, zoomBy]);
-			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全量 ${data.sample.node_count} 节点 / ${data.sample.edge_count} 边 · ${modules?.list.length ?? 0} 个星系` : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`;
+			const statsText = data.sample === null ? data.loading ? "正在加载全量图谱…" : "尚无数据" : focusModule === null ? `全部星系 ${modules?.list.length ?? 0} 个 · 全量 ${data.sample.node_count} 节点 · ${visible.edges.length} 条边（星系内 + 聚合桥）` : `星系 ${focusModule} · ${visible.nodes.length} 节点 / ${visible.edges.length} 边 · 全量 ${data.sample.node_count} 节点`;
 			const empty = data.sample !== null && visible.nodes.length === 0;
+			const groupLabels = focusModule === null && modules !== null ? modules.list.map((item) => ({
+				name: item.name,
+				count: item.count,
+				radius: item.radius,
+				...item.center
+			})) : [];
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				className: "bc-graph",
 				children: [
@@ -39206,6 +39319,11 @@ vec3 driftOffset(vec3 p) {
 								selectedId,
 								hint: "滚轮缩放 · 拖拽旋转 · 点击节点查看完整字段",
 								onActivate: activateNode,
+								groupLabels,
+								onGroupActivate: (name) => {
+									setSelectedId(null);
+									setFocusModule(name);
+								},
 								wakeRef
 							}),
 							sideOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GraphSidebar, {

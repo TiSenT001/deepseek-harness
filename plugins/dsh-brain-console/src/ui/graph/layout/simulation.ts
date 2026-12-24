@@ -280,7 +280,7 @@ export class Simulation {
 
     if (this.attractors !== null) {
       // 软模块引力：很弱，只维持大块结构，不阻止跨模块边把图连成一体。
-      const pull = 0.02 * alpha
+      const pull = 0.012 * alpha
       for (let index = 0; index < nodes.length; index += 1) {
         const node = nodes[index]!
         const base = index * 3
