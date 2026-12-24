@@ -18,6 +18,25 @@ const MUTED = 'var(--dsw-alias-label-tertiary, #8b8b94)'
 const HOVER = 'var(--dsw-alias-bg-layer-2, rgba(255,255,255,0.06))'
 const BORDER = 'var(--dsw-alias-border-l2, rgba(255,255,255,0.12))'
 const ACCENT = 'var(--dsw-alias-brand-primary, #4d6bfe)'
+const STORAGE_KEY = 'dsh.obsidian.sidebar.note'
+
+/** Read the last note opened in the compact Sidebar view. */
+function readStoredNote(): string | undefined {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Remember one note path for the next compact Sidebar visit. */
+function storeNote(path: string): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, path)
+  } catch {
+    // A disabled localStorage only loses the Sidebar selection preference.
+  }
+}
 
 /**
  * Render the compact knowledge-base view inside the right Sidebar.
@@ -26,7 +45,7 @@ const ACCENT = 'var(--dsw-alias-brand-primary, #4d6bfe)'
 export function VaultSidebar(): JSX.Element {
   const t = useMemo(() => createT(detectLang()), [])
   const [filter, setFilter] = useState('')
-  const [selected, setSelected] = useState<string | undefined>()
+  const [selected, setSelected] = useState<string | undefined>(readStoredNote)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { status, tree, note, backlinks, error, reload } = useVaultData(selected)
   const files = useMemo(() => markdownPaths(tree, ''), [tree])
@@ -37,8 +56,12 @@ export function VaultSidebar(): JSX.Element {
   const labels = useMemo(() => ({ code: { copyLabel: t('copyLabel'), copiedLabel: t('copiedLabel') }, footnotes: t('footnotes') }), [t])
 
   useEffect(() => {
-    if (selected === undefined && files.length > 0) setSelected(files[0])
+    if (files.length > 0 && (selected === undefined || !files.includes(selected))) setSelected(files[0])
   }, [files, selected])
+
+  useEffect(() => {
+    if (selected !== undefined) storeNote(selected)
+  }, [selected])
 
   if (status === undefined) return <div style={{ height: '100%', background: SURFACE }}><LoadingState label={t('loadingNote')} /></div>
   return (
