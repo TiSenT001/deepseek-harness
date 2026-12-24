@@ -183,7 +183,8 @@ export class ScmPanelController extends TypertRemoteService {
       add(root, baseName(root), 'repo', null)
       for (const tree of await listWorktrees(git)) add(tree.path, baseName(tree.path), 'worktree', tree.branch)
     }
-    for (const workspace of this.home.workspaceRegistry.list()) add(workspace.path, workspace.title, 'workspace', null)
+    const registry = this.home.workspaceRegistry
+    for (const workspace of registry.list()) add(registry.environments.mainDirectory(workspace.defaultEnvironmentId), workspace.title, 'workspace', null)
     return { current: cwd, entries }
   }
 
