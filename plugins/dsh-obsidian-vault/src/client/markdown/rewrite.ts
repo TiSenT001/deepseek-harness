@@ -220,7 +220,8 @@ const CANVAS_DIR = 'Pur画布'
  * Point `pur.studio` image references at the canvas document, so an exported
  * outline paints the picture instead of requesting a domain that does not serve
  * it, and wrap each one in a link back to its canvas. Hosts without a resolver
- * keep the authored URL.
+ * keep the authored URL. The link names the canonical `Pur画布/<canvas>` path;
+ * the workspace locates a canvas in a subfolder by that base name when it opens.
  */
 function rewritePurImages(markdown: string, context: RewriteContext): string {
   const build = context.purImageUrl

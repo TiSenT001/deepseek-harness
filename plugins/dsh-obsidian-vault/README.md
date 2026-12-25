@@ -42,6 +42,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 同名笔记 | 取路径最短者；真歧义时标记并打开第一个候选 |
 | frontmatter `aliases` | 参与链接解析 |
 | `![[图片]]` | 走 `/obsidian/api/asset` 内联显示 |
+| `![…](https://pur.studio/<画布>/<图名>)` | 图片由对应画布解析内联显示；点击打开该画布，画布位于 `Pur画布/` 子目录时按画布名定位实际文件；旧工作区里记录的规范路径在恢复时同步改写为实际路径 |
 | `![[PDF/音频/视频]]` | `![[方案.pdf]]` 内嵌 PDF 阅读器，`![[录音.mp3]]` / `![[演示.mp4]]` 内嵌原生播放器；`\|300` / `\|480x270` 控制宽度，图注保留「打开原文件」 |
 | `![[笔记]]` | 以引用块转写（深度 1，避免循环） |
 | `#tag` 与 frontmatter `tags` | 正文标签可点击过滤；标签面板汇总 |
@@ -243,9 +244,10 @@ DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:sidebar
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:pur-rail
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:popout-sync
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:link-drop
+DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:pur-note-link
 ```
 
-`test:e2e` 覆盖首屏 400 节点、缩放锚点、Pur/tools 懒加载与设置面板；画布段打开 fixture 画布检查空白角落的导入菜单，fixture 不存在时跳过画布段，不会创建 `E2E 临时画布*.PurStudio`。`test:e2e:sidebar` 验证开启「在侧边栏显示」后自动钉住并展开、主面板往返时隐藏实例收起/重建、双会话切换、手动关闭/折叠不弹回，以及关闭开关后的动态注销。`test:e2e:pur-rail`、`test:e2e:popout-sync` 与 `test:e2e:link-drop` 使用 fixture 画布 `Pur画布/zz-e2e-探针.PurStudio`（可从 `scripts/fixtures/pur-e2e-canvas.json` 复制到知识库；fixture 不存在时脚本打印 skip 并退出 0）：`pur-rail` 验证画布右栏、在右侧打开预览（预览浮层没有主区域打开按钮，返回后 pane 数不变）、检查器重命名与保存、检查器/`Ctrl+C`/右键复制写入系统剪贴板、折叠左右栏后切换会话仍保持收起；`popout-sync` 验证独立窗口双向实时同步、独立窗口菜单的「合并到主窗口」与（mock 路由的）置顶/取消置顶状态切换，并断言合并会关闭独立窗口；`link-drop` 验证 Pinterest 链接通过 Host 代理抓图与无图页面回退链接卡。画布 E2E 与 `test:e2e:sidebar` 都 mock 设置与工作区记忆，不写用户持久配置；截图输出 `.artifacts/e2e/`。
+`test:e2e` 覆盖首屏 400 节点、缩放锚点、Pur/tools 懒加载与设置面板；画布段打开 fixture 画布检查空白角落的导入菜单，fixture 不存在时跳过画布段，不会创建 `E2E 临时画布*.PurStudio`。`test:e2e:sidebar` 验证开启「在侧边栏显示」后自动钉住并展开、主面板往返时隐藏实例收起/重建、双会话切换、手动关闭/折叠不弹回，以及关闭开关后的动态注销。`test:e2e:pur-rail`、`test:e2e:popout-sync` 与 `test:e2e:link-drop` 使用 fixture 画布 `Pur画布/zz-e2e-探针.PurStudio`（可从 `scripts/fixtures/pur-e2e-canvas.json` 复制到知识库；fixture 不存在时脚本打印 skip 并退出 0）：`pur-rail` 验证画布右栏、在右侧打开预览（预览浮层没有主区域打开按钮，返回后 pane 数不变）、检查器重命名与保存、检查器/`Ctrl+C`/右键复制写入系统剪贴板、折叠左右栏后切换会话仍保持收起；`popout-sync` 验证独立窗口双向实时同步、独立窗口菜单的「合并到主窗口」与（mock 路由的）置顶/取消置顶状态切换，并断言合并会关闭独立窗口；`link-drop` 验证 Pinterest 链接通过 Host 代理抓图与无图页面回退链接卡。`test:e2e:pur-note-link` 使用嵌套画布 fixture `Pur画布/zz-e2e-子目录/zz-e2e-嵌套.PurStudio`（`scripts/fixtures/pur-e2e-nested-canvas.json`）与笔记 `Pur画布/zz-e2e-图片链接.md`（`scripts/fixtures/pur-e2e-note-link.md`），验证点击笔记里的 `pur.studio` 图片打开子目录中的画布并加载出元素，以及旧工作区记录的规范路径在恢复时改写为实际路径；任一 fixture 缺失时 skip。E2E 均 mock 工作区记忆，涉及画布设置的套件同时 mock 设置，不写用户持久配置；截图输出 `.artifacts/e2e/`。
 
 没有 `DSH_E2E_URL` 时 E2E 打印 skip 并退出 0。截图输出到 `.artifacts/e2e/`。
 
