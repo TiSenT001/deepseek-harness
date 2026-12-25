@@ -361,9 +361,54 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary);
 }
 .rcs-row-wrap {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 2px;
+  border-radius: 8px;
+}
+.rcs-row-wrap[data-state='running'] {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, transparent) 15%,
+    color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent) 50%,
+    color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, transparent) 85%
+  );
+  background-size: 200% 100%;
+  animation: rcs-flow 2s linear infinite;
+}
+.rcs-row-wrap[data-state='blocked'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 24%, transparent);
+}
+.rcs-row-wrap[data-state='unread'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 22%, transparent);
+}
+.rcs-row-wrap[data-state='failed'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, transparent);
+}
+.rcs-row-wrap::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: transparent;
+  content: '';
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .rcs-row-wrap:hover::after { background: var(--dsw-alias-interactive-bg-hover); opacity: 0.55; }
+  .rcs-row-wrap:not([data-state]):hover::after { opacity: 1; }
+}
+.rcs-row-wrap[data-active] {
+  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-brand-primary);
+}
+@keyframes rcs-flow {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rcs-row-wrap[data-state='running'] { animation: none; background-position: 50% 0; }
 }
 .rcs-row {
   display: flex;
@@ -380,13 +425,6 @@ window.__ModuleLoader__.load({
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-@media (hover: hover) {
-  .rcs-row:hover, .rcs-row.is-active { background: var(--dsw-alias-interactive-bg-hover); }
-}
-.rcs-row.is-active { background: var(--dsw-alias-interactive-bg-hover); }
-@media (hover: hover) {
-  .rcs-row-wrap:hover .rcs-row { background: var(--dsw-alias-interactive-bg-hover); }
 }
 .rcs-row-actions {
   flex: none;
@@ -456,25 +494,15 @@ window.__ModuleLoader__.load({
 .rcs-state {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   font-size: 11px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
 }
-.rcs-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-label-tertiary);
-}
-.rcs-state[data-kind='running'] .rcs-dot { background: var(--dsw-alias-brand-primary); }
+.rcs-state[data-kind='running'] { color: var(--dsw-alias-brand-primary); }
 .rcs-state[data-kind='blocked'] { color: var(--dsw-alias-state-warn-primary); }
-.rcs-state[data-kind='blocked'] .rcs-dot { background: var(--dsw-alias-state-warn-primary); }
-.rcs-state[data-kind='unread'] .rcs-dot { background: var(--dsw-alias-state-success-primary); }
+.rcs-state[data-kind='unread'] { color: var(--dsw-alias-state-success-primary); }
 .rcs-state[data-kind='failed'] { color: var(--dsw-alias-state-error-primary); }
-.rcs-state[data-kind='failed'] .rcs-dot { background: var(--dsw-alias-state-error-primary); }
 .rcs-current {
   font-size: 11px;
   line-height: 16px;
@@ -1446,11 +1474,16 @@ window.__ModuleLoader__.load({
                         : group.rows.map((row) => {
                           const isActive = row.id === activeRowId
                           const state = statusOf(row)
-                          return h('div', { key: row.id, className: 'rcs-row-wrap' },
+                          return h('div', {
+                            key: row.id,
+                            className: 'rcs-row-wrap',
+                            'data-state': state === null ? undefined : state.kind,
+                            'data-active': isActive ? '' : undefined,
+                          },
                             h('button', {
                               type: 'button',
                               ref: isActive ? activeRowRef : undefined,
-                              className: `rcs-row${isActive ? ' is-active' : ''}`,
+                              className: 'rcs-row',
                               'data-current': row.isCurrent ? '' : undefined,
                               'aria-current': row.isCurrent ? 'true' : undefined,
                               onMouseEnter: () => setActiveId(row.id),
@@ -1465,7 +1498,6 @@ window.__ModuleLoader__.load({
                               state === null
                                 ? null
                                 : h('span', { className: 'rcs-state', 'data-kind': state.kind },
-                                  h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
                                   t(state.key === 'blocked' ? 'blocked'
                                     : state.key === 'running' ? 'running'
                                       : state.key === 'failed' ? 'failed' : 'unread'),
