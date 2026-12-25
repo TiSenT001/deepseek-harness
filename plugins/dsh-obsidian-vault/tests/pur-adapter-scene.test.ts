@@ -13,7 +13,7 @@ import {
   buildSelectedTextExport,
   zoomBadgeAlpha,
 } from '../src/pur-kernel/index.ts'
-import type { PurElement, PurMenuEntry, PurRenderPreferences } from '../src/pur-kernel/index.ts'
+import type { PurElement, PurMenuContext, PurMenuEntry, PurRenderPreferences } from '../src/pur-kernel/index.ts'
 import { PUR_ZH } from '../src/client/i18n/pur-zh.ts'
 import { PUR_EN } from '../src/client/i18n/pur-en.ts'
 import { buildPurLabels } from '../src/client/i18n/pur-labels.ts'
@@ -136,6 +136,34 @@ test('buildPurLabels interpolates parameterized labels from the dictionary', () 
   assert.equal(bundles.menuTitle({ id: 'x', icon: '', labelKey: 'pinInputN', value: 2 }), '输入 2')
   assert.equal(bundles.menuTitle({ id: 'x', icon: '', label: 'literal' }), 'literal')
   assert.equal(bundles.menuTitle({ id: 'fallback-id', icon: '' }), 'fallback-id')
+})
+
+test('window menu entries follow popout and pinned host capabilities', () => {
+  const controller = new PurController(envOf(), LABELS)
+  const base: PurMenuContext = {
+    activeFileIsMarkdown: false,
+    isPopout: false,
+    isPinned: false,
+    supportsPopout: true,
+    supportsPinTop: false,
+    supportsReveal: false,
+  }
+  const windowEntries = (context: PurMenuContext): PurMenuEntry[] =>
+    controller.contextMenu(10, 10, context).model.entries.filter(entry => entry.id === 'popout' || entry.id === 'pin-top')
+
+  assert.deepEqual(windowEntries(base), [
+    { id: 'popout', icon: 'external-link', labelKey: 'popOut' },
+  ])
+  assert.deepEqual(windowEntries({ ...base, isPopout: true, supportsPinTop: true }), [
+    { id: 'popout', icon: 'minimize', labelKey: 'mergeToMain' },
+    { id: 'pin-top', icon: 'pin', labelKey: 'pinTop' },
+  ])
+  assert.deepEqual(windowEntries({ ...base, isPopout: true, isPinned: true, supportsPinTop: true })[1], {
+    id: 'pin-top',
+    icon: 'pin',
+    labelKey: 'unpinTop',
+  })
+  assert.deepEqual(windowEntries({ ...base, supportsPopout: false }), [])
 })
 
 test('updateElement applies the patch per kind and commits history', () => {

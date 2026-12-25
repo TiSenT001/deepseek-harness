@@ -2,7 +2,8 @@
  * Standalone canvas window: the page the 弹出为独立窗口 entry opens in a browser
  * window of its own. It mounts one `.PurStudio` document with the same pane the
  * workspace uses, so zoom, pan, editing and saving behave identically; only the
- * workspace chrome is missing.
+ * workspace chrome is missing. The pane knows it is a popout, so its menu can
+ * merge back to the opener and toggle the window's OS topmost state.
  * @module dsh-obsidian-vault/client/popout
  */
 import { createRoot } from 'react-dom/client'
@@ -35,7 +36,7 @@ function mount(container: HTMLElement): void {
   root.render(
     <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: '#1e1e1e' }}>
       <style>{STYLE}</style>
-      <PurStudioPane t={t} path={path} />
+      <PurStudioPane t={t} path={path} popout />
     </div>,
   )
 }

@@ -41,9 +41,15 @@ interface FakeHostEnv {
  * @param path - the open document path.
  * @param promptAnswer - what the prompt resolves; null dismisses it.
  * @param withOpenPath - whether the pane can navigate to a written document.
+ * @param extra - popout and pin-top fields for a specific test.
  * @returns the deps and their call records.
  */
-function depsOf(path: string, promptAnswer: string | null = null, withOpenPath = true): FakeHostEnv {
+function depsOf(
+  path: string,
+  promptAnswer: string | null = null,
+  withOpenPath = true,
+  extra: Partial<PurMenuHostDeps> = {},
+): FakeHostEnv {
   const t = createT('zh')
   const notices: string[] = []
   const prompts: { title: string; initial: string }[] = []
@@ -71,6 +77,7 @@ function depsOf(path: string, promptAnswer: string | null = null, withOpenPath =
       },
       pickNote: () => Promise.resolve(null),
       ...(withOpenPath ? { openPath: (p: string) => opened.push(p) } : {}),
+      ...extra,
     },
   }
 }
@@ -368,4 +375,66 @@ test('createPurPaneHandlers exports markdown under the fixed command name', asyn
   } finally {
     fetchStub.restore()
   }
+})
+
+test('a popout without an opener reports that it cannot merge', () => {
+  const env = depsOf('旅行.PurStudio', null, true, { isPopout: true })
+  createPurMenuHost(() => env.deps).togglePopout()
+  assert.deepEqual(env.notices, ['主窗口已关闭，无法合并'])
+})
+
+test('togglePinTop asks the host to pin the popout and records the observed state', async () => {
+  const requests: { pinned?: unknown; title?: unknown }[] = []
+  const original = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    const url = String(input)
+    if (!url.endsWith('/pur/window-topmost')) return Promise.reject(new Error(`unexpected fetch: ${url}`))
+    requests.push(JSON.parse(String(init?.body)) as { pinned?: unknown; title?: unknown })
+    return Promise.resolve(new Response(JSON.stringify({ pinned: true })))
+  }
+  try {
+    const pinnedStates: boolean[] = []
+    const env = depsOf('旅行.PurStudio', null, true, {
+      isPopout: true,
+      canPinTop: true,
+      isPinned: false,
+      setPinned: (value) => pinnedStates.push(value),
+    })
+    createPurMenuHost(() => env.deps).togglePinTop()
+    await settle()
+    assert.deepEqual(requests, [{ pinned: true, title: '' }])
+    assert.deepEqual(pinnedStates, [true])
+    assert.deepEqual(env.notices, ['窗口已置顶'])
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('togglePinTop reports a rejected pin without changing the pinned state', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = () => Promise.resolve(new Response(
+    JSON.stringify({ error: 'foreground window title does not contain "旅行.PurStudio"' }),
+    { status: 409, headers: { 'content-type': 'application/json' } },
+  ))
+  try {
+    const pinnedStates: boolean[] = []
+    const env = depsOf('旅行.PurStudio', null, true, {
+      isPopout: true,
+      canPinTop: true,
+      isPinned: false,
+      setPinned: (value) => pinnedStates.push(value),
+    })
+    createPurMenuHost(() => env.deps).togglePinTop()
+    await settle()
+    assert.deepEqual(pinnedStates, [])
+    assert.deepEqual(env.notices, ['窗口置顶失败，请保持独立窗口在前台后重试'])
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('togglePinTop reports unsupported outside a capable popout', () => {
+  const env = depsOf('旅行.PurStudio')
+  createPurMenuHost(() => env.deps).togglePinTop()
+  assert.deepEqual(env.notices, ['当前环境不支持此功能'])
 })

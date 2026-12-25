@@ -146,6 +146,25 @@ async function canvasMenu(target, labels, point = { x: 24, y: 24 }) {
   }
 }
 
+/** Open a blank-canvas menu and return its visible root entries. */
+async function blankMenu(target, point = { x: 24, y: 24 }) {
+  await target.bringToFront()
+  const canvas = target.locator('canvas[role="application"]').first()
+  await canvas.click({ button: 'right', position: point, force: true })
+  await target.locator('[role="menu"]:visible').first().waitFor({ state: 'visible', timeout: 5000 })
+  return target.locator('[data-pur-menu-item]:visible')
+}
+
+/** Poll a plain condition with a bounded wait. */
+async function waitForCondition(predicate, label, timeout = 5000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (predicate()) return
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error(`${label}: condition did not hold within ${timeout}ms`)
+}
+
 /**
  * Insert one inline image through the canvas URL prompt at a blank point. The
  * menu inserts at the clicked world point, so each step uses a point that is
@@ -235,6 +254,7 @@ try {
     page.waitForEvent('popup', { timeout: 10000 }),
     canvasMenu(page, ['弹出为独立窗口'], { x: 24, y: 650 }),
   ])
+  popup.on('pageerror', (error) => pageErrors.push(`popout: ${String(error.stack ?? error)}`))
   await popup.waitForLoadState('domcontentloaded')
   await popup.locator('canvas[role="application"]').first().waitFor({ state: 'visible', timeout: 15000 })
   await popup.waitForTimeout(1000)
@@ -276,9 +296,52 @@ try {
   await saveCanvas(page)
   await waitForDisk(doc => doc.elements.length === 0, 'main saved the popout deletion')
 
+  // The popout menu replaces "pop out" with merge and offers the OS pin action
+  // on Windows. The pin route is mocked so a headless run never changes a real
+  // window; the request body still proves the title sent for foreground checks.
+  const popupTitle = await popup.title()
+  const pinRequests = []
+  await popup.route('**/obsidian/api/pur/window-topmost', async (route) => {
+    const body = route.request().postDataJSON()
+    pinRequests.push(body)
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ pinned: body.pinned === true }),
+    })
+  })
+  let items = await blankMenu(popup)
+  let labels = await items.allTextContents()
+  assert.ok(labels.includes('合并到主窗口'), `popout menu has no merge entry: ${labels.join(' | ')}`)
+  assert.equal(labels.includes('弹出为独立窗口'), false, 'popout menu still offers another popout')
+  if (process.platform === 'win32') {
+    assert.ok(labels.includes('启动系统置顶'), `popout menu has no pin entry: ${labels.join(' | ')}`)
+    await items.filter({ hasText: '启动系统置顶' }).first().click({ force: true })
+    await waitForCondition(() => pinRequests.length === 1, 'pin request')
+    assert.deepEqual(pinRequests[0], { pinned: true, title: popupTitle })
+    await popup.getByText('窗口已置顶', { exact: true }).waitFor({ state: 'visible', timeout: 5000 })
+    items = await blankMenu(popup)
+    labels = await items.allTextContents()
+    assert.ok(labels.includes('取消系统置顶'), `pinned popout menu has no unpin entry: ${labels.join(' | ')}`)
+    await items.filter({ hasText: '取消系统置顶' }).first().click({ force: true })
+    await waitForCondition(() => pinRequests.length === 2, 'unpin request')
+    assert.deepEqual(pinRequests[1], { pinned: false, title: popupTitle })
+    await popup.getByText('已取消窗口置顶', { exact: true }).waitFor({ state: 'visible', timeout: 5000 })
+  }
+  assert.equal(await popup.locator('[role="dialog"]:visible').count(), 0, 'a save-conflict dialog remained open in the popout')
+  items = await blankMenu(popup)
+  const popupClosed = new Promise((resolve, reject) => {
+    popup.once('close', resolve)
+    setTimeout(() => reject(new Error('popout did not close after merge')), 5000)
+  })
+  await items.filter({ hasText: '合并到主窗口' }).first().click({ force: true })
+  await popupClosed
+  assert.equal(popup.isClosed(), true, 'merge did not close the popout')
+  assert.equal(await page.locator('.ov-main-column canvas[role="application"]').count(), 1, 'main canvas is missing after merge')
+  await page.bringToFront()
+
   // No save-conflict dialog may be open at the end of the exchange.
   assert.equal(await page.locator('[role="dialog"]:visible').count(), 0, 'a save-conflict dialog remained open')
-  assert.equal(await popup.locator('[role="dialog"]:visible').count(), 0, 'a save-conflict dialog remained open in the popout')
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   await shot('popout-sync-main')
   console.log(JSON.stringify({

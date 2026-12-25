@@ -18,6 +18,7 @@ import { findEmbeddingNotes } from './vault/pur-embedders.ts'
 import { externalizeCanvas } from './vault/pur-externalize.ts'
 import { mergeSettings, readSettingsPatch, settingsDialogOf, writeSettingsPatch } from './vault/plugin-settings.ts'
 import { runCodeSnippet } from './vault/run-code.ts'
+import { setForegroundWindowTopmost } from './vault/window-topmost.ts'
 import { deleteCodeSnippet, readCodeSnippets, saveCodeSnippet } from './code-snippets.ts'
 import type { CodeSnippet } from './code-snippets.ts'
 import type { VaultIndex } from './vault/index.ts'
@@ -282,6 +283,27 @@ export async function servePurRoute(
       }
       response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' })
       response.end(script)
+      return true
+    }
+    case 'pur/window-topmost': {
+      if (request.method !== 'POST') {
+        send(response, 405, { error: 'POST required' })
+        return true
+      }
+      const body = await readJson(request)
+      const pinned = body['pinned']
+      if (typeof pinned !== 'boolean') {
+        send(response, 400, { error: 'pinned must be a boolean' })
+        return true
+      }
+      const expectedTitle = typeof body['title'] === 'string' ? body['title'] : ''
+      const result = await setForegroundWindowTopmost(pinned, { expectedTitle })
+      if (!result.ok) {
+        const status = result.reason === 'unsupported' ? 501 : result.reason === 'os-error' ? 500 : 409
+        send(response, status, { error: result.error })
+        return true
+      }
+      send(response, 200, { pinned: result.pinned })
       return true
     }
     default:

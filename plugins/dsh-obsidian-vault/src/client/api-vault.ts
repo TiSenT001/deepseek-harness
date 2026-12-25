@@ -656,3 +656,24 @@ export function fetchPurRemoteImage(url: string): Promise<PurRemoteImageDto> {
     body: JSON.stringify({ url }),
   })
 }
+
+/** Result of pinning or unpinning the popped-out canvas window. */
+export interface PurWindowTopmostDto {
+  /** Whether the window carries the OS always-on-top flag after the request. */
+  readonly pinned: boolean
+}
+
+/**
+ * Set or clear the always-on-top flag on the popped-out canvas window. The Host
+ * acts on the foreground window and checks that its title contains `title`.
+ * @param pinned - desired always-on-top state.
+ * @param title - popout page title, used to verify the foreground window.
+ * @returns the observed pinned state.
+ */
+export function setPurWindowTopmost(pinned: boolean, title: string): Promise<PurWindowTopmostDto> {
+  return request<PurWindowTopmostDto>('pur/window-topmost', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pinned, title }),
+  })
+}
