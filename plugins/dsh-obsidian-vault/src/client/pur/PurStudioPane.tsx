@@ -15,7 +15,7 @@ import type { Translate } from '../i18n.ts'
 import { createPurMenuHost, exportSelectedText } from './host.ts'
 import type { PurMenuHostDeps } from './host.ts'
 import { purBundles } from './labels.ts'
-import { PurImageCache, loadStudioDocument, resolveNoteLink, saveStudioDocument } from './loader.ts'
+import { PurImageCache, isStudioDocumentMissing, loadStudioDocument, resolveNoteLink, saveStudioDocument } from './loader.ts'
 import { runPurCode } from '../api-vault.ts'
 import { canvasHintFor } from './hint.ts'
 import { fetchCodeSnippets, fetchOpenPrograms, saveCodeSnippet } from '../api.ts'
@@ -106,6 +106,9 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
   // Code nodes currently being evaluated; the paint loop reads this set per frame.
   const runningIdsRef = useRef(new Set<string>())
   const dirtyRef = useRef(true)
+  // Set when a controller effect queues an automatic write. Unmounting a canvas
+  // that never had a backing file must not recreate it from its empty load.
+  const editedRef = useRef(false)
   const { clientSettingsRef, preferences } = usePurClientSettings(controllerRef, dirtyRef)
   const noticeTimerRef = useRef<number | null>(null)
 
@@ -145,7 +148,10 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
         markDirty: () => {
           dirtyRef.current = true
         },
-        scheduleSave,
+        scheduleSave: () => {
+          editedRef.current = true
+          scheduleSave()
+        },
         notice: showNotice,
         setCursor: (cursor) => {
           const canvas = canvasRef.current
@@ -306,12 +312,16 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       // undone instead of landing on an empty stack.
       pushHistory(controllerRef.current.history, controllerRef.current.state.elements)
       dirtyRef.current = true
+      editedRef.current = false
       setReady(true)
     })
     return () => {
       cancelled = true
       const controller = controllerRef.current
-      if (controller !== null && clientSettingsRef.current.autoSaveEnabled) {
+      // Never recreate a missing canvas just because its tab was closed or
+      // switched away; only an actual edit may bring it into existence.
+      const edited = editedRef.current
+      if (controller !== null && clientSettingsRef.current.autoSaveEnabled && (!isStudioDocumentMissing(path) || edited)) {
         // Best-effort flush of the outgoing document when autosave is on.
         void saveStudioDocument(path, { elements: controller.state.elements, viewState: controller.state.view }).catch(() => undefined)
       }

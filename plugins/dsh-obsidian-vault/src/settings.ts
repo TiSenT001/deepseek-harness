@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS = {
   gridOpacity: 1,
   snapEnabled: true,
   showGuides: true,
+  showInSidebar: false,
   autoSaveEnabled: false,
   autoSaveMinutes: 1,
   snapDistance: 8,
@@ -65,6 +66,8 @@ export interface Settings {
   snapEnabled: boolean
   /** Whether alignment guides are drawn while snapping. */
   showGuides: boolean
+  /** Whether the knowledge base is offered in the DSH right Sidebar. */
+  showInSidebar: boolean
   /** Whether edits are written automatically. */
   autoSaveEnabled: boolean
   /** Minutes between automatic writes. */
@@ -101,6 +104,8 @@ export interface ClientSettings {
   snapEnabled: boolean
   /** Whether alignment guides are drawn while snapping. */
   showGuides: boolean
+  /** Whether the knowledge base is offered in the DSH right Sidebar. */
+  showInSidebar: boolean
   /** Whether edits are written automatically. */
   autoSaveEnabled: boolean
   /** Minutes between automatic writes. */
@@ -131,6 +136,7 @@ export const Config = z.object({
   gridOpacity: z.number().default(DEFAULT_SETTINGS.gridOpacity).description('网格透明度（0–1）'),
   snapEnabled: z.boolean().default(DEFAULT_SETTINGS.snapEnabled).description('拖动时吸附到相邻卡片'),
   showGuides: z.boolean().default(DEFAULT_SETTINGS.showGuides).description('吸附时显示对齐辅助线'),
+  showInSidebar: z.boolean().default(DEFAULT_SETTINGS.showInSidebar).description('把知识库作为右侧栏 tab 开放'),
   autoSaveEnabled: z.boolean().default(DEFAULT_SETTINGS.autoSaveEnabled).description('自动保存画布修改'),
   autoSaveMinutes: z.natural().default(DEFAULT_SETTINGS.autoSaveMinutes).description('自动保存间隔（分钟，1–60）'),
   snapDistance: z.natural().default(DEFAULT_SETTINGS.snapDistance).description('吸附半径（屏幕像素，0–40）'),
@@ -188,6 +194,7 @@ export function resolveSettings(input: unknown): Settings {
     gridOpacity: clampFloat(raw['gridOpacity'], DEFAULT_SETTINGS.gridOpacity, 0, 1),
     snapEnabled: typeof raw['snapEnabled'] === 'boolean' ? raw['snapEnabled'] : DEFAULT_SETTINGS.snapEnabled,
     showGuides: typeof raw['showGuides'] === 'boolean' ? raw['showGuides'] : DEFAULT_SETTINGS.showGuides,
+    showInSidebar: typeof raw['showInSidebar'] === 'boolean' ? raw['showInSidebar'] : DEFAULT_SETTINGS.showInSidebar,
     autoSaveEnabled: typeof raw['autoSaveEnabled'] === 'boolean' ? raw['autoSaveEnabled'] : DEFAULT_SETTINGS.autoSaveEnabled,
     autoSaveMinutes: clamp(raw['autoSaveMinutes'], DEFAULT_SETTINGS.autoSaveMinutes, 1, 60),
     snapDistance: clamp(raw['snapDistance'], DEFAULT_SETTINGS.snapDistance, 0, 40),
@@ -217,6 +224,7 @@ export function clientSettings(settings: Settings): ClientSettings {
     gridOpacity: settings.gridOpacity,
     snapEnabled: settings.snapEnabled,
     showGuides: settings.showGuides,
+    showInSidebar: settings.showInSidebar,
     autoSaveEnabled: settings.autoSaveEnabled,
     autoSaveMinutes: settings.autoSaveMinutes,
     snapDistance: settings.snapDistance,

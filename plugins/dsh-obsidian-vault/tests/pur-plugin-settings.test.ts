@@ -123,3 +123,13 @@ test('grid opacity is clamped and reaches the dialog', () => {
   assert.equal(payload.gridOpacity, 0.4)
   assert.deepEqual(settingsPatchOf({ gridOpacity: 0.4, junk: 1 }), { gridOpacity: 0.4 })
 })
+
+test('the sidebar switch is opt-in and reaches the dialog', () => {
+  assert.equal(DEFAULT_SETTINGS.showInSidebar, false)
+  assert.equal(resolveSettings(undefined).showInSidebar, false)
+  assert.equal(mergeSettings({}, { showInSidebar: true }).showInSidebar, true)
+  const payload = settingsDialogOf(mergeSettings({}, { showInSidebar: true }))
+  assert.equal(payload.showInSidebar, true)
+  assert.equal(payload.defaults.showInSidebar, false)
+  assert.deepEqual(settingsPatchOf({ showInSidebar: true, junk: 1 }), { showInSidebar: true })
+})
