@@ -5,7 +5,7 @@
  * class only wires them to shared state.
  *
  * This is the one file exempt from the 300-line budget (see PLAN §7): it
- * aggregates 49 public methods, nearly all one-line forwards into the
+ * aggregates 50 public methods, nearly all one-line forwards into the
  * `controller-*` modules. Splitting it would need prototype mixing or a state
  * object layer, which lengthens the call chain without removing logic. New
  * behavior belongs in those modules; this class only wires them up.
@@ -644,6 +644,48 @@ export class PurController {
     this.tools.state.elements.push({ id: this.tools.env.createId(), type: 'text', x: worldX, y: worldY, w: spec.w, h: spec.h, content, bgColor: spec.bgColor, color: '#e0e0e0', fontSize: 14, rotation: 0, opacity: 1 })
     pushSnapshot(this.tools)
     return [{ type: 'save' }, { type: 'render' }]
+  }
+
+  /**
+   * Replace the element tree with a snapshot received from another window.
+   * The local pan and zoom, and every selected element still present in the
+   * remote tree, survive; in-flight gestures, hover targets, a pending pin drop,
+   * a rubber-band rectangle and drag/resize state refer to the replaced tree and
+   * are dropped. The undo stack is not modified, so a remote change is not a
+   * local undo step, and no save effect is returned: applying remote state must
+   * never write the file.
+   * @param elements - the remote top-level elements; the controller takes ownership.
+   * @returns the render effect for the adapter to repaint.
+   */
+  applyRemoteDocument(elements: PurElement[]): PurControllerEffect[] {
+    const state = this.tools.state
+    state.elements = elements
+    const alive = new Set<string>()
+    const collect = (nodes: readonly PurElement[]): void => {
+      for (const node of nodes) {
+        alive.add(node.id)
+        if (node.type === 'group') collect(node.children)
+      }
+    }
+    collect(elements)
+    state.selectedIds = new Set([...state.selectedIds].filter((id) => alive.has(id)))
+    state.hoveredLineId = null
+    state.hoverPin = null
+    state.selectionRect = null
+    state.pinDrag = null
+    state.pinDrop = null
+    state.selectionBefore = null
+    state.dragStart = null
+    state.dragging = false
+    state.resizing = false
+    state.resize = null
+    state.selecting = false
+    state.panStart = null
+    state.panning = false
+    state.panVel = { x: 0, y: 0 }
+    state.rightClickStart = null
+    state.snapGuides = { x: null, y: null }
+    return [{ type: 'render' }]
   }
 
   /** The world point at the canvas centre, upstream's paste position. @returns the point. */

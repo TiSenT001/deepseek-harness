@@ -6,11 +6,30 @@ import type { JSX } from 'react'
  */
 import type { BacklinkDto, NoteDto } from '../../protocol.ts'
 import type { Translate } from '../i18n.ts'
+import type { MarkdownLabels } from '../primitives.ts'
 import type { BookmarkEntry } from './bookmarks.ts'
+import type { PurRailPreview } from './kit/pur-inspection.ts'
 import { RailPanel, type Rail } from './Panels.tsx'
+import { PurRail } from './PurRail.tsx'
 import { Splitter } from './Splitter.tsx'
 import type { MenuScene } from './menu/registry.ts'
 import { css } from './theme.ts'
+
+/** Pur canvas binding: while set, the rail shows canvas panels instead of note panels. */
+export interface RailPurProps {
+  /** Markdown labels for the read-only note preview. */
+  readonly labels: MarkdownLabels
+  /** Vault path of the active canvas document. */
+  readonly path: string
+  /** Target opened on the right, or undefined for the regular sections. */
+  readonly preview: PurRailPreview | undefined
+  /** Leave preview mode. */
+  readonly onClosePreview: () => void
+  /** Open a target in the rail preview. */
+  readonly onOpenRight: (target: string) => void
+  /** Open the preview target in the main area. */
+  readonly onOpenInMain: (target: string) => void
+}
 
 /** Props for {@link RailColumn}. */
 export interface RailColumnProps {
@@ -36,6 +55,8 @@ export interface RailColumnProps {
   readonly width: number
   readonly onResize: (width: number) => void
   readonly onResetWidth: () => void
+  /** Set while the active tab is a Pur canvas; the column then renders the canvas rail. */
+  readonly purRail?: RailPurProps
 }
 
 /**
@@ -45,8 +66,11 @@ export interface RailColumnProps {
 export function RailColumn(props: RailColumnProps): JSX.Element {
   const {
     t, rail, note, backlinks, unlinked, activeHeading, bookmarks, onRail, onOpen, onHeading, onShiftHeading,
-    onRemoveBookmark, onCreate, onMenu, narrow, open, width, onResize, onResetWidth,
+    onRemoveBookmark, onCreate, onMenu, narrow, open, width, onResize, onResetWidth, purRail,
   } = props
+  const panelClass = narrow
+    ? (open ? css.paneOpen : '')
+    : (open ? '' : css.paneHidden)
 
   return (
     <>
@@ -61,25 +85,38 @@ export function RailColumn(props: RailColumnProps): JSX.Element {
           />
         )
         : null}
-      <RailPanel
-        t={t}
-        rail={rail}
-        note={note}
-        backlinks={backlinks}
-        unlinked={unlinked}
-        activeHeading={activeHeading}
-        bookmarks={bookmarks}
-        onRail={onRail}
-        onOpen={onOpen}
-        onHeading={onHeading}
-        onShiftHeading={onShiftHeading}
-        onRemoveBookmark={onRemoveBookmark}
-        {...(onCreate === undefined ? {} : { onCreate })}
-        onMenu={onMenu}
-        className={narrow
-          ? (open ? css.paneOpen : '')
-          : (open ? '' : css.paneHidden)}
-      />
+      {purRail === undefined
+        ? (
+          <RailPanel
+            t={t}
+            rail={rail}
+            note={note}
+            backlinks={backlinks}
+            unlinked={unlinked}
+            activeHeading={activeHeading}
+            bookmarks={bookmarks}
+            onRail={onRail}
+            onOpen={onOpen}
+            onHeading={onHeading}
+            onShiftHeading={onShiftHeading}
+            onRemoveBookmark={onRemoveBookmark}
+            {...(onCreate === undefined ? {} : { onCreate })}
+            onMenu={onMenu}
+            className={panelClass}
+          />
+        )
+        : (
+          <PurRail
+            t={t}
+            labels={purRail.labels}
+            path={purRail.path}
+            preview={purRail.preview}
+            onClosePreview={purRail.onClosePreview}
+            onOpenRight={purRail.onOpenRight}
+            onOpenInMain={purRail.onOpenInMain}
+            className={panelClass}
+          />
+        )}
     </>
   )
 }

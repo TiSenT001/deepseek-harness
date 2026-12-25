@@ -29,6 +29,9 @@
     "bench:graph": "node --experimental-strip-types scripts/graph-scale-bench.mjs",
     "test:e2e": "node scripts/e2e-vault.mjs",
     "test:e2e:sidebar": "node scripts/e2e-sidebar.mjs",
+    "test:e2e:pur-rail": "node scripts/e2e-pur-rail.mjs",
+    "test:e2e:popout-sync": "node scripts/e2e-popout-sync.mjs",
+    "test:e2e:link-drop": "node scripts/e2e-link-drop.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "release:check": "node scripts/release-check.mjs"
   },
