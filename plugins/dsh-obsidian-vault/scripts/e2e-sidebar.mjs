@@ -43,32 +43,34 @@ async function openConversation() {
   await page.waitForTimeout(1500)
 }
 
-/** Open the Pur Studio detail and assert the switch state before toggling. */
-async function openSidebarSwitch(expected) {
+/**
+ * Toggle the sidebar switch in General settings and wait for its immediate
+ * save. Also asserts that the switch is absent from the Pur Studio card.
+ */
+async function setSidebarSwitch(expected, target) {
   await page.locator('button[aria-label="设置"]:visible').first().click({ force: true })
   await page.waitForTimeout(1000)
-  await page.locator('[data-plugin="pur-studio"] button').first().click({ force: true })
-  await page.waitForTimeout(600)
+  const dialog = page.locator('[role="dialog"][aria-label="设置"]')
   const toggle = page.getByLabel('在侧边栏显示')
+  await toggle.waitFor({ state: 'attached', timeout: 5000 })
   assert.equal(await toggle.isChecked(), expected, 'sidebar switch starts in the wrong state')
-  return toggle
-}
-
-/** Save the Pur Studio detail after toggling the switch. */
-async function saveSidebarSwitch(toggle, target) {
+  assert.equal(await dialog.locator('[data-plugin="pur-studio"] input[aria-label="在侧边栏显示"]').count(), 0, 'sidebar switch is still inside the Pur Studio card')
+  const purCard = dialog.locator('[data-plugin="pur-studio"]').first()
+  await purCard.waitFor({ state: 'visible', timeout: 5000 })
+  await purCard.locator('button').first().click({ force: true })
+  await page.waitForTimeout(500)
+  assert.equal((await purCard.innerText()).includes('在侧边栏显示'), false, 'sidebar switch is still shown in the Pur Studio card')
   const label = page.locator('label:has(input[aria-label="在侧边栏显示"])').first()
   await label.scrollIntoViewIfNeeded()
-  await label.click({ force: true })
-  await page.waitForTimeout(200)
-  assert.equal(await toggle.isChecked(), target, 'sidebar switch did not change state')
-  const row = page.locator('[data-plugin="pur-studio"]').first()
   const [response] = await Promise.all([
     page.waitForResponse((candidate) => candidate.url().includes('/obsidian/api/pur/settings') && candidate.request().method() === 'POST'),
-    row.getByRole('button', { name: '保存' }).first().click({ force: true }),
+    label.click({ force: true }),
   ])
   assert.equal(response.status(), 200, 'sidebar setting save failed')
+  assert.equal((await response.json()).showInSidebar, target, 'sidebar setting was not saved')
   await page.waitForTimeout(900)
-  await page.locator('[role="dialog"][aria-label="设置"] button[aria-label="关闭"]').first().click({ force: true })
+  assert.equal(await toggle.isChecked(), target, 'sidebar switch did not reflect the saved value')
+  await dialog.locator('button[aria-label="关闭"]').first().click({ force: true })
   await page.waitForTimeout(900)
 }
 
@@ -118,8 +120,7 @@ try {
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
   await page.waitForTimeout(1500)
   assert.equal(await page.locator('button[aria-label="在侧边栏打开"]').count(), 0, 'legacy open-in-sidebar button is still rendered')
-  const toggle = await openSidebarSwitch(false)
-  await saveSidebarSwitch(toggle, true)
+  await setSidebarSwitch(false, true)
 
   // Return to the Conversation and open the full workspace from the guide entry.
   await openConversation()
@@ -169,8 +170,7 @@ try {
   // must disappear without a reload.
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
   await page.waitForTimeout(1400)
-  const toggleOff = await openSidebarSwitch(true)
-  await saveSidebarSwitch(toggleOff, false)
+  await setSidebarSwitch(true, false)
   await openConversation()
   assert.equal(await page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]').count(), 0, 'guide entry remained after switch off')
   assert.equal(await page.locator('[data-sidebar-right-session] .ov-root').count(), 0, 'vault tab remained after switch off')

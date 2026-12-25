@@ -1,3 +1,9 @@
+## 第一百七十六轮：侧边栏开关移到常规设置（2026-12-25）
+
+- **位置**：「在侧边栏显示」从 Pur Studio 卡片的画布设置移到「设置 → 常规 → 侧边栏」；Pur Studio 卡片只保留画布设置。
+- **交互**：开关切换即保存（`savePurClientSettings({ showInSidebar })`），失败回退并提示保存失败；右侧栏注册/注销仍由设置保存事件驱动，无需重启。
+- **清理**：移除 Pur Studio 表单里的 `showInSidebar` 草稿/补丁字段，`DEFAULT_CLIENT_SETTINGS` 去掉该字段；i18n 新增侧边栏分组；E2E 断言开关不在 Pur Studio 卡片内。
+- **验证**：typecheck、803/803、boundaries、`test:e2e:sidebar` 与 `test:e2e` 通过。
 ## 第一百七十五轮：右侧栏显示完整知识库工作区（2026-12-25）
 
 - **行为**：`showInSidebar` 打开后，右侧栏指南里的「知识库」tab 直接渲染完整的 `VaultPage`（笔记树、阅读/编辑、快速切换、关系图等），不再使用只读文档的紧凑视图；主面板顶部栏的「在侧边栏打开」按钮已移除。

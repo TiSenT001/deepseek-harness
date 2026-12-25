@@ -335,6 +335,7 @@ export const ZH = {
   settingSearchCompact: "紧凑列表",
   settingSearchCompactHint: "不显示每条结果的上下文摘要",
   settingsGroupLayout: "布局",
+  settingsGroupSidebar: "侧边栏",
   workspaces: '工作区布局',
   saveLayout: '保存当前布局',
   layoutName: '布局名称…',

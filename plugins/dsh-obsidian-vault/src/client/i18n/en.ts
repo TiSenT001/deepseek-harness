@@ -336,6 +336,7 @@ export const EN: Dict = {
   settingSearchCompact: "Compact list",
   settingSearchCompactHint: "Hide the context snippet under each hit",
   settingsGroupLayout: "Layout",
+  settingsGroupSidebar: "Sidebar",
   workspaces: 'Workspace layouts',
   saveLayout: 'Save current layout',
   layoutName: 'Layout name…',
