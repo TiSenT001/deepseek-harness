@@ -92,6 +92,7 @@ window.__ModuleLoader__.load({
 .rcs-trigger svg { display: block; }
 .rcs-trigger:focus-visible,
 .rcs-row:focus-visible,
+.rcs-group-head:focus-visible,
 .rcs-new:focus-visible,
 .rcs-icon-button:focus-visible,
 .rcs-test:focus-visible,
@@ -218,15 +219,46 @@ window.__ModuleLoader__.load({
 }
 .rcs-group:first-child { margin-top: 0; }
 .rcs-group-head {
-  padding: 2px 8px;
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 6px 2px 4px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-caption);
+  font: inherit;
   font-size: 11px;
   line-height: 16px;
-  color: var(--dsw-alias-label-caption);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .rcs-group-head:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+}
+.rcs-group-head svg { display: block; flex: none; }
+.rcs-group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
+}
+.rcs-group-count {
+  flex: none;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.rcs-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .rcs-note {
   margin: 8px 6px;
@@ -665,6 +697,13 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function GroupChevron({ collapsed }) {
+      return h('svg', {
+        width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+      }, h('path', { d: collapsed ? 'M9 6l6 6-6 6' : 'M6 9l6 6 6-6' }))
+    }
+
     function ConversationSwitcher(props) {
       const {
         wide,
@@ -681,11 +720,11 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = React.useState(false)
       const [query, setQuery] = React.useState('')
       const [activeId, setActiveId] = React.useState(null)
+      const [collapsedGroups, setCollapsedGroups] = React.useState(() => new Set())
       const [sound, setSound] = React.useState(() => getSoundSettings())
       const [anchor, setAnchor] = React.useState(null)
       const generatedId = React.useId()
       const panelId = `rcs-panel-${generatedId.replace(/[^a-zA-Z0-9_-]/g, '')}`
-      const listId = `${panelId}-list`
       const rootRef = React.useRef(null)
       const triggerRef = React.useRef(null)
       const inputRef = React.useRef(null)
@@ -836,17 +875,20 @@ window.__ModuleLoader__.load({
           filteredGroups.push({ key: group.key, title: group.title, rows: groupRows })
         }
       }
-      const rows = filteredGroups.flatMap(group => group.rows)
-      const rowIndexById = new Map(rows.map((row, index) => [row.id, index]))
+      const visibleGroups = filteredGroups.map(group => ({
+        ...group,
+        collapsed: terms.length === 0 && collapsedGroups.has(group.key),
+      }))
+      const rows = visibleGroups.filter(group => !group.collapsed).flatMap(group => group.rows)
       const foundActiveIndex = rows.findIndex(row => row.id === activeId)
       const activeRowIndex = rows.length === 0 ? -1 : foundActiveIndex >= 0 ? foundActiveIndex : 0
-      const activeOptionId = activeRowIndex >= 0 ? `${panelId}-option-${activeRowIndex}` : undefined
+      const activeRowId = activeRowIndex >= 0 ? rows[activeRowIndex].id : undefined
 
       React.useEffect(() => {
         if (!panelReady) return
         const row = activeRowRef.current
         if (row !== null) row.scrollIntoView({ block: 'nearest' })
-      }, [panelReady, activeId, activeOptionId, query])
+      }, [panelReady, activeId, activeRowId, query])
 
       const selectRow = (id) => {
         closePopup(true)
@@ -856,6 +898,15 @@ window.__ModuleLoader__.load({
       const startConversation = () => {
         closePopup(false)
         startSession()
+      }
+
+      const toggleGroup = (key) => {
+        setCollapsedGroups((current) => {
+          const next = new Set(current)
+          if (next.has(key)) next.delete(key)
+          else next.add(key)
+          return next
+        })
       }
 
       const onSearchKeyDown = (event) => {
@@ -924,12 +975,6 @@ window.__ModuleLoader__.load({
           value: query,
           placeholder: t('searchPlaceholder'),
           'aria-label': t('searchLabel'),
-          role: 'combobox',
-          'aria-expanded': true,
-          'aria-controls': listId,
-          'aria-autocomplete': 'list',
-          'aria-activedescendant': activeOptionId,
-          'aria-haspopup': 'listbox',
           autoComplete: 'off',
           spellCheck: false,
           onKeyDown: onSearchKeyDown,
@@ -939,61 +984,71 @@ window.__ModuleLoader__.load({
           },
         }),
       ),
-      h('div', {
-        id: listId,
-        className: 'rcs-list',
-        ...(sessions.phase === 'ready' && rows.length > 0
-          ? { role: 'listbox', 'aria-label': t('title') }
-          : {}),
-      },
+      h('div', { className: 'rcs-list' },
         sessions.phase !== 'ready'
           ? h('p', { className: 'rcs-note' }, t('loading'))
           : allRows.length === 0
             ? h('p', { className: 'rcs-note' }, t('empty'))
-            : rows.length === 0
+            : filteredGroups.length === 0
               ? h('p', { className: 'rcs-note' }, t('noMatches'))
-              : filteredGroups.map(group => h('div', {
-                key: group.key,
-                className: 'rcs-group',
-                role: 'group',
-                'aria-label': group.title,
-              },
-                h('div', { className: 'rcs-group-head', 'aria-hidden': 'true' }, group.title),
-                group.rows.map((row) => {
-                  const index = rowIndexById.get(row.id)
-                  const state = statusOf(row)
-                  return h('div', {
-                    key: row.id,
-                    id: `${panelId}-option-${index}`,
-                    role: 'option',
-                    ref: index === activeRowIndex ? activeRowRef : undefined,
-                    className: `rcs-row${index === activeRowIndex ? ' is-active' : ''}`,
-                    'data-current': row.isCurrent ? '' : undefined,
-                    'aria-current': row.isCurrent ? 'true' : undefined,
-                    'aria-selected': index === activeRowIndex,
-                    onMouseEnter: () => setActiveId(row.id),
-                    onClick: () => selectRow(row.id),
+              : visibleGroups.map((group, groupIndex) => {
+                const groupDomId = `${panelId}-group-${groupIndex}`
+                return h('div', {
+                  key: group.key,
+                  className: 'rcs-group',
+                  role: 'group',
+                  'aria-label': group.title,
+                },
+                  h('button', {
+                    type: 'button',
+                    className: 'rcs-group-head',
+                    'aria-expanded': !group.collapsed,
+                    'aria-controls': group.collapsed ? undefined : groupDomId,
+                    onClick: () => toggleGroup(group.key),
                   },
-                  h('span', { className: 'rcs-row-text' },
-                    h('span', { className: 'rcs-row-title' }, row.title),
-                    h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
+                    h(GroupChevron, { collapsed: group.collapsed }),
+                    h('span', { className: 'rcs-group-title' }, group.title),
+                    h('span', { className: 'rcs-group-count' }, String(group.rows.length)),
                   ),
-                  h('span', { className: 'rcs-row-tail' },
-                    state === null
-                      ? null
-                      : h('span', { className: 'rcs-state', 'data-kind': state.kind },
-                        h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
-                        t(state.key === 'blocked' ? 'blocked'
-                          : state.key === 'running' ? 'running'
-                            : state.key === 'failed' ? 'failed' : 'unread'),
-                      ),
-                    row.isCurrent
-                      ? h('span', { className: 'rcs-current' }, t('current'))
-                      : null,
-                  ),
-                  )
-                }),
-              )),
+                  group.collapsed
+                    ? null
+                    : h('div', { id: groupDomId, className: 'rcs-group-body' },
+                      group.rows.map((row) => {
+                        const isActive = row.id === activeRowId
+                        const state = statusOf(row)
+                        return h('button', {
+                          key: row.id,
+                          type: 'button',
+                          ref: isActive ? activeRowRef : undefined,
+                          className: `rcs-row${isActive ? ' is-active' : ''}`,
+                          'data-current': row.isCurrent ? '' : undefined,
+                          'aria-current': row.isCurrent ? 'true' : undefined,
+                          onMouseEnter: () => setActiveId(row.id),
+                          onFocus: () => setActiveId(row.id),
+                          onClick: () => selectRow(row.id),
+                        },
+                        h('span', { className: 'rcs-row-text' },
+                          h('span', { className: 'rcs-row-title' }, row.title),
+                          h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
+                        ),
+                        h('span', { className: 'rcs-row-tail' },
+                          state === null
+                            ? null
+                            : h('span', { className: 'rcs-state', 'data-kind': state.kind },
+                              h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
+                              t(state.key === 'blocked' ? 'blocked'
+                                : state.key === 'running' ? 'running'
+                                  : state.key === 'failed' ? 'failed' : 'unread'),
+                            ),
+                          row.isCurrent
+                            ? h('span', { className: 'rcs-current' }, t('current'))
+                            : null,
+                        ),
+                        )
+                      }),
+                    ),
+                )
+              }),
       ),
       h('footer', { className: 'rcs-sound', 'aria-label': t('soundAria') },
         h('div', { className: 'rcs-sound-row' },
