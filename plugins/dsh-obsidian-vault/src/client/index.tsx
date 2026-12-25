@@ -10,6 +10,7 @@ import { createT, detectLang } from './i18n.ts'
 import { createNoteTriggerSource } from './composer/note-trigger.ts'
 import { VaultPage } from './ui/VaultPage.tsx'
 import { fetchPurClientSettings, PUR_SETTINGS_EVENT } from './api-vault.ts'
+import { createSidebarPinController, type SidebarPinController, type SidebarPinService } from './sidebar-pin.ts'
 
 console.info('[obsidian-vault] build', BUILD_ID)
 
@@ -22,6 +23,11 @@ const PANEL_ID = 'obsidian'
 /** Right Sidebar implementation identity and page kind. */
 const RIGHT_TAB_ID = 'dsh-obsidian-vault'
 const RIGHT_KIND = 'obsidian-vault'
+
+/** Delay between automatic opens while the right Sidebar has not adopted the Session's store yet. */
+const PIN_RETRY_DELAY_MS = 50
+/** Automatic open attempts per Session visit before the pin waits for the next visit. */
+const PIN_RETRY_ATTEMPTS = 100
 
 /** Tab definition fields the right Sidebar registry consumes. */
 interface SidebarRightTabDefinition {
@@ -53,6 +59,8 @@ export interface ClientContext {
   effect(callback: () => (() => void) | void, label?: string): () => void
   get(name: string): unknown
   readonly sidebarRightTabs?: SidebarRightTabRegistry
+  /** The right Sidebar navigation face; the pin opens and expands the vault tab through it. */
+  readonly sidebarRight?: SidebarPinService
   /**
    * Run `callback` once the named services exist, waiting for late providers.
    * @param deps - service names to wait for.
@@ -161,6 +169,7 @@ function registerRightSidebar(ctx: ClientContext, page: () => JSX.Element): void
   const register = (scope: ClientContext): void => {
     const tabs = scope.sidebarRightTabs ?? (scope.get('sidebarRightTabs') as SidebarRightTabRegistry | undefined)
     if (tabs === undefined) return
+    const sidebarRight = scope.sidebarRight ?? (scope.get('sidebarRight') as SidebarPinService | undefined)
     const label = (): string => createT(detectLang())('vault')
     // Body and title seats are inert until a tab type exists; registering them
     // once keeps dynamic setting changes simple.
@@ -173,6 +182,7 @@ function registerRightSidebar(ctx: ClientContext, page: () => JSX.Element): void
       (() => <span>{label()}</span>) as unknown as (props: never) => ReactNode,
     )), 'obsidian-vault: right sidebar title')
     let unregister: (() => void) | undefined
+    let pin: SidebarPinController | undefined
     let disposed = false
     let generation = 0
     const sync = (): void => {
@@ -180,33 +190,49 @@ function registerRightSidebar(ctx: ClientContext, page: () => JSX.Element): void
       void fetchPurClientSettings().then((settings) => {
         if (disposed || current !== generation) return
         const enabled = settings.showInSidebar === true
-        if (enabled && unregister === undefined) {
-          unregister = tabs.register({
-            id: RIGHT_TAB_ID,
-            kind: RIGHT_KIND,
-            title: label,
-            guide: [{ id: RIGHT_KIND, order: 30, title: label }],
-          })
-        } else if (!enabled && unregister !== undefined) {
-          unregister()
-          unregister = undefined
+        if (enabled) {
+          if (unregister === undefined) {
+            unregister = tabs.register({
+              id: RIGHT_TAB_ID,
+              kind: RIGHT_KIND,
+              title: label,
+              guide: [{ id: RIGHT_KIND, order: 30, title: label }],
+            })
+          }
+          pin?.setEnabled(true)
+        } else {
+          pin?.setEnabled(false)
+          if (unregister !== undefined) {
+            unregister()
+            unregister = undefined
+          }
         }
       }).catch((error: unknown) => {
         console.warn('[obsidian-vault] sidebar setting unavailable', error)
       })
     }
     scope.effect(() => {
+      if (sidebarRight !== undefined) {
+        pin = createSidebarPinController({
+          kind: RIGHT_KIND,
+          service: sidebarRight,
+          retry: { delayMs: PIN_RETRY_DELAY_MS, maxAttempts: PIN_RETRY_ATTEMPTS },
+          onError: (error) => { console.warn('[obsidian-vault] right sidebar auto-open failed', error) },
+        })
+      }
       sync()
       const onSettings = (): void => sync()
       window.addEventListener(PUR_SETTINGS_EVENT, onSettings)
       return () => {
         disposed = true
         window.removeEventListener(PUR_SETTINGS_EVENT, onSettings)
+        pin?.dispose()
+        pin = undefined
         unregister?.()
         unregister = undefined
       }
     }, 'obsidian-vault: right sidebar setting')
   }
-  if (ctx.inject !== undefined) ctx.inject(['sidebarRightTabs'], register)
+  if (ctx.inject !== undefined) ctx.inject(['sidebarRightTabs', 'sidebarRight'], register)
   else register(ctx)
 }

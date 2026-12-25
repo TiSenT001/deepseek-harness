@@ -1,3 +1,13 @@
+## 第一百七十七轮：侧边栏自动钉住、Pur 画布右栏、实时同步与代理抓图（2026-12-25）
+
+- **自动钉住**：打开「在侧边栏显示」后不再需要点指南：打开/切换对话时自动打开并展开右侧栏的完整知识库；同一对话内手动关闭或折叠不会立刻弹回，切走再回来才恢复。侧栏只保留当前对话的活动实例（切到左侧「知识库」主面板时隐藏实例关闭，返回对话按共享工作区记忆重建），避免多个隐藏 VaultPage 与主面板状态分叉、抢快捷键；`sidebar-pin.ts` 用有界重试覆盖 DSH session store adopt 时序，`closeIn` 缺失时降级。
+- **Pur 画布右栏**：打开 `.PurStudio`/`.canvas` 时工作区右栏显示「选中 / 画板 / 图片」检查器（总览、选中属性与操作、可折叠大纲与搜索、图片素材缩略图列表）；点击项会选中并聚焦画布元素。lazy canvas chunk 与主 bundle 通过 `globalThis` 共享 inspection store（主 bundle 读 kit 层，画布侧 `pur/inspection.ts` 提供发布 hook），避免两份模块实例各自持有状态。
+- **在右侧打开**：画布选中图片/笔记链接的右键「打开 ▸ 在右侧打开」改为打开右栏预览（图片可缩放、笔记只读正文、可返回或「在主区域打开」），不拆主区域 pane；普通笔记的「在右侧打开」仍为主区域分栏。
+- **独立窗口同步**：`sync.ts` 以 BroadcastChannel 按 path 实时同步元素快照，`(revision, sourceId)` 最后写入者获胜；新开 popout 通过 hello 握手获取主窗口未保存状态；保存广播 mtime 供对端更新版本，避免误报冲突；接收远端快照只重绘不触发保存；`loader` 图片解码加 15s 超时。
+- **链接抓图**：`proxy-fetch.ts` 支持环境变量代理（`HTTP(S)_PROXY`/`ALL_PROXY`/`NO_PROXY`）与 Windows 系统代理（注册表读取、`windowsHide` + `CREATE_NO_WINDOW`），HTTPS 走 CONNECT 隧道；`remote-image` 增强 OG/Twitter/JSON-LD 提取与 magic-bytes 校验；drop/paste/URL 对话框统一「host 抓图存资产成功则图片卡，否则链接卡」，不再插入裸远程 URL 图片造成破图/永久「加载中...」。
+- **快捷键门控**：自动钉住使侧栏知识库常驻后，`useVaultShortcuts` 按焦点/最后指针所在工作区判定快捷键归属，侧栏实例不再抢聊天/对话框/主面板的 Ctrl+O/P/F 等；画布 `Ctrl+S` 在侧栏中仅当画布自身聚焦时处理。
+- **测试**：新增 `sidebar-pin`、`pur-rail`、`pur-popout-sync`、`pur-link-drop`、`vault-proxy-fetch` 单测并扩充 `pur-remote-image`；全量 **901/901**、typecheck 0、boundaries 通过、主包与 popout 构建通过。新增浏览器 E2E `e2e-pur-rail`、`e2e-popout-sync`、`e2e-link-drop`（fixture 缺失时 skip）及更新后的 `e2e-sidebar`/`e2e-vault`，在临时 host 上全部通过；真实 3080 验证自动钉住/主面板收起侧栏实例/画布右栏/在右侧打开/独立窗口加载，且未改动用户设置与 view-memory。Host 侧代理抓图代码需点侧栏「重启 DSH」后生效（重启插件会等待当前任务结束）。
+
 ## 第一百七十六轮：侧边栏开关移到常规设置（2026-12-25）
 
 - **位置**：「在侧边栏显示」从 Pur Studio 卡片的画布设置移到「设置 → 常规 → 侧边栏」；Pur Studio 卡片只保留画布设置。

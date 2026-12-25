@@ -235,7 +235,9 @@ try {
     assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
     assert.ok((await page.locator('canvas').count()) > 0, 'Pur canvas is missing')
     assert.match(await page.locator('body').innerText(), /已选中 0 个元素|Pur Studio/i)
-    await page.locator('canvas').first().click({ button: 'right', force: true })
+    // Right-click a blank corner: canvas content may cover the centre and open
+    // the element menu instead of the blank-canvas menu with the import entry.
+    await page.locator('canvas').first().click({ button: 'right', position: { x: 24, y: 24 }, force: true })
     await page.waitForTimeout(300)
     await page.getByText('导入', { exact: true }).first().hover()
     await page.waitForTimeout(250)

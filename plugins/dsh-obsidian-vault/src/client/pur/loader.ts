@@ -184,12 +184,12 @@ export async function loadStudioDocument(path: string): Promise<PurStudioDocumen
   return document
 }
 
-/**
- * Persist a `.PurStudio` document.
- * @param path - vault-relative document path.
- * @param document - elements and viewport.
- * @returns completion.
- */
+/** Version one successful write left on disk. */
+export interface PurStudioSaveStamp {
+  /** Modification time the host reported for the written file, when available. */
+  readonly mtime?: number
+}
+
 /**
  * Persist a `.PurStudio` document, refusing to overwrite a version someone else
  * wrote after this pane loaded it.
@@ -197,24 +197,67 @@ export async function loadStudioDocument(path: string): Promise<PurStudioDocumen
  * @param document - elements and viewport.
  * @param force - write even when the file moved since the load.
  * @throws VaultWriteConflict when the file changed and `force` is off.
- * @returns completion.
+ * @returns the version the write produced, when the host reports one.
  */
-export async function saveStudioDocument(path: string, document: PurStudioDocument, force = false): Promise<void> {
+export async function saveStudioDocument(path: string, document: PurStudioDocument, force = false): Promise<PurStudioSaveStamp> {
   const expected = force ? undefined : studioVersions.get(path)
   const content = isJsonCanvas(path)
     ? JSON.stringify(elementsToJsonCanvas(document.elements), null, 2)
     : serializeStudioDocument(document)
-  await bridgeWriteText(path, content, expected)
+  const written = await bridgeWriteText(path, content, expected)
   missingStudioDocuments.delete(path)
   // The pane now knows exactly what the file holds, so the cache is refreshed with
   // the version this write produced instead of being dropped: switching tabs would
   // otherwise re-read and re-parse the whole document on every return. The stamp is
   // read back rather than taken from the write response, because two saves can
-  // resolve out of order and the later answer is not always the later version.
+  // resolve out of order and the later answer is not always the later version; the
+  // write response's own stamp is the fallback when the follow-up probe fails.
   const stamp = await bridgeInfo(path).catch(() => undefined)
-  if (stamp === undefined) studioDocuments.delete(path)
-  else studioDocuments.set(path, stamp, document)
-  if (stamp !== undefined) studioVersions.set(path, stamp.mtime)
+  const mtime = stamp?.mtime ?? written.mtime
+  if (mtime === undefined) studioDocuments.delete(path)
+  else studioDocuments.set(path, stamp ?? { size: 0, mtime }, document)
+  if (mtime !== undefined) studioVersions.set(path, mtime)
+  return mtime === undefined ? {} : { mtime }
+}
+
+/**
+ * Remember a remote window's unsaved element tree in the parsed-document cache,
+ * so switching tabs or remounting this pane starts from the synced state. The
+ * file on disk did not change, so the version this client writes against stays
+ * the one it loaded or wrote; a missing document has no version to key a cache
+ * entry by and keeps its missing marker until a write actually creates it.
+ * @param path - vault-relative document path.
+ * @param elements - the remote element tree.
+ * @param viewState - viewport to pair with the cached elements.
+ */
+export function cacheRemoteStudioDocument(path: string, elements: PurElement[], viewState: PurViewState): void {
+  const mtime = studioVersions.get(path)
+  if (mtime === undefined) return
+  studioDocuments.set(path, { size: 0, mtime }, { elements, viewState })
+}
+
+/**
+ * Record that another window wrote this document: adopt the version its write
+ * produced, refresh the parsed cache with the written elements, and clear the
+ * missing-file marker so this window may save normally. A late report from an
+ * older write never moves the known version backwards. A write whose version
+ * the host could not report drops the cached parse, because its stamp can no
+ * longer be proven to match the file.
+ * @param path - vault-relative document path.
+ * @param elements - the elements the other window persisted.
+ * @param mtime - modification time the writer reported, absent when unavailable.
+ * @param viewState - viewport to pair with the cached elements.
+ */
+export function applyRemoteStudioSave(path: string, elements: PurElement[], mtime: number | undefined, viewState: PurViewState): void {
+  missingStudioDocuments.delete(path)
+  if (mtime === undefined) {
+    studioDocuments.delete(path)
+    return
+  }
+  const known = studioVersions.get(path)
+  if (known !== undefined && mtime < known) return
+  studioVersions.set(path, mtime)
+  studioDocuments.set(path, { size: 0, mtime }, { elements, viewState })
 }
 
 /** Fetched note texts, so pipeline code generation can resolve linked code. */
@@ -460,24 +503,46 @@ export class PurImageCache {
   }
 }
 
+/** Ceiling for one picture fetch and decode before the key counts as failed. */
+export const IMAGE_DECODE_TIMEOUT_MS = 15_000
+
 /**
- * Decode a picture into an off-thread bitmap.
+ * Decode a picture into an off-thread bitmap. A fetch or decode that has not
+ * settled within `timeoutMs` is abandoned and reported as a failure, so a
+ * stalled request turns into the broken-image placeholder instead of a card
+ * that loads forever; the cache then records the key as failed.
  * @param url - the asset URL.
  * @param width - decode width, when the card is drawn smaller than the original.
- * @returns the bitmap, or undefined when the fetch or decode fails.
+ * @param timeoutMs - ceiling for the fetch and decode; defaults to {@link IMAGE_DECODE_TIMEOUT_MS}.
+ * @returns the bitmap, or undefined when the fetch or decode fails or times out.
  */
-async function decodeBitmap(url: string, width?: number): Promise<CanvasImageSource | undefined> {
+export async function decodeBitmap(url: string, width?: number, timeoutMs: number = IMAGE_DECODE_TIMEOUT_MS): Promise<CanvasImageSource | undefined> {
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      abort.abort()
+      resolve(undefined)
+    }, timeoutMs)
+  })
+  const decoded = (async (): Promise<CanvasImageSource | undefined> => {
+    try {
+      const response = await fetch(url, { signal: abort.signal })
+      if (!response.ok) return undefined
+      const blob = await response.blob()
+      // A card drawn small only needs a scaled-down bitmap; resizeWidth keeps the
+      // aspect ratio, so the card's rectangle still fits it exactly.
+      return width === undefined
+        ? await createImageBitmap(blob)
+        : await createImageBitmap(blob, { resizeWidth: width, resizeQuality: 'high' })
+    } catch {
+      return undefined
+    }
+  })()
   try {
-    const response = await fetch(url)
-    if (!response.ok) return undefined
-    const blob = await response.blob()
-    // A card drawn small only needs a scaled-down bitmap; resizeWidth keeps the
-    // aspect ratio, so the card's rectangle still fits it exactly.
-    return width === undefined
-      ? await createImageBitmap(blob)
-      : await createImageBitmap(blob, { resizeWidth: width, resizeQuality: 'high' })
-  } catch {
-    return undefined
+    return await Promise.race([decoded, timeout])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
   }
 }
 

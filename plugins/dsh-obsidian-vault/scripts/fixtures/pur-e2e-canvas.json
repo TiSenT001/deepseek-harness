@@ -1,0 +1,81 @@
+{
+  "elements": [
+    {
+      "id": "e2e-group-1",
+      "type": "group",
+      "x": 0,
+      "y": 0,
+      "w": 620,
+      "h": 420,
+      "content": "E2E 参考图组",
+      "rotation": 0,
+      "opacity": 1,
+      "children": [
+        {
+          "id": "e2e-img-1",
+          "type": "image",
+          "x": 24,
+          "y": 48,
+          "w": 260,
+          "h": 180,
+          "original": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAIAAABAJy5dAAABBElEQVR4nLXKwUYgAAAE0Pn1+YCIWCIiYoklliUyEZmIIWKJiFgilujcD8x1eMcH6qCKu/UHdVjF3fqDOqribv1B/ajibv1BHVdxt/6gTqq4W39Qp1XcrT+osyru1h/UeRV36w/qZxV36w/qooq79Qf1q4q79Qd1WcXd+oP6XcXd+oP6U8Xd+oO6quJu/UFdV3G3/qBuqrhbf1C3VdytP6i7Ku7WH9R9FXfrD+qhirv1B5Uq7tYf1GMVd+sP6qmKu/UH9beKu/UH9VzF3fqDeqnibv1BvVZxt/6g3qq4W39Q/6q4W39Q71XcrT+ojyru1h/U/yru1h/UZxV36w/qq4q79f8GLxSwk4pW1BYAAAAASUVORK5CYII=",
+          "rotation": 0,
+          "opacity": 1
+        },
+        {
+          "id": "e2e-img-2",
+          "type": "image",
+          "x": 320,
+          "y": 48,
+          "w": 260,
+          "h": 240,
+          "original": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAAwCAIAAAD2JU9CAAABT0lEQVR4nKXKUWcQAAAE4ON+3YgYY0TEiBhjRERERIyIGGMcEWNEREREJyJGb/df9gfu7fgeP4QHldwtH+GDSu6Wj/BhJXfLR3hYyd3yER5Vcrd8hMeV3C0f4aNK7paP8HEld8tH+KSSu+UjPKnkbvkIn1Zyt3yEzyq5Wz7C00rulo/wrJK75SM8r+Ru+QifV3K3fIQvKrlbPsKXldwtH+GrSu6Wj/B1JXfLR/imkrvlI3xbyd3yEb6r5G75CC8quVs+wveV3C0f4YdK7paP8GMld8tHeFnJ3fIRXlVyt3yE15XcLR+hKrlbPsJPldwtH+HnSu6Wj/CmkrvlI7yt5G75CL9Ucrd8hF8ruVs+wm+V3C0f4fdK7paP8Ecld8tH+LOSu+Uj/FXJ3fIR/q7kbvkI/1Ryt3yEfyu5Wz7Cf5XcLR/hXSV3y0f4v5K75d8DdF9SRhTRRqAAAAAASUVORK5CYII=",
+          "rotation": 0,
+          "opacity": 1
+        }
+      ]
+    },
+    {
+      "id": "e2e-img-3",
+      "type": "image",
+      "x": 720,
+      "y": 60,
+      "w": 300,
+      "h": 200,
+      "original": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAABH0lEQVR4nK3K0QYQBhzF4XMTMUZEjBgjIiLG/iLGOERERESMMWKMOPSE57F6gd/l4bv8dH6AUrb6Oj9EKVt9nX9CKVt9nX9GKVt9nR+hlK2+zo9RylZf5ycoZauv8y8oZauv81OUstXX+VeUstXX+TeUstXX+RlK2err/BylbPV1foFStvo6v0QpW32dX6GUrb7Ov6OUrb7Of6CUrb7Or1HKVl/nNyhlq6/znyhlq6/zXyhlq6+zUcpWX+e3KGWrr/M7lLLV1/k9Stnq6/wBpWz1df6IUrb6On9CKVt9nT+jlK2+zl9QylZf579RylZf539QylZf539RylZf568oZauv838oZauv8/8oZauv8zeUstXXOShlq6/zd5Sy1f8BDE2Ku0ga5a8AAAAASUVORK5CYII=",
+      "rotation": 0,
+      "opacity": 1
+    },
+    {
+      "id": "e2e-note-1",
+      "type": "note-link",
+      "x": 720,
+      "y": 320,
+      "w": 300,
+      "h": 140,
+      "content": "E2E 笔记链接",
+      "link": "Pur画布/Pur画布.md",
+      "rotation": 0,
+      "opacity": 1
+    },
+    {
+      "id": "e2e-text-1",
+      "type": "text",
+      "x": 24,
+      "y": 460,
+      "w": 300,
+      "h": 120,
+      "content": "E2E 文本卡片",
+      "bgColor": "rgba(45,45,45,0.8)",
+      "color": "#e0e0e0",
+      "fontSize": 14,
+      "rotation": 0,
+      "opacity": 1
+    }
+  ],
+  "viewState": {
+    "offsetX": 120,
+    "offsetY": 120,
+    "scale": 0.75
+  }
+}
