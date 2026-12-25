@@ -11,7 +11,8 @@ import { createPurCanvas } from './newCanvas.ts'
 import { createT } from '../i18n.ts'
 import { fileTypeOf } from '../../filetypes.ts'
 import { useVaultData } from './useVaultData.ts'
-import { activeTab } from './tabs.ts'
+import { activeTab, pruneMissingTabs } from './tabs.ts'
+import { collectPaths } from './explorer/model.ts'
 import { panesFromSaved, savedFromPanes } from './panes.ts'
 import type { PaneHandlers } from './PaneColumn.tsx'
 import type { CommandEntry } from './commands.ts'
@@ -28,7 +29,6 @@ import { useVaultBookmarks } from './useVaultBookmarks.ts'
 import { useVaultCommands } from './useVaultCommands.ts'
 import { useVaultShortcuts } from './useVaultShortcuts.ts'
 import { useVaultTabs } from './useVaultTabs.ts'
-import { onMainPathRequested, takeRequestedMainPath } from './vaultRequest.ts'
 import { readHostViewMemory, readViewMemory, writeHostViewMemory, writeViewMemory, type ViewMemory, type WorkspaceLayout } from './viewMemory.ts'
 import { WorkspaceLayoutsDialog } from './WorkspaceLayoutsDialog.tsx'
 import { TemplatePickerDialog } from './TemplatePickerDialog.tsx'
@@ -48,8 +48,6 @@ export interface VaultPageProps {
   readonly pickDirectory?: () => Promise<string | null>
   /** Probe for picker availability, evaluated when the vault manager opens. */
   readonly hasPicker?: () => boolean
-  /** Open the compact vault in the DSH right Sidebar, when available. */
-  readonly onOpenSidebar?: () => void
 }
 
 /**
@@ -62,9 +60,10 @@ function railOf(value: string | undefined): Rail {
 }
 
 /**
- * Render the page registered as the `obsidian` main panel.
+ * Render the full vault workspace. The same component backs the global main
+ * panel and the opt-in right Sidebar tab.
  */
-export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPageProps = {}): JSX.Element {
+export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JSX.Element {
   // What the user left open last time; read once, before the first paint, so
   // the reading area opens on the same page instead of an empty state.
   const remembered = useRef(readViewMemory())
@@ -98,24 +97,13 @@ export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPage
   const paneHandlers = useRef<Map<number, PaneHandlers>>(new Map())
 
   const { lang, variant, setVariant } = useVaultAppearance(rootRef)
-  const { railNarrow, treeNarrow, treeOpen, railOpen, setTreeOpen, setRailOpen } = useResponsivePanes()
+  const { railNarrow, treeNarrow, treeOpen, railOpen, setTreeOpen, setRailOpen } = useResponsivePanes(rootRef)
   const widths = usePaneWidths()
   const tabsApi = useVaultTabs(restoredWorkspace === undefined ? undefined : panesFromSaved(restoredWorkspace))
   const {
     tabs, panes, activePane, direction, openPath, goBack, goForward, closeTab, mapTabs, splitPane, closePane,
     reset: resetTabs, restore: restoreTabs, selectTab, newTab: addEmptyTab,
   } = tabsApi
-  useEffect(() => {
-    const initial = takeRequestedMainPath()
-    if (initial !== undefined) {
-      setView('note')
-      openPath(initial)
-    }
-    return onMainPathRequested((path) => {
-      setView('note')
-      openPath(path)
-    })
-  }, [openPath])
   const current = activeTab(tabs)
   /** The empty new-tab page has no file; the reading area shows the start page. */
   const path = current?.path === '' ? undefined : current?.path
@@ -140,6 +128,8 @@ export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPage
   // record belongs to; a mismatch keeps the first-paint state instead of
   // opening a path that may not exist in this vault.
   const viewRestored = useRef(restoredWorkspace !== undefined)
+  /** Restored tab paths are checked against the tree once it has loaded. */
+  const missingTabsPruned = useRef(false)
   useEffect(() => {
     if (status === undefined) return
     const local = remembered.current
@@ -207,6 +197,24 @@ export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPage
     writeViewMemory(memory)
     writeHostViewMemory(status.root, memory)
   }, [activePane, direction, layouts, panes, path, rail, recent, status, view])
+
+  // A deleted file can linger in the local workspace record; drop those tabs
+  // and their recent entries once the vault tree is known, so a removed canvas
+  // does not reopen as a ghost tab (and autosave never has to guard it). This
+  // runs after the recent and persistence effects so their same-commit writes
+  // cannot put the missing path back.
+  useEffect(() => {
+    if (status === undefined || !viewRestored.current || missingTabsPruned.current) return
+    missingTabsPruned.current = true
+    const paths = new Set<string>()
+    collectPaths(tree, paths)
+    mapTabs(current => pruneMissingTabs(current, paths))
+    setRecent((previous) => {
+      const next = previous.filter(path => paths.has(path))
+      return next.length === previous.length ? previous : next
+    })
+    if (lastPathRef.current !== undefined && !paths.has(lastPathRef.current)) lastPathRef.current = undefined
+  }, [mapTabs, panes, status, tree])
 
   const overlays = useOverlayState({ openPath })
   const {
@@ -459,7 +467,13 @@ export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPage
   const overlayOpen = (treeNarrow && treeOpen) || (railNarrow && railOpen && showRail)
 
   return (
-    <div className={css.root} ref={rootRef} data-ov-variant={variant}>
+    <div
+      className={css.root}
+      ref={rootRef}
+      data-ov-variant={variant}
+      data-ov-rail-narrow={railNarrow ? 'true' : undefined}
+      data-ov-tree-narrow={treeNarrow ? 'true' : undefined}
+    >
       <style>{STYLE}</style>
       <VaultWorkspace
         t={t}
@@ -486,7 +500,6 @@ export function VaultPage({ pickDirectory, hasPicker, onOpenSidebar }: VaultPage
         widths={widths}
         openMenu={openMenu}
         onToggleRail={() => setRailOpen(value => !value)}
-        onOpenSidebar={onOpenSidebar}
         onSelectRibbon={selectRibbon}
         tree={tree}
         tags={tags}

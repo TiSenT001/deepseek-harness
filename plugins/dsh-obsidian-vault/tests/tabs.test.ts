@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  closeOthers, closeTab, EMPTY_TABS, goBack, goForward, isEmptyTab, makeEmptyTab, makeTab, openTab, pinTab, remapPath, removePath,
+  closeOthers, closeTab, EMPTY_TABS, goBack, goForward, isEmptyTab, makeEmptyTab, makeTab, openTab, pinTab, pruneMissingTabs, remapPath, removePath,
   reorderTabs, selectTab,
   type TabsState,
 } from '../src/client/ui/tabs.ts'
@@ -145,6 +145,29 @@ test('removePath drops tabs inside a deleted folder', () => {
   const next = removePath(state, 'proj')
   assert.deepEqual(next.items.map(tab => tab.path), ['keep.md'])
   assert.equal(next.active, 0)
+})
+
+test('pruneMissingTabs drops restored tabs whose files are gone', () => {
+  let state = openTab(EMPTY_TABS, 'keep.md')
+  state = openTab(state, 'gone/a.PurStudio', { newTab: true })
+  state = openTab(state, 'keep2.md', { newTab: true })
+  state = { items: [...state.items, makeEmptyTab()], active: 3 }
+  const next = pruneMissingTabs(state, new Set(['keep.md', 'keep2.md']))
+  assert.deepEqual(next.items.map(tab => tab.path), ['keep.md', 'keep2.md', ''])
+  assert.equal(next.items[next.active]!.path, '')
+  const unchanged = pruneMissingTabs(next, new Set(['keep.md', 'keep2.md']))
+  assert.equal(unchanged, next)
+})
+
+test('pruneMissingTabs clamps the active position when the active file is gone', () => {
+  let state = openTab(EMPTY_TABS, 'keep.md')
+  state = openTab(state, 'gone.PurStudio', { newTab: true })
+  state = openTab(state, 'keep2.md', { newTab: true })
+  state = selectTab(state, 1)
+  const next = pruneMissingTabs(state, new Set(['keep.md', 'keep2.md']))
+  assert.deepEqual(next.items.map(tab => tab.path), ['keep.md', 'keep2.md'])
+  assert.equal(next.items[next.active]!.path, 'keep2.md')
+  assert.deepEqual(pruneMissingTabs(state, new Set()), EMPTY_TABS)
 })
 
 test('remapPath retargets tabs and their history after a rename', () => {

@@ -1,3 +1,11 @@
+## 第一百七十五轮：右侧栏显示完整知识库工作区（2026-12-25）
+
+- **行为**：`showInSidebar` 打开后，右侧栏指南里的「知识库」tab 直接渲染完整的 `VaultPage`（笔记树、阅读/编辑、快速切换、关系图等），不再使用只读文档的紧凑视图；主面板顶部栏的「在侧边栏打开」按钮已移除。
+- **响应式**：`useResponsivePanes` 改用 `ResizeObserver` 测量工作区自身宽度，`RESPONSIVE_STYLE` 改用根节点 `data-ov-rail-narrow` / `data-ov-tree-narrow` 选择器；右侧栏较窄时笔记树和大纲自动变成抽屉，主面板不再依赖窗口媒体查询。
+- **清理**：删除 `VaultSidebar`、`vaultRequest`、相关 i18n key 与「在主工作区打开」按钮；侧栏 E2E 改为验证完整工作区、快速切换与开关动态注销。
+- **恢复清理**：工作区恢复后按目录树剔除指向已删除文件的 tab 与最近记录（`pruneMissingTabs`），删除代码画布后刷新不会再留下空白幽灵标签。
+- **用户数据**：按要求删除 `Pur画布/代码模块` 目录（8 个 `.purstudio` 画布 + 97 个 `.md` 笔记），剩余 Pur 画布 9 个。
+- **验证**：803/803、typecheck 0、boundaries 通过、`test:e2e:sidebar` 与 `test:e2e` 通过；侧栏 E2E 验证完整 VaultPage 在右侧栏渲染并用快速切换打开 AssetViewer，开关关闭后 tab 与指南入口消失。
 ## 第一百七十四轮：右侧栏知识库改为插件显式开关（2026-12-25）
 
 - **行为**：`showInSidebar` 默认 false；插件设置新增「在侧边栏显示」。开关关闭时不注册右侧栏 tab/指南入口，主栏侧栏按钮也不显示；保存设置后通过窗口事件即时注册/注销，主栏按钮用外部 store 同步重绘，无需刷新。

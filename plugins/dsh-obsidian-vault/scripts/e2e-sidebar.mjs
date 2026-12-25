@@ -1,5 +1,5 @@
 /**
- * Browser E2E for the compact knowledge-base tab in the DSH right Sidebar.
+ * Browser E2E for the full knowledge-base workspace in the DSH right Sidebar.
  *
  * Usage:
  *   DSH_E2E_URL='http://127.0.0.1:3080/?token=...' node scripts/e2e-sidebar.mjs
@@ -35,19 +35,54 @@ await page.route('**/obsidian/api/view-memory*', async (route) => {
   await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
 })
 
+/** Open a session from the left sidebar to return to the Conversation. */
+async function openConversation() {
+  const sessions = page.locator('[role="treeitem"][data-row-key^="session:"]')
+  assert.ok(await sessions.count() > 0, 'session list rows are missing')
+  await sessions.first().click({ force: true })
+  await page.waitForTimeout(1500)
+}
+
+/** Open the Pur Studio detail and assert the switch state before toggling. */
+async function openSidebarSwitch(expected) {
+  await page.locator('button[aria-label="设置"]:visible').first().click({ force: true })
+  await page.waitForTimeout(1000)
+  await page.locator('[data-plugin="pur-studio"] button').first().click({ force: true })
+  await page.waitForTimeout(600)
+  const toggle = page.getByLabel('在侧边栏显示')
+  assert.equal(await toggle.isChecked(), expected, 'sidebar switch starts in the wrong state')
+  return toggle
+}
+
+/** Save the Pur Studio detail after toggling the switch. */
+async function saveSidebarSwitch(toggle, target) {
+  const label = page.locator('label:has(input[aria-label="在侧边栏显示"])').first()
+  await label.scrollIntoViewIfNeeded()
+  await label.click({ force: true })
+  await page.waitForTimeout(200)
+  assert.equal(await toggle.isChecked(), target, 'sidebar switch did not change state')
+  const row = page.locator('[data-plugin="pur-studio"]').first()
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => candidate.url().includes('/obsidian/api/pur/settings') && candidate.request().method() === 'POST'),
+    row.getByRole('button', { name: '保存' }).first().click({ force: true }),
+  ])
+  assert.equal(response.status(), 200, 'sidebar setting save failed')
+  await page.waitForTimeout(900)
+  await page.locator('[role="dialog"][aria-label="设置"] button[aria-label="关闭"]').first().click({ force: true })
+  await page.waitForTimeout(900)
+}
+
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
-  await page.waitForTimeout(3500)
   const expand = page.locator('[data-sidebar-right-expand]').first()
-  await expand.waitFor({ state: 'visible', timeout: 15000 })
+  await expand.waitFor({ state: 'visible', timeout: 20000 })
   await expand.click({ force: true })
-  await page.waitForTimeout(800)
-  let guide = page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]')
+  await page.waitForTimeout(900)
   // The Sidebar tab is opt-in in the plugin settings. Keep the settings API in
   // a mutable mock for the whole run so the switch can be exercised through the
   // real UI without touching the user's saved configuration.
   const currentSettings = await page.evaluate(async () => (await fetch('/obsidian/api/pur/settings')).json())
-  let mockSettings = { ...currentSettings }
+  let mockSettings = { ...currentSettings, showInSidebar: false }
   await page.route('**/obsidian/api/pur/settings*', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
@@ -74,80 +109,73 @@ try {
     }
     await route.continue()
   })
+  await page.evaluate(() => window.dispatchEvent(new Event('dsh-obsidian-vault:settings-changed')))
+  await page.waitForTimeout(900)
+  assert.equal(await page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]').count(), 0, 'guide entry should start hidden')
+
+  // The legacy main-page Sidebar button is gone; enable the workspace from the
+  // plugin's own settings dialog instead.
+  await page.locator('button[aria-label="知识库"]').first().click({ force: true })
+  await page.waitForTimeout(1500)
+  assert.equal(await page.locator('button[aria-label="在侧边栏打开"]').count(), 0, 'legacy open-in-sidebar button is still rendered')
+  const toggle = await openSidebarSwitch(false)
+  await saveSidebarSwitch(toggle, true)
+
+  // Return to the Conversation and open the full workspace from the guide entry.
+  await openConversation()
+  const guide = page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]')
   if (await guide.count() === 0) {
-    await page.evaluate(async () => {
-      await fetch('/obsidian/api/pur/settings', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ showInSidebar: true }),
-      })
-      window.dispatchEvent(new Event('dsh-obsidian-vault:settings-changed'))
-    })
-    await page.waitForTimeout(1000)
-    guide = page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]')
+    const reopen = page.locator('[data-sidebar-right-expand]').first()
+    if (await reopen.count() > 0) {
+      await reopen.click({ force: true })
+      await page.waitForTimeout(900)
+    }
   }
   assert.equal(await guide.count(), 1, 'knowledge-base guide entry is missing')
   await guide.first().click({ force: true })
-  await page.waitForTimeout(1500)
-  assert.equal(await page.locator('[data-vault-sidebar="true"]').count(), 1, 'knowledge-base Sidebar body is missing')
-  const filter = page.locator('[data-vault-filter="true"]')
-  assert.equal(await filter.count(), 1, 'Sidebar filter is missing')
-  await filter.fill('AssetViewer')
-  await page.waitForTimeout(300)
-  const rows = page.locator('[data-note-path]')
-  const rowCount = await rows.count()
-  assert.ok(rowCount > 0, 'Sidebar note rows are missing')
-  await rows.first().click({ force: true })
-  await page.waitForTimeout(800)
-  assert.ok(await page.locator('[data-vault-reader="true"]').innerText().then(text => text.length > 0), 'Sidebar reader is empty')
-  await page.screenshot({ path: join(outDir, 'sidebar-vault.png') })
-  // The Sidebar action must open the selected note in the main vault, then the
-  // main-page action must switch back to the Conversation and reveal the tab.
-  const openMain = page.locator('button[aria-label="在主工作区打开"]').first()
-  assert.ok(await openMain.count() > 0, 'Sidebar open-in-main action is missing')
-  await openMain.click({ force: true })
-  await page.waitForTimeout(1000)
-  const mainText = await page.locator('body').innerText()
-  assert.match(mainText, /AssetViewer/)
-  const openSidebar = page.locator('button[aria-label="在侧边栏打开"]').first()
-  assert.ok(await openSidebar.count() > 0, 'main-page open-in-sidebar action is missing')
-  await openSidebar.click({ force: true })
-  await page.waitForTimeout(900)
-  assert.equal(await page.locator('[data-vault-sidebar="true"]').count(), 1, 'main-page action did not reveal the Sidebar vault')
+  await page.waitForTimeout(1600)
 
-  // Exercise the real switch through the settings dialog: turning it off must
-  // remove the main-page action without a reload, and turning it back on must
-  // restore it. The settings API stays mocked above.
-  const setSidebarSwitch = async (enabled) => {
-    await page.locator('button[aria-label="设置"]').first().click({ force: true })
-    await page.waitForTimeout(900)
-    await page.locator('[data-plugin="pur-studio"] button').first().click({ force: true })
-    await page.waitForTimeout(500)
-    const toggle = page.getByLabel('在侧边栏显示')
-    assert.equal(await toggle.isChecked(), !enabled, 'sidebar switch starts in the wrong state')
-    const label = page.locator('label:has(input[aria-label="在侧边栏显示"])').first()
-    await label.scrollIntoViewIfNeeded()
-    await label.click({ force: true })
-    await page.waitForTimeout(200)
-    assert.equal(await toggle.isChecked(), enabled, 'sidebar switch did not change state')
-    const row = page.locator('[data-plugin="pur-studio"]').first()
-    const [response] = await Promise.all([
-      page.waitForResponse((candidate) => candidate.url().includes('/obsidian/api/pur/settings') && candidate.request().method() === 'POST'),
-      row.getByRole('button', { name: '保存' }).first().click({ force: true }),
-    ])
-    assert.equal(response.status(), 200, 'sidebar setting save failed')
-    await page.waitForTimeout(900)
-    await page.locator('[role="dialog"][aria-label="设置"] button[aria-label="关闭"]').first().click({ force: true })
-    await page.waitForTimeout(900)
-  }
-  await page.locator('button[aria-label="知识库"]').first().click({ force: true })
+  const sidebar = page.locator('[data-sidebar-right-session] .ov-root').first()
+  await sidebar.waitFor({ state: 'visible', timeout: 10000 })
+  assert.equal(await sidebar.count(), 1, 'full vault workspace is not inside the right Sidebar')
+  assert.equal(await page.locator('[data-vault-sidebar="true"]').count(), 0, 'legacy compact Sidebar reader is still rendered')
+  assert.ok(await sidebar.locator('.ov-top').count() > 0, 'vault top bar is missing')
+  assert.ok(await sidebar.locator('.ov-ribbon button').count() >= 4, 'vault ribbon is missing')
+  assert.ok(await sidebar.locator('.ov-main-column').count() > 0, 'vault main column is missing')
+
+  // The narrow Sidebar layout still keeps the explorer available as a drawer.
+  const filesButton = sidebar.locator('button[aria-label="文件"]').first()
+  assert.ok(await filesButton.count() > 0, 'vault files ribbon entry is missing')
+  await filesButton.click({ force: true })
+  await page.waitForTimeout(500)
+  assert.ok(await sidebar.locator('.ov-explorer.ov-pane-open').count() > 0, 'explorer drawer did not open inside the Sidebar vault')
+  await sidebar.locator('.ov-scrim').click({ force: true })
+  await page.waitForTimeout(300)
+
+  // Open a note through the full workspace quick switcher.
+  await sidebar.locator('.ov-main-column').click({ position: { x: 120, y: 160 }, force: true })
+  await page.keyboard.press('Control+o')
+  await page.waitForTimeout(500)
+  const quick = page.locator('.ov-quick-input')
+  assert.equal(await quick.count(), 1, 'quick switcher did not open inside the Sidebar vault')
+  await quick.fill('AssetViewer')
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Enter')
   await page.waitForTimeout(1000)
-  await setSidebarSwitch(false)
-  assert.equal(await page.locator('button[aria-label="在侧边栏打开"]').count(), 0, 'switch off did not remove the main-page action live')
-  await setSidebarSwitch(true)
-  assert.equal(await page.locator('button[aria-label="在侧边栏打开"]').count(), 1, 'switch on did not restore the main-page action live')
+  assert.match(await sidebar.innerText(), /AssetViewer/, 'note did not open inside the Sidebar vault')
+  await page.screenshot({ path: join(outDir, 'sidebar-vault.png') })
+
+  // Turn the switch off from the main vault; the Sidebar tab and guide entry
+  // must disappear without a reload.
+  await page.locator('button[aria-label="知识库"]').first().click({ force: true })
+  await page.waitForTimeout(1400)
+  const toggleOff = await openSidebarSwitch(true)
+  await saveSidebarSwitch(toggleOff, false)
+  await openConversation()
+  assert.equal(await page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]').count(), 0, 'guide entry remained after switch off')
+  assert.equal(await page.locator('[data-sidebar-right-session] .ov-root').count(), 0, 'vault tab remained after switch off')
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
-  console.log(JSON.stringify({ ok: true, rows: rowCount, screenshot: join(outDir, 'sidebar-vault.png') }))
+  console.log(JSON.stringify({ ok: true, screenshot: join(outDir, 'sidebar-vault.png') }))
 } catch (error) {
   console.error('e2e-sidebar: FAILED')
   console.error(error)

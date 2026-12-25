@@ -136,7 +136,7 @@ export const Config = z.object({
   gridOpacity: z.number().default(DEFAULT_SETTINGS.gridOpacity).description('网格透明度（0–1）'),
   snapEnabled: z.boolean().default(DEFAULT_SETTINGS.snapEnabled).description('拖动时吸附到相邻卡片'),
   showGuides: z.boolean().default(DEFAULT_SETTINGS.showGuides).description('吸附时显示对齐辅助线'),
-  showInSidebar: z.boolean().default(DEFAULT_SETTINGS.showInSidebar).description('把知识库作为右侧栏 tab 开放'),
+  showInSidebar: z.boolean().default(DEFAULT_SETTINGS.showInSidebar).description('把完整知识库作为右侧栏 tab 开放'),
   autoSaveEnabled: z.boolean().default(DEFAULT_SETTINGS.autoSaveEnabled).description('自动保存画布修改'),
   autoSaveMinutes: z.natural().default(DEFAULT_SETTINGS.autoSaveMinutes).description('自动保存间隔（分钟，1–60）'),
   snapDistance: z.natural().default(DEFAULT_SETTINGS.snapDistance).description('吸附半径（屏幕像素，0–40）'),

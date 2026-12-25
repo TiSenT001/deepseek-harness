@@ -69,7 +69,6 @@ export interface VaultWorkspaceProps {
   /** Scene-based menu opener shared by the explorer, main column, and rail. */
   readonly openMenu: ExplorerProps['onMenu']
   readonly onToggleRail: TopBarProps['onToggleRail']
-  readonly onOpenSidebar?: TopBarProps['onOpenSidebar']
   readonly onSelectRibbon: RibbonProps['onSelect']
   readonly tree: ExplorerProps['nodes']
   readonly tags: ExplorerProps['tags']
@@ -118,7 +117,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
   const {
     t, status, tabs, bookmarks, overlays, menuGroups, commands, pickDirectory, hasPicker,
     view, rail, showRail, overlayOpen, railOpen, treeOpen, treeNarrow, railNarrow, widths,
-    openMenu, onToggleRail, onOpenSidebar, onSelectRibbon, tree, tags, path, filter, onFilter,
+    openMenu, onToggleRail, onSelectRibbon, tree, tags, path, filter, onFilter,
     onTagSearch, actions, collapseRef, paneHandlers, activeNote, activeBacklinks, activeUnlinked,
     sourceMode, error, onActiveHeading, onNewTab, reload, onReading, onSource, onShowNoteView,
     onOpenWithAnchor, onCreateNote, onOpenPath, activeHeading, onRail,
@@ -149,7 +148,6 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
           void reload()
         }}
         onToggleRail={onToggleRail}
-        onOpenSidebar={onOpenSidebar}
         onSwitchVault={overlays.openVaults}
       />
       <div className={css.shell}>
