@@ -95,6 +95,17 @@ describe('ui-layout client apply', () => {
     expect(slots.spec('shell.leading')).toEqual({ kind: 'single', scope: 'root' })
   })
 
+  it('applies the configured startup sidebar state', async () => {
+    const { ctx, slots } = await bench()
+    const fiber = ctx.plugin({
+      inject: [...inject],
+      apply: (scope: Context) => apply(scope, syncedConfig({ sidebarStartCollapsed: true })),
+    })
+    await fiber.await()
+    const instance = (slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
+    expect(instance.getSnapshot().layoutInfo.sidebar).toBe(0)
+  })
+
   it('keeps Desktop sidebar shortcuts behind a foreground modal', async () => {
     const { ctx, slots } = await bench()
     const shortcuts = ctx.get('shortcuts')

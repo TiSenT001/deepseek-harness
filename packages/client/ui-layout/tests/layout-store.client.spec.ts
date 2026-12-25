@@ -54,6 +54,13 @@ describe('createLayoutStore', () => {
     expect(store.getSnapshot().layoutInfo.sidebar).toBe(280)
   })
 
+  it('starts collapsed when the startup preference requests it', () => {
+    const { store, actions } = createLayoutStore({ sidebar: 360, rightbar: 640 }, true).create()
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 0, rightbar: 640 })
+    actions.toggleSidebar()
+    expect(store.getSnapshot().layoutInfo.sidebar).toBe(280)
+  })
+
   it('keeps the sidebar preference while toggling its narrow override', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setSidebar(400)

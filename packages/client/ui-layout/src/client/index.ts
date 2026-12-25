@@ -4,6 +4,7 @@
  * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -14,6 +15,7 @@ import type { PanelInfo } from './service.ts'
 import { AppFrame } from './AppFrame.tsx'
 import type { AppFrameInjected } from './AppFrame.tsx'
 import { createLayoutStore, LAYOUT_WIDTHS_STORAGE_KEY, saveLayoutWidths } from './stores.ts'
+import type { LayoutConfig } from '../types.ts'
 import { LayoutController } from './service.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { en, ja, es, fr, de, ru, pt, zh } from './shortcut-locales.ts'
@@ -160,10 +162,12 @@ export const inject = ['slots', 'theme', 'locale', 'shortcuts']
  * into 'root' with its child-slot declarations, the layout store seat,
  * and the shared root instance supplying commands and the panel-info source.
  * @param ctx - client root context.
+ * @param config - Host-synced startup layout preferences.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: ClientContext, config?: SyncedConfig<LayoutConfig>): void {
   ctx.effect(() => ctx.locale.register('shortcuts.layout', { zh, en, ja, es, fr, de, ru, pt }), 'layout: command labels')
   const t = ctx.locale.bind('shortcuts.layout')
+  const sidebarStartCollapsed = config?.sidebarStartCollapsed?.get() === true
 
   ctx.effect(() => {
     // Headless profiles can instantiate client registrations without browser media APIs.
@@ -177,7 +181,7 @@ export function apply(ctx: ClientContext): void {
       },
     }
     const savedWidths = createSnapshotStore<unknown>(null, { persist: { name: LAYOUT_WIDTHS_STORAGE_KEY } })
-    const handle = createLayoutStore(savedWidths.getSnapshot())
+    const handle = createLayoutStore(savedWidths.getSnapshot(), sidebarStartCollapsed)
     const instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
     const disposeWidths = saveLayoutWidths(instance, savedWidths)

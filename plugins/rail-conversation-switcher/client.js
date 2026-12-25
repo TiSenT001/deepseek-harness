@@ -12,6 +12,7 @@ window.__ModuleLoader__.load({
     const SOUND_STORAGE_KEY = 'dsh.rail-conversation-switcher.sound'
     const COALESCE_MS = 800
     const DEFAULT_VOLUME = 0.6
+    const SOUND_GAIN = 0.5
 
     const zh = {
       trigger: '切换会话',
@@ -727,7 +728,7 @@ window.__ModuleLoader__.load({
 
     /** Two short synthesized notes: rising for completion, falling for a blocking wait. */
     function playChime(context, kind, volume) {
-      const level = clampVolume(volume) * 0.25
+      const level = clampVolume(volume) * SOUND_GAIN
       if (level < 0.001) return
       const notes = kind === 'blocked'
         ? [{ hz: 880, at: 0, length: 0.14 }, { hz: 660, at: 0.14, length: 0.2 }]
