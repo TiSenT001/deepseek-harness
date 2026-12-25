@@ -33,6 +33,8 @@ window.__ModuleLoader__.load({
       testCompleted: '试听完成音',
       testBlocked: '试听阻塞音',
       soundAria: '提示音设置',
+      newConversation: '新建对话',
+      ungrouped: '未分组',
     }
 
     const en = {
@@ -55,6 +57,8 @@ window.__ModuleLoader__.load({
       testCompleted: 'Test completion',
       testBlocked: 'Test attention',
       soundAria: 'Sound settings',
+      newConversation: 'New conversation',
+      ungrouped: 'Ungrouped',
     }
 
     const CSS = `
@@ -88,6 +92,7 @@ window.__ModuleLoader__.load({
 .rcs-trigger svg { display: block; }
 .rcs-trigger:focus-visible,
 .rcs-row:focus-visible,
+.rcs-new:focus-visible,
 .rcs-icon-button:focus-visible,
 .rcs-test:focus-visible,
 .rcs-search:focus-visible {
@@ -134,6 +139,31 @@ window.__ModuleLoader__.load({
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
 }
+.rcs-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rcs-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .rcs-new:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.rcs-new svg { display: block; }
 .rcs-icon-button {
   display: inline-flex;
   align-items: center;
@@ -179,6 +209,24 @@ window.__ModuleLoader__.load({
   padding: 0 8px 8px;
   scrollbar-width: thin;
   scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+.rcs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+.rcs-group:first-child { margin-top: 0; }
+.rcs-group-head {
+  padding: 2px 8px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-caption);
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 .rcs-note {
   margin: 8px 6px;
@@ -607,11 +655,22 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function PlusIcon() {
+      return h('svg', {
+        width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'a', d: 'M12 5v14' }),
+        h('path', { key: 'b', d: 'M5 12h14' }),
+      ])
+    }
+
     function ConversationSwitcher(props) {
       const {
         wide,
         t,
         openSession,
+        startSession,
         getSoundSettings,
         setSoundSettings,
         testSound,
@@ -711,9 +770,16 @@ window.__ModuleLoader__.load({
         summary => summary !== null && summary !== undefined && (summary.retainedBy?.mainView ?? 0) > 0,
       )?.id
       const archived = new Set(workspaces.archivedSessionIds || [])
-      const workspaceNames = new Map()
+      const workspaceBySession = new Map()
+      const workspaceGroups = []
       for (const workspace of workspaces.items || []) {
-        for (const id of workspace.sessionIds || []) workspaceNames.set(id, workspace.title)
+        const title = (typeof workspace.title === 'string' && workspace.title.trim().length > 0
+          ? workspace.title.trim()
+          : baseName(workspace.path)) || t('ungrouped')
+        workspaceGroups.push({ workspaceId: workspace.workspaceId, title })
+        for (const id of workspace.sessionIds || []) {
+          workspaceBySession.set(id, { workspaceId: workspace.workspaceId, title })
+        }
       }
       const allRows = []
       for (const id of sessions.ids || []) {
@@ -725,15 +791,15 @@ window.__ModuleLoader__.load({
         const title = typeof summary.title === 'string' && summary.title.trim().length > 0
           ? summary.title.trim()
           : t('untitled')
-        const workspaceName = workspaceNames.get(id)
-        const subtitle = (typeof workspaceName === 'string' && workspaceName.trim().length > 0
-          ? workspaceName.trim()
-          : baseName(summary.cwd)) || summary.displayTitle || ''
+        const workspace = workspaceBySession.get(id)
+        const workspaceName = workspace === undefined ? '' : workspace.title
+        const subtitle = baseName(summary.cwd) || summary.displayTitle || ''
         allRows.push({
           id,
           title,
           subtitle,
           cwd: summary.cwd || '',
+          workspaceId: workspace === undefined ? undefined : workspace.workspaceId,
           updatedAt: typeof summary.updatedAt === 'number' ? summary.updatedAt : 0,
           status: statuses === undefined || statuses === null ? undefined : statuses.get(id),
           isCurrent: id === currentId,
@@ -750,9 +816,28 @@ window.__ModuleLoader__.load({
       allRows.sort((left, right) => right.updatedAt - left.updatedAt
         || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
       const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-      const rows = terms.length === 0
-        ? allRows
-        : allRows.filter(row => terms.every(term => row.haystack.includes(term)))
+      const groups = []
+      for (const workspace of workspaceGroups) {
+        const groupRows = allRows.filter(row => row.workspaceId === workspace.workspaceId)
+        if (groupRows.length > 0) {
+          groups.push({ key: `workspace:${workspace.workspaceId}`, title: workspace.title, rows: groupRows })
+        }
+      }
+      const ungroupedRows = allRows.filter(row => row.workspaceId === undefined)
+      if (ungroupedRows.length > 0) {
+        groups.push({ key: 'ungrouped', title: t('ungrouped'), rows: ungroupedRows })
+      }
+      const filteredGroups = []
+      for (const group of groups) {
+        const groupRows = terms.length === 0
+          ? group.rows
+          : group.rows.filter(row => terms.every(term => row.haystack.includes(term)))
+        if (groupRows.length > 0) {
+          filteredGroups.push({ key: group.key, title: group.title, rows: groupRows })
+        }
+      }
+      const rows = filteredGroups.flatMap(group => group.rows)
+      const rowIndexById = new Map(rows.map((row, index) => [row.id, index]))
       const foundActiveIndex = rows.findIndex(row => row.id === activeId)
       const activeRowIndex = rows.length === 0 ? -1 : foundActiveIndex >= 0 ? foundActiveIndex : 0
       const activeOptionId = activeRowIndex >= 0 ? `${panelId}-option-${activeRowIndex}` : undefined
@@ -766,6 +851,11 @@ window.__ModuleLoader__.load({
       const selectRow = (id) => {
         closePopup(true)
         openSession(id)
+      }
+
+      const startConversation = () => {
+        closePopup(false)
+        startSession()
       }
 
       const onSearchKeyDown = (event) => {
@@ -809,13 +899,22 @@ window.__ModuleLoader__.load({
       },
       h('header', { className: 'rcs-header' },
         h('span', { className: 'rcs-title' }, t('title')),
-        h('button', {
-          type: 'button',
-          className: 'rcs-icon-button',
-          'aria-label': t('close'),
-          title: t('close'),
-          onClick: () => closePopup(true),
-        }, h(CloseIcon)),
+        h('div', { className: 'rcs-header-actions' },
+          h('button', {
+            type: 'button',
+            className: 'rcs-new',
+            'aria-label': t('newConversation'),
+            title: t('newConversation'),
+            onClick: startConversation,
+          }, h(PlusIcon), h('span', null, t('newConversation'))),
+          h('button', {
+            type: 'button',
+            className: 'rcs-icon-button',
+            'aria-label': t('close'),
+            title: t('close'),
+            onClick: () => closePopup(true),
+          }, h(CloseIcon)),
+        ),
       ),
       h('div', { className: 'rcs-search-wrap' },
         h('input', {
@@ -853,39 +952,48 @@ window.__ModuleLoader__.load({
             ? h('p', { className: 'rcs-note' }, t('empty'))
             : rows.length === 0
               ? h('p', { className: 'rcs-note' }, t('noMatches'))
-              : rows.map((row, index) => {
-                const state = statusOf(row)
-                return h('div', {
-                  key: row.id,
-                  id: `${panelId}-option-${index}`,
-                  role: 'option',
-                  ref: index === activeRowIndex ? activeRowRef : undefined,
-                  className: `rcs-row${index === activeRowIndex ? ' is-active' : ''}`,
-                  'data-current': row.isCurrent ? '' : undefined,
-                  'aria-current': row.isCurrent ? 'true' : undefined,
-                  'aria-selected': index === activeRowIndex,
-                  onMouseEnter: () => setActiveId(row.id),
-                  onClick: () => selectRow(row.id),
-                },
-                h('span', { className: 'rcs-row-text' },
-                  h('span', { className: 'rcs-row-title' }, row.title),
-                  h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
-                ),
-                h('span', { className: 'rcs-row-tail' },
-                  state === null
-                    ? null
-                    : h('span', { className: 'rcs-state', 'data-kind': state.kind },
-                      h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
-                      t(state.key === 'blocked' ? 'blocked'
-                        : state.key === 'running' ? 'running'
-                          : state.key === 'failed' ? 'failed' : 'unread'),
-                    ),
-                  row.isCurrent
-                    ? h('span', { className: 'rcs-current' }, t('current'))
-                    : null,
-                ),
-                )
-              }),
+              : filteredGroups.map(group => h('div', {
+                key: group.key,
+                className: 'rcs-group',
+                role: 'group',
+                'aria-label': group.title,
+              },
+                h('div', { className: 'rcs-group-head', 'aria-hidden': 'true' }, group.title),
+                group.rows.map((row) => {
+                  const index = rowIndexById.get(row.id)
+                  const state = statusOf(row)
+                  return h('div', {
+                    key: row.id,
+                    id: `${panelId}-option-${index}`,
+                    role: 'option',
+                    ref: index === activeRowIndex ? activeRowRef : undefined,
+                    className: `rcs-row${index === activeRowIndex ? ' is-active' : ''}`,
+                    'data-current': row.isCurrent ? '' : undefined,
+                    'aria-current': row.isCurrent ? 'true' : undefined,
+                    'aria-selected': index === activeRowIndex,
+                    onMouseEnter: () => setActiveId(row.id),
+                    onClick: () => selectRow(row.id),
+                  },
+                  h('span', { className: 'rcs-row-text' },
+                    h('span', { className: 'rcs-row-title' }, row.title),
+                    h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
+                  ),
+                  h('span', { className: 'rcs-row-tail' },
+                    state === null
+                      ? null
+                      : h('span', { className: 'rcs-state', 'data-kind': state.kind },
+                        h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
+                        t(state.key === 'blocked' ? 'blocked'
+                          : state.key === 'running' ? 'running'
+                            : state.key === 'failed' ? 'failed' : 'unread'),
+                      ),
+                    row.isCurrent
+                      ? h('span', { className: 'rcs-current' }, t('current'))
+                      : null,
+                  ),
+                  )
+                }),
+              )),
       ),
       h('footer', { className: 'rcs-sound', 'aria-label': t('soundAria') },
         h('div', { className: 'rcs-sound-row' },
@@ -977,6 +1085,7 @@ window.__ModuleLoader__.load({
 
         const face = {
           openSession: (id) => { ctx.uiWorkspace.openSession(id) },
+          startSession: () => { ctx.uiWorkspace.startSession() },
           getSoundSettings: () => sound.getSettings(),
           setSoundSettings: (patch) => { sound.update(patch) },
           testSound: (kind) => { sound.test(kind) },
