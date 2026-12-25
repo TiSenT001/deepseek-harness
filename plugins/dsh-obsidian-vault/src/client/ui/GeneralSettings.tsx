@@ -124,6 +124,7 @@ export function GeneralSettings({ t }: GeneralSettingsProps): JSX.Element {
   const [dto, setDto] = useState<PurClientSettingsDto | undefined>()
   const [draft, setDraft] = useState<VaultDraft | undefined>()
   const [saving, setSaving] = useState(false)
+  const [sidebarSaving, setSidebarSaving] = useState(false)
   const [notice, setNotice] = useState<string | undefined>()
   const [error, setError] = useState<string | undefined>()
 
@@ -183,8 +184,35 @@ export function GeneralSettings({ t }: GeneralSettingsProps): JSX.Element {
       .finally(() => setSaving(false))
   }, [draft, dto, t])
 
+  const flipSidebar = useCallback((next: boolean) => {
+    if (dto === undefined || sidebarSaving) return
+    setSidebarSaving(true)
+    setNotice(undefined)
+    setDto(current => current === undefined ? current : { ...current, showInSidebar: next })
+    void savePurClientSettings({ showInSidebar: next })
+      .then((saved) => setDto(saved))
+      .catch(() => {
+        setDto(current => current === undefined ? current : { ...current, showInSidebar: !next })
+        setNotice(t('canvasSettingsFailed'))
+      })
+      .finally(() => setSidebarSaving(false))
+  }, [dto, sidebarSaving, t])
+
   return (
     <div className={css.settings}>
+      {dto === undefined ? null : (
+        <>
+          <div className={css.settingsGroup}>{t('settingsGroupSidebar')}</div>
+          <SettingsRow label={t('settingShowInSidebar')} hint={t('settingShowInSidebarHint')}>
+            <Toggle
+              checked={dto.showInSidebar === true}
+              label=""
+              ariaLabel={t('settingShowInSidebar')}
+              onChange={flipSidebar}
+            />
+          </SettingsRow>
+        </>
+      )}
       <div className={css.settingsGroup}>{t('settingsGroupReading')}</div>
       <SettingsRow label={t('settingInlineBacklinks')} hint={t('settingInlineBacklinksHint')}>
         <Toggle checked={inlineBacklinks} label="" ariaLabel={t('settingInlineBacklinks')} onChange={flipBacklinks} />

@@ -2,8 +2,9 @@
  * The pane's menu host: save-as `.PurStudio`, Markdown outline, PNG/JPG
  * bitmap, JSON Canvas and generated-code exports land in the vault under
  * `收件箱/` (exports) and `Pur画布/` (save-as/new), mirroring the Obsidian
- * adapter. Imports use the OS file picker; popout, pin-top, reveal and embed
- * report `pur.unsupportedFeature`.
+ * adapter. Imports use the OS file picker; a popout window can merge back to
+ * its opener and, on Windows, toggle its own OS topmost state. Reveal and
+ * embed still report `pur.unsupportedFeature`.
  * @module dsh-obsidian-vault/client/pur/host
  */
 import {
@@ -30,7 +31,7 @@ import { purReader } from './labels.ts'
 import { PurImageCache, fetchNoteSummary, resolveNoteLink } from './loader.ts'
 import { fileToDataURL, insertUrlInput } from './paste-drop.ts'
 import { openPurLink } from './sink.ts'
-import { fetchPurRemoteImage, runPurCode } from '../api-vault.ts'
+import { runPurCode, setPurWindowTopmost } from '../api-vault.ts'
 import type { PurEditorKind } from './sink.ts'
 
 /** Background of an imported note card, matching the canvas default. */
@@ -147,6 +148,26 @@ export interface PurMenuHostDeps {
   readonly openPreview?: (id: string, destination: PurOpenDestination) => void
   /** Flag a code node as evaluating, so the canvas can outline it. */
   readonly markRunning?: (id: string, running: boolean) => void
+  /** Whether this pane is the standalone popout window. */
+  readonly isPopout?: boolean
+  /** Whether the popout window is currently pinned above other windows. */
+  readonly isPinned?: boolean
+  /** Whether the Host can pin this popout window (Windows only). */
+  readonly canPinTop?: boolean
+  /** Record the pinned state after the Host toggles it. */
+  readonly setPinned?: (pinned: boolean) => void
+}
+
+/**
+ * Whether the current browser runs on Windows, where the Host can pin the
+ * popout window with the Win32 topmost flag.
+ * @returns true for Windows browsers.
+ */
+export function isWindowsBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const platform = navigator.platform ?? ''
+  const agent = navigator.userAgent ?? ''
+  return /win/i.test(platform) || /windows/i.test(agent)
 }
 
 /** Push imported elements into the document, select them and frame them. */
@@ -408,7 +429,14 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
       const d = deps()
       void d.promptText(d.t('pur.importNet'), '').then((value) => {
         if (value === null) return
-        void insertRemoteUrl(d, at, value)
+        // The URL dialog and the network-import prompt share the paste/drop
+        // capture path: images become stored assets, pages without an image
+        // become link cards.
+        insertUrlInput(d.controller, at, value.trim(), {
+          webLinkCard: d.labels.controller.webLinkCard,
+          resolveNote: resolveNoteLink,
+          run: d.run,
+        })
       })
     },
     savePur: () => {
@@ -423,13 +451,42 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
     exportImage: (format) => void exportImageFlow(deps(), format),
     exportCanvasDocument: () => void exportCanvasFlow(deps()),
     togglePopout: () => {
+      const d = deps()
+      if (d.isPopout === true) {
+        const opener = typeof window === 'undefined' ? null : window.opener
+        if (opener === null || opener.closed) {
+          d.notice(d.t('pur.mergeUnavailable'))
+          return
+        }
+        try {
+          opener.focus()
+        } catch (_focusUnavailable) {
+          // Focus is best-effort; closing still hands the work back to the main window.
+        }
+        window.close()
+        return
+      }
       // A browser window, not a second workspace: the popout page mounts only
       // this canvas, so it can sit on another monitor without its own file tree.
       const token = new URLSearchParams(window.location.search).get('token') ?? ''
-      const query = `path=${encodeURIComponent(deps().path)}${token === '' ? '' : `&token=${encodeURIComponent(token)}`}`
+      const query = `path=${encodeURIComponent(d.path)}${token === '' ? '' : `&token=${encodeURIComponent(token)}`}`
       window.open(`/obsidian/api/pur/popout?${query}`, '_blank', 'popup,width=1200,height=800')
     },
-    togglePinTop: unsupported,
+    togglePinTop: () => {
+      const d = deps()
+      if (d.isPopout !== true || d.canPinTop !== true || d.isPinned === undefined || d.setPinned === undefined) {
+        unsupported()
+        return
+      }
+      const next = !d.isPinned
+      const title = typeof document === 'undefined' ? '' : document.title
+      void setPurWindowTopmost(next, title).then((result) => {
+        d.setPinned?.(result.pinned)
+        d.notice(d.t(result.pinned ? 'pur.windowPinned' : 'pur.windowUnpinned'))
+      }).catch(() => {
+        d.notice(d.t('pur.pinTopFailed'))
+      })
+    },
     insertCodeSnippet: (id, at) => {
       const d = deps()
       void fetchCodeSnippets().then((nodes) => {
@@ -578,30 +635,5 @@ async function pasteClipboardImages(deps: PurMenuHostDeps, at: { x: number; y: n
     await insertPickedImages(deps, at, files)
   } catch {
     deps.notice(deps.t('pur.pasteNoImage'))
-  }
-}
-/**
- * Import a URL as an image. A page URL is reduced to its Open Graph image by
- * the host; direct image URLs take the same path so hotlink/CORS rules cannot
- * leave a blank card. Text and pages without an image keep the link card.
- * @param deps - pane context.
- * @param at - world point.
- * @param value - pasted URL.
- */
-async function insertRemoteUrl(deps: PurMenuHostDeps, at: { x: number; y: number }, value: string): Promise<void> {
-  const text = value.trim()
-  if (!/^https?:\/\//i.test(text)) {
-    insertUrlInput(deps.controller, at, text, { webLinkCard: deps.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: deps.run })
-    return
-  }
-  try {
-    const remote = await fetchPurRemoteImage(text)
-    let pixels = remote.width !== undefined && remote.height !== undefined
-      ? { w: remote.width, h: remote.height }
-      : await imagePixelSize(purAssetUrl(remote.ref)).catch(() => null)
-    if (pixels === null) pixels = { w: 0, h: 0 }
-    deps.run(deps.controller.insertImage(at.x, at.y, remote.ref, undefined, undefined, imageCardSize(pixels)))
-  } catch {
-    insertUrlInput(deps.controller, at, text, { webLinkCard: deps.labels.controller.webLinkCard, resolveNote: resolveNoteLink, run: deps.run })
   }
 }

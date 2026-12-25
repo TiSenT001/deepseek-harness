@@ -49,7 +49,7 @@ await page.route('**/obsidian/api/view-memory*', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
     return
   }
-  await route.continue()
+  await route.fulfill({ status: 200, contentType: 'application/json', body: '{"memory":null}' })
 })
 
 const shot = async (name) => page.screenshot({ path: join(outDir, `${name}.png`) })
@@ -60,6 +60,12 @@ async function openVault() {
   await page.waitForTimeout(2500)
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
   await page.waitForTimeout(1500)
+  // The fixture may have been installed after the host indexed the vault.
+  const refresh = page.locator('button[aria-label="刷新索引"]:visible').first()
+  if (await refresh.count() > 0) {
+    await refresh.click({ force: true })
+    await page.waitForTimeout(900)
+  }
 }
 
 /** Open the full graph through the command palette. */
@@ -207,35 +213,51 @@ try {
   await page.locator('[data-plugin="pur-studio"] button').first().click({ force: true })
   await page.waitForTimeout(500)
   const settingsText = await page.locator('[role="dialog"][aria-label="设置"]').innerText()
+  assert.match(settingsText, /在侧边栏显示/)
   assert.match(settingsText, /显示对齐辅助线/)
   assert.match(settingsText, /自动保存间隔/)
   await page.locator('[role="dialog"][aria-label="设置"] button[aria-label="关闭"]').first().click({ force: true })
   await page.waitForTimeout(300)
   await shot('05-settings-dialog')
 
-  const existingCanvas = page.getByText('新画布.PurStudio', { exact: true }).first()
-  if (await existingCanvas.count() > 0) {
+  // Use the fixture canvas: user canvases may have content covering every
+  // corner, while the fixture keeps its top-left corner blank for the import
+  // menu check.
+  const fixture = page.locator('.ov-explorer [title="Pur画布/zz-e2e-探针.PurStudio"]').first()
+  let existingCanvas = fixture
+  if (await existingCanvas.count() === 0) {
+    const purFolder = page.locator('.ov-explorer [title="Pur画布"]').first()
+    if (await purFolder.count() > 0) {
+      await purFolder.click({ force: true })
+      await page.waitForTimeout(500)
+      existingCanvas = fixture
+    }
+  }
+  const purAvailable = await existingCanvas.count() > 0
+  if (purAvailable) {
     await existingCanvas.click()
     await page.locator('button[aria-label="文件"]').first().click({ force: true })
-  } else {
-    await page.locator('button[aria-label="打开 Pur Studio"]').click({ force: true })
-    await page.waitForTimeout(300)
-    await page.locator('[role="dialog"] input').first().fill('E2E 临时画布')
-    await page.getByRole('button', { name: '确定' }).first().click({ force: true })
+    await page.locator('.ov-main-column canvas[role="application"]').first().waitFor({ state: 'visible', timeout: 10000 })
   }
   await page.waitForTimeout(3000)
-  assert.equal(chunkRequests.length, 1, `expected one Pūr chunk request, got ${chunkRequests.length}`)
-  assert.ok(chunkRequests[0]?.includes('client.pur.js'), 'chunk URL is wrong')
-  assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
-  assert.ok((await page.locator('canvas').count()) > 0, 'Pur canvas is missing')
-  assert.match(await page.locator('body').innerText(), /已选中 0 个元素|Pur Studio/i)
-  await page.locator('canvas').first().click({ button: 'right', force: true })
-  await page.waitForTimeout(300)
-  await page.getByText('导入', { exact: true }).first().hover()
-  await page.waitForTimeout(250)
-  assert.equal(await page.getByText('粘贴剪贴板图片', { exact: true }).count(), 1, 'clipboard paste entry is missing')
-  await page.keyboard.press('Escape')
-  await shot('04-pur')
+  assert.equal(chunkRequests.length, purAvailable ? 1 : 0, `expected one Pūr chunk request, got ${chunkRequests.length}`)
+  if (purAvailable) {
+    assert.ok(chunkRequests[0]?.includes('client.pur.js'), 'chunk URL is wrong')
+    assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
+    assert.ok((await page.locator('canvas').count()) > 0, 'Pur canvas is missing')
+    assert.match(await page.locator('body').innerText(), /已选中 0 个元素|Pur Studio/i)
+    // Right-click a blank corner: canvas content may cover the centre and open
+    // the element menu instead of the blank-canvas menu with the import entry.
+    await page.locator('canvas').first().click({ button: 'right', position: { x: 24, y: 24 }, force: true })
+    await page.waitForTimeout(300)
+    await page.getByText('导入', { exact: true }).first().hover()
+    await page.waitForTimeout(250)
+    assert.equal(await page.getByText('粘贴剪贴板图片', { exact: true }).count(), 1, 'clipboard paste entry is missing')
+    await page.keyboard.press('Escape')
+    await shot('04-pur')
+  } else {
+    console.warn('e2e-vault: no existing .PurStudio in the file tree; skipped Pur menu checks (refusing to create a vault file)')
+  }
 
   console.log(JSON.stringify({
     ok: true,

@@ -1,14 +1,15 @@
 /**
- * Responsive overrides, mounted last so they win over the docked column widths:
- * the right rail overlays below 1100px, the explorer becomes a drawer below 860px.
+ * Responsive overrides, mounted last so they win over the docked column widths.
+ * The workspace marks its own width on the root element, so the main panel and a
+ * copy rendered inside the right Sidebar each choose their layout independently
+ * of the viewport.
  */
-export const RESPONSIVE_STYLE = `@media (max-width: 1100px) {
-  .ov-rail {
+export const RESPONSIVE_STYLE = `.ov-root[data-ov-rail-narrow] .ov-rail {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
-    width: min(320px, 82vw);
+    width: min(320px, 82%);
     z-index: 45;
     border-left: 1px solid var(--dsw-alias-border-l1, #2a2a30);
     background: var(--dsw-alias-bg-layer-1, #1d1d22);
@@ -17,27 +18,25 @@ export const RESPONSIVE_STYLE = `@media (max-width: 1100px) {
   }
   /* A parked drawer slides past the workspace body, which can sit in from the
      viewport edge; hiding it keeps the closed pane off-screen and unclickable. */
-  .ov-rail:not(.ov-pane-open) { visibility: hidden; }
-  .ov-rail.ov-pane-open { transform: none; box-shadow: -10px 0 28px rgba(0, 0, 0, .45); }
-  .ov-splitter:not(.ov-splitter-pane) { display: none; }
-  .ov-statusbar-narrow-hide { display: none; }
-}
-@media (max-width: 860px) {
-  .ov-explorer {
+  .ov-root[data-ov-rail-narrow] .ov-rail:not(.ov-pane-open) { visibility: hidden; }
+  .ov-root[data-ov-rail-narrow] .ov-rail.ov-pane-open { transform: none; box-shadow: -10px 0 28px rgba(0, 0, 0, .45); }
+  .ov-root[data-ov-rail-narrow] .ov-splitter:not(.ov-splitter-pane) { display: none; }
+  .ov-root[data-ov-rail-narrow] .ov-statusbar-narrow-hide { display: none; }
+  .ov-root[data-ov-rail-narrow] .ov-narrow-only { display: inline-flex; }
+  .ov-root[data-ov-tree-narrow] .ov-explorer {
     position: absolute;
     top: 0;
     left: 0;
     bottom: 0;
-    width: min(288px, 84vw);
+    width: min(288px, 84%);
     z-index: 45;
     border-right: 1px solid var(--dsw-alias-border-l1, #2a2a30);
     background: var(--dsw-alias-bg-layer-1, #1d1d22);
     transform: translateX(-102%);
     transition: transform var(--ov-motion-normal) var(--ov-ease);
   }
-  .ov-explorer:not(.ov-pane-open) { visibility: hidden; }
-  .ov-explorer.ov-pane-open { transform: none; box-shadow: 10px 0 28px rgba(0, 0, 0, .45); }
-  .ov-ribbon { flex-basis: 40px; width: 40px; }
-  .ov-statusbar { gap: 8px; padding: 0 6px; }
-}
+  .ov-root[data-ov-tree-narrow] .ov-explorer:not(.ov-pane-open) { visibility: hidden; }
+  .ov-root[data-ov-tree-narrow] .ov-explorer.ov-pane-open { transform: none; box-shadow: 10px 0 28px rgba(0, 0, 0, .45); }
+  .ov-root[data-ov-tree-narrow] .ov-ribbon { flex-basis: 40px; width: 40px; }
+  .ov-root[data-ov-tree-narrow] .ov-statusbar { gap: 8px; padding: 0 6px; }
 `

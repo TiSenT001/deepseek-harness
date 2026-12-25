@@ -19,7 +19,7 @@ export type PurDropSpec =
   | { kind: 'obsidian-note'; fileParam: string }
   | { kind: 'path-note'; fileName: string }
   | { kind: 'wiki-note'; linkText: string }
-  | { kind: 'image-url'; url: string }
+  | { kind: 'image-url'; url: string; pageUrl?: string }
   | { kind: 'video-url'; url: string }
   | { kind: 'web-url'; url: string }
   | { kind: 'text'; text: string; w: number; h: number; bgColor: string }
@@ -85,31 +85,50 @@ export function droppedFileTextSpec(text: string): { w: number; h: number; bgCol
 
 /**
  * Pull an image URL out of dropped HTML, upstream's `<img src>` extraction.
+ * Prefers an absolute image URL or an inline data URL; a relative URL is
+ * returned only when no absolute one is present.
  * @param html - the `text/html` payload.
  * @returns the image URL, or null.
  */
 export function imageUrlFromHtml(html: string): string | null {
-  const match = html.match(/<img[^>]+src="?([^"\s]+)"?\s*/i)
-  const url = match?.[1]
-  return url !== undefined && url !== '' ? url.replace(/&amp;/g, '&') : null
+  let fallback: string | null = null
+  for (const tag of html.match(/<img\b[^>]*>/gi) ?? []) {
+    const match = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)
+    const raw = match?.[1] ?? match?.[2] ?? match?.[3]
+    if (raw === undefined) continue
+    const url = decodeHtmlEntities(raw.trim())
+    if (url === '') continue
+    if (/^(https?:\/\/|data:image\/)/i.test(url)) return url
+    if (fallback === null) fallback = url
+  }
+  return fallback
 }
 
 /**
  * Classify a drop payload after any files were handled, like upstream
  * `onDrop`: Obsidian URIs, note paths, wikilinks, image URLs, web URLs, then
- * plain text.
+ * plain text. An `image-url` extracted from dropped HTML also carries the
+ * dropped page URL as `pageUrl`, so a failed image capture can try the page's
+ * Open Graph image and fall back to a link card for the page.
  * @param payload - the drop's string data.
  * @param isVideoUrl - adapter's video-URL test, checked before web links.
  * @returns the spec.
  */
 export function classifyDropText(payload: { uriList: string; html: string; plainText: string }, isVideoUrl: (url: string) => boolean): PurDropSpec {
-  let targetUrl = ''
-  if (payload.html !== '') {
-    const url = imageUrlFromHtml(payload.html)
-    if (url !== null) targetUrl = url
-  }
-  if (targetUrl === '' && payload.uriList !== '') targetUrl = (payload.uriList.split('\n')[0] ?? '').trim()
   const rawText = payload.plainText.trim()
+  const uriLine = firstUriLine(payload.uriList)
+  const pageText = /^https?:\/\/\S+$/i.test(rawText) ? rawText : ''
+  const pageTarget = uriLine !== '' ? uriLine : pageText
+  const htmlImage = payload.html !== '' ? imageUrlFromHtml(payload.html) : null
+  // An HTML `<img src>` is an image even without a file extension. An inline
+  // data URL gives way to the page URL, whose Open Graph image is the smaller
+  // transfer and the higher-resolution picture.
+  let imageTarget = ''
+  if (htmlImage !== null) {
+    if (/^https?:\/\//i.test(htmlImage)) imageTarget = htmlImage
+    else if (/^data:image\//i.test(htmlImage) && !/^https?:\/\//i.test(pageTarget)) imageTarget = htmlImage
+  }
+  const targetUrl = imageTarget !== '' ? imageTarget : pageTarget
   const fallback = targetUrl !== '' ? targetUrl : rawText
   if (fallback === '') return { kind: 'none' }
 
@@ -133,11 +152,68 @@ export function classifyDropText(payload: { uriList: string; html: string; plain
   if (rawText.startsWith('[[') && rawText.endsWith(']]')) {
     return { kind: 'wiki-note', linkText: rawText.replace('[[', '').replace(']]', '').trim() }
   }
-  if (IMAGE_URL_WITH_SVG.test(fallback) || fallback.startsWith('data:image/')) return { kind: 'image-url', url: fallback }
+  if (imageTarget !== '') {
+    const pageUrl = pageUrlFor(imageTarget, uriLine, pageText)
+    return { kind: 'image-url', url: imageTarget, ...(pageUrl === undefined ? {} : { pageUrl }) }
+  }
+  if (IMAGE_URL_WITH_SVG.test(fallback) || fallback.startsWith('data:image/')) {
+    const pageUrl = pageUrlFor(fallback, uriLine, pageText)
+    return { kind: 'image-url', url: fallback, ...(pageUrl === undefined ? {} : { pageUrl }) }
+  }
   if (ANY_URL.test(fallback)) {
     if (isVideoUrl(fallback)) return { kind: 'video-url', url: fallback }
     return { kind: 'web-url', url: fallback }
   }
   if (rawText !== '') return { kind: 'text', text: rawText, ...droppedTextSpec(rawText) }
   return { kind: 'none' }
+}
+
+/**
+ * First non-empty, non-comment line of a `text/uri-list` payload.
+ * @param uriList - the URI list payload.
+ * @returns the first URI, or an empty string.
+ */
+function firstUriLine(uriList: string): string {
+  for (const line of uriList.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (trimmed !== '' && !trimmed.startsWith('#')) return trimmed
+  }
+  return ''
+}
+
+/**
+ * The page URL that accompanies an image URL, when the payload carried one.
+ * @param imageUrl - the image source.
+ * @param uriLine - the URI-list target.
+ * @param pageText - a plain-text URL payload.
+ * @returns a distinct public page URL, or undefined.
+ */
+function pageUrlFor(imageUrl: string, uriLine: string, pageText: string): string | undefined {
+  for (const candidate of [uriLine, pageText]) {
+    if (candidate !== '' && candidate !== imageUrl && /^https?:\/\//i.test(candidate)) return candidate
+  }
+  return undefined
+}
+
+/**
+ * Decode the HTML entities that appear in dropped attribute values.
+ * @param value - raw attribute text.
+ * @returns the decoded text.
+ */
+function decodeHtmlEntities(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt);/gi, (entity, body: string) => {
+    const name = body.toLowerCase()
+    if (name === 'amp') return '&'
+    if (name === 'quot') return '"'
+    if (name === 'apos') return "'"
+    if (name === 'lt') return '<'
+    if (name === 'gt') return '>'
+    const code = name.startsWith('#x') ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10)
+    if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return entity
+    try {
+      return String.fromCodePoint(code)
+    } catch {
+      return entity
+    }
+  })
 }

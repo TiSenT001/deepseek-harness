@@ -1,3 +1,74 @@
+## 第一百七十九轮：独立窗口合并回主窗口与系统置顶（2026-12-25）
+
+- **合并到主窗口**：`popout.tsx` 向 `PurStudioPane` 传入 `popout`，菜单上下文改用真实 `isPopout`；独立窗口的右键菜单因此把「弹出为独立窗口」替换为「合并到主窗口」。点击后 Host 聚焦 `window.opener` 并关闭独立窗口；主窗口保留的画布继续通过既有 BroadcastChannel 接收关闭前的最终同步，列表、保存与自动保存行为不变。找不到仍存活的主窗口时只提示「主窗口已关闭，无法合并」，不关闭当前窗口。
+- **系统置顶**：Windows 下独立窗口菜单新增「启动系统置顶 / 取消系统置顶」（`pin-top` 已有内核入口，此前在 DSH 面板中被隐藏）。新增 Host 模块 `vault/window-topmost.ts` 与路由 `POST pur/window-topmost`：通过隐藏的 PowerShell 进程调用 `GetForegroundWindow` / `GetWindowText` / `SetWindowPos`，按页面标题核对前台窗口后设置 `HWND_TOPMOST` 或 `HWND_NOTOPMOST`，并用扩展样式位回读实际置顶状态。非 Windows 不显示入口；置顶状态按独立窗口存入 sessionStorage，刷新独立窗口后菜单文案保持正确。
+- **Host 校验**：路由校验 `pinned` 布尔值与标题，按无前台窗口、标题不匹配、系统调用失败分别返回 409/500/501；客户端失败时提示「窗口置顶失败，请保持独立窗口在前台后重试」，不改本地置顶状态。
+- **测试**：新增 `pur-window-topmost` 单测（平台门控、脚本标题/状态编码、结果解析、stderr 回退）；扩充 `pur-adapter-scene` 菜单项分支测试与 `pur-commands` 的合并/置顶 host 调用测试；`e2e-popout-sync` 在独立窗口中验证「合并到主窗口」、Windows 的置顶入口、mock 路由下置顶↔取消的文案切换，以及合并关闭独立窗口后主画布仍在。全量单测 **914/914**、typecheck 0、boundaries 通过、主包与 popout 构建通过。
+- **真实 OS 验证**：在临时 host 上对真实 Chrome 窗口调用 `POST pur/window-topmost`，置顶返回 `200 {"pinned":true}`、取消返回 `200 {"pinned":false}`；同一 Chrome 窗口的切换前后标题核对通过。临时 host、fixture 与测试资产已在结束后清理，未改动用户设置与画布；Host 路由为新增代码，需重启 DSH 后生效。
+
+## 第一百七十八轮：画布检查器重命名、图片复制、工作区收起记忆与切换加速（2026-12-25）
+
+- **图片重命名**：`PurImageElement` 新增可选 `title`；右栏「选中」检查器的「重命名」内联编辑，保存时 trim 后写入，空名删除并恢复默认文件名/素材 id；检查器、图片列表、大纲优先显示自定义名称，画布卡片上方绘制标题 pill，随 `.PurStudio` 保存。`fingerprintPurState` 纳入 `title`，改名立即发布；新增 `pur-image-title` 单测并扩充 `pur-rail` 用例。
+- **移除「在主区域打开」**：删除右栏预览的按钮、`onOpenInMain`/`openPurPreviewInMain` 及对应 i18n；预览只保留返回、缩放与只读笔记。E2E 断言该按钮不存在，并验证返回后主区域 pane 数不变。
+- **图片复制到系统剪贴板**：新增 `pur-clipboard.ts`，递归收集选中图片（含群组子元素），解析 `pur-asset:`、data URL、http(s) 与 vault 路径；PNG 原样写出，其他格式经 `createImageBitmap` + canvas 转 PNG，写入 `navigator.clipboard`，多图写入失败回退首图。检查器「复制图片」、画布 `Ctrl+C`/`Ctrl+X` 与右键「复制」都镜像到系统剪贴板；画布内部元素剪贴板保留供 `Ctrl+V`，失败时提示并保留画布内复制。新增 `pur-clipboard` 单测；E2E 覆盖检查器、快捷键、右键三条路径，剪贴板均读到 184 bytes PNG。
+- **收起状态记忆**：工作区记录新增 `explorerOpen`/`railOpen`；`useResponsivePanes` 首次测量使用记忆值（窄屏抽屉仍默认关闭），`VaultPage` 恢复/写入并在切库时重置。折叠左侧笔记树和右侧栏后，切换对话或重新进入知识库保持收起；E2E 覆盖主面板路径，并在 2560 宽 pinned 右侧栏实测切换会话后仍保持收起。DSH 最外层右侧栏仍按上一轮的自动钉住策略在切换对话时展开，本轮记忆的是知识库工作区自己的左右栏。
+- **切换对话加载优化**：`useVaultData` 增加窗口级 status/tree/tags 缓存（按 root 匹配防串库），`useNoteBundle` 增加 root+path 的 24 条 LRU 笔记缓存；重新挂载时先用缓存首屏、后台并行刷新，轮询状态同步更新缓存。临时 host 真实自动钉住、空工作区首屏实测三次切换：DSH 会话切换 318–486ms，`.ov-root` 出现 +2–66ms，`.ov-top` +16–35ms，`loading=0`，树与标签立即显示。
+- **画布闪烁**：headless 帧采样未复现持续闪烁（dpr1/dpr2、选中图片、hover、DSH 右栏内像素稳定）；定位到打开右栏第一帧 canvas backing 仍为旧宽 861 而 CSS 宽度已变为 567，旧画布内容被压缩一帧后恢复。`pane-paint.ts` 的 `ResizeObserver` 回调改为在浏览器绘制新布局前完成 backing store 重设与重绘，rAF 保留兜底；后注册 RO 采样确认两宽度下 backing 均等于 `clientWidth × dpr`。若用户看到的不是这一帧压缩，还需现象或录屏继续定位。
+- **测试与验证**：905/905 单测、typecheck 0、boundaries 通过、主包与 popout 构建通过；`e2e-sidebar`、`e2e-vault`、`e2e-pur-rail`、`e2e-popout-sync`、`e2e-link-drop` 全通过（`e2e-vault` 画布段改用 fixture，避免用户画布内容挡住空白角落造成误报；相关脚本补「刷新索引」；E2E 前后 `settings.json` 与 `view-memory.json` 哈希不变）；3080 实时刷新验证检查器新增按钮、重命名落盘、系统剪贴板 PNG、预览无主区域按钮且 `pageErrors=0`，截图在 `plugins/dsh-obsidian-vault/.artifacts/e2e/live-feedback-*.png`。本轮只改客户端/kernel 与测试脚本，Host 未改，刷新页面即可生效。
+
+## 第一百七十七轮：侧边栏自动钉住、Pur 画布右栏、实时同步与代理抓图（2026-12-25）
+
+- **自动钉住**：打开「在侧边栏显示」后不再需要点指南：打开/切换对话时自动打开并展开右侧栏的完整知识库；同一对话内手动关闭或折叠不会立刻弹回，切走再回来才恢复。侧栏只保留当前对话的活动实例（切到左侧「知识库」主面板时隐藏实例关闭，返回对话按共享工作区记忆重建），避免多个隐藏 VaultPage 与主面板状态分叉、抢快捷键；`sidebar-pin.ts` 用有界重试覆盖 DSH session store adopt 时序，`closeIn` 缺失时降级。
+- **Pur 画布右栏**：打开 `.PurStudio`/`.canvas` 时工作区右栏显示「选中 / 画板 / 图片」检查器（总览、选中属性与操作、可折叠大纲与搜索、图片素材缩略图列表）；点击项会选中并聚焦画布元素。lazy canvas chunk 与主 bundle 通过 `globalThis` 共享 inspection store（主 bundle 读 kit 层，画布侧 `pur/inspection.ts` 提供发布 hook），避免两份模块实例各自持有状态。
+- **在右侧打开**：画布选中图片/笔记链接的右键「打开 ▸ 在右侧打开」改为打开右栏预览（图片可缩放、笔记只读正文、可返回或「在主区域打开」），不拆主区域 pane；普通笔记的「在右侧打开」仍为主区域分栏。
+- **独立窗口同步**：`sync.ts` 以 BroadcastChannel 按 path 实时同步元素快照，`(revision, sourceId)` 最后写入者获胜；新开 popout 通过 hello 握手获取主窗口未保存状态；保存广播 mtime 供对端更新版本，避免误报冲突；接收远端快照只重绘不触发保存；`loader` 图片解码加 15s 超时。
+- **链接抓图**：`proxy-fetch.ts` 支持环境变量代理（`HTTP(S)_PROXY`/`ALL_PROXY`/`NO_PROXY`）与 Windows 系统代理（注册表读取、`windowsHide` + `CREATE_NO_WINDOW`），HTTPS 走 CONNECT 隧道；`remote-image` 增强 OG/Twitter/JSON-LD 提取与 magic-bytes 校验；drop/paste/URL 对话框统一「host 抓图存资产成功则图片卡，否则链接卡」，不再插入裸远程 URL 图片造成破图/永久「加载中...」。
+- **快捷键门控**：自动钉住使侧栏知识库常驻后，`useVaultShortcuts` 按焦点/最后指针所在工作区判定快捷键归属，侧栏实例不再抢聊天/对话框/主面板的 Ctrl+O/P/F 等；画布 `Ctrl+S` 在侧栏中仅当画布自身聚焦时处理。
+- **测试**：新增 `sidebar-pin`、`pur-rail`、`pur-popout-sync`、`pur-link-drop`、`vault-proxy-fetch` 单测并扩充 `pur-remote-image`；全量 **901/901**、typecheck 0、boundaries 通过、主包与 popout 构建通过。新增浏览器 E2E `e2e-pur-rail`、`e2e-popout-sync`、`e2e-link-drop`（fixture 缺失时 skip）及更新后的 `e2e-sidebar`/`e2e-vault`，在临时 host 上全部通过；真实 3080 验证自动钉住/主面板收起侧栏实例/画布右栏/在右侧打开/独立窗口加载，且未改动用户设置与 view-memory。Host 侧代理抓图代码需点侧栏「重启 DSH」后生效（重启插件会等待当前任务结束）。
+
+## 第一百七十六轮：侧边栏开关移到常规设置（2026-12-25）
+
+- **位置**：「在侧边栏显示」从 Pur Studio 卡片的画布设置移到「设置 → 常规 → 侧边栏」；Pur Studio 卡片只保留画布设置。
+- **交互**：开关切换即保存（`savePurClientSettings({ showInSidebar })`），失败回退并提示保存失败；右侧栏注册/注销仍由设置保存事件驱动，无需重启。
+- **清理**：移除 Pur Studio 表单里的 `showInSidebar` 草稿/补丁字段，`DEFAULT_CLIENT_SETTINGS` 去掉该字段；i18n 新增侧边栏分组；E2E 断言开关不在 Pur Studio 卡片内。
+- **验证**：typecheck、803/803、boundaries、`test:e2e:sidebar` 与 `test:e2e` 通过。
+## 第一百七十五轮：右侧栏显示完整知识库工作区（2026-12-25）
+
+- **行为**：`showInSidebar` 打开后，右侧栏指南里的「知识库」tab 直接渲染完整的 `VaultPage`（笔记树、阅读/编辑、快速切换、关系图等），不再使用只读文档的紧凑视图；主面板顶部栏的「在侧边栏打开」按钮已移除。
+- **响应式**：`useResponsivePanes` 改用 `ResizeObserver` 测量工作区自身宽度，`RESPONSIVE_STYLE` 改用根节点 `data-ov-rail-narrow` / `data-ov-tree-narrow` 选择器；右侧栏较窄时笔记树和大纲自动变成抽屉，主面板不再依赖窗口媒体查询。
+- **清理**：删除 `VaultSidebar`、`vaultRequest`、相关 i18n key 与「在主工作区打开」按钮；侧栏 E2E 改为验证完整工作区、快速切换与开关动态注销。
+- **恢复清理**：工作区恢复后按目录树剔除指向已删除文件的 tab 与最近记录（`pruneMissingTabs`），删除代码画布后刷新不会再留下空白幽灵标签。
+- **用户数据**：按要求删除 `Pur画布/代码模块` 目录（8 个 `.purstudio` 画布 + 97 个 `.md` 笔记），剩余 Pur 画布 9 个。
+- **验证**：803/803、typecheck 0、boundaries 通过、`test:e2e:sidebar` 与 `test:e2e` 通过；侧栏 E2E 验证完整 VaultPage 在右侧栏渲染并用快速切换打开 AssetViewer，开关关闭后 tab 与指南入口消失。
+## 第一百七十四轮：右侧栏知识库改为插件显式开关（2026-12-25）
+
+- **行为**：`showInSidebar` 默认 false；插件设置新增「在侧边栏显示」。开关关闭时不注册右侧栏 tab/指南入口，主栏侧栏按钮也不显示；保存设置后通过窗口事件即时注册/注销，主栏按钮用外部 store 同步重绘，无需刷新。
+- **清理**：E2E 不再在真实 vault 创建 `E2E 临时画布*.PurStudio`；画布段改为展开 `Pur画布` 文件夹并打开已有 `.PurStudio`，没有则跳过。E2E 同时 mock host view-memory 与设置 API，不污染用户状态。
+- **生成原因**：旧 E2E 找不到画布时走「打开 Pur Studio → 新建 `E2E 临时画布`」分支；旧 view-memory 又恢复了已删除的测试画布路径，Pur 面板卸载时按自动保存设置把空文档写回，造成空文件反复出现。现在 loader 记录缺失文档，未编辑时卸载不再回写；`.data/view-memory.json` 已清理旧 E2E 引用，用户原来的自动保存开关保留为开。
+- **验证**：801/801、typecheck 0、boundaries 通过、`test:e2e:sidebar` 与 `test:e2e` 通过（含真实开关 UI 与 Pur/tools 懒加载）、已有画布哈希不变、vault 无新增 E2E 临时画布。
+## 第一百七十三轮：侧栏笔记切到主工作区（2026-12-25）
+
+- **入口**：右侧栏知识库标题旁 ↗「在主工作区打开」。
+- **通道**：`vaultRequest` 用 localStorage + 窗口事件传递路径；主面板切换后，新挂载和已挂载的 VaultPage 都能打开并定位该笔记。
+- **验证**：侧栏 E2E 新增“侧栏打开笔记 → 主工作区看到 AssetViewer → 主栏在侧边栏打开回来”，800/800、typecheck、构建通过。
+## 第一百七十二轮：右侧栏入口切换到会话、记住上次笔记（2026-12-25）
+
+- **主栏入口**：顶部栏「在侧边栏打开」先切回 Conversation，再打开右栏知识库 tab，避免 tab 开在不可见的会话栏里。
+- **选择记忆**：右栏记住上次选中的笔记（localStorage），刷新或重新打开后优先恢复，不存在时回退到第一篇。
+- **验证**：侧栏 E2E 增加主页按钮路径，800/800、typecheck 和浏览器 E2E 通过。
+## 第一百七十一轮：右侧栏知识库 tab（2026-12-25）
+
+- **入口**：主栏知识库顶部栏新增「在侧边栏打开」按钮；右侧栏的指南（+）也列出「知识库」。
+- **内容**：`VaultSidebar` 提供过滤、笔记列表和当前笔记阅读；笔记链接在侧栏内继续跳转，不离开对话。
+- **注册**：在 `sidebarRightTabs` 注册 `obsidian-vault` page kind，并在 `sidebar.right.pane.tab` / `.title` 注册对应组件；旧客户端没有右侧栏服务时自动跳过，不影响主页面。
+- **验证**：真实 GUI 打开右侧栏，指南出现「知识库」，点击后显示列表与 AssetViewer 笔记；
+pm run test:e2e:sidebar 覆盖指南、筛选和阅读，typecheck、800/800、构建通过。
+## 第一百七十轮：Ctrl+V 粘贴系统剪贴板图片（2026-12-25）
+
+- **根因**：`keyDown` 对 Ctrl+V 无条件拦截并调用内部元素剪贴板，即使内部剪贴板为空，也不会触发浏览器 paste 事件。
+- **修复**：内部剪贴板为空时 Ctrl+V 返回未处理，让浏览器产生 paste 事件；空剪贴板/图片优先由 `pasteIntoCanvas` 处理，内部元素剪贴板仍优先。
+- **增强**：粘贴图片时 bitmap 优先于同时携带的 URL/HTML；只有 HTML `<img>` 时提取图片地址；窗口级 paste 监听补偿输入焦点。
+- **验证**：新增 Ctrl+V 透传用例，800/800。
 ## 第一百六十九轮：选中图片单独导出（2026-12-12）
 
 - **行为**：图片被选中时，`保存/导出 ▸ 导出为 PNG/JPG` 只导出所选图片卡片，不再导出整张画布；多选逐张导出为 `名称-1.png`、`名称-2.png`。

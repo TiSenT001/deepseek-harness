@@ -11,7 +11,8 @@ import { createPurCanvas } from './newCanvas.ts'
 import { createT } from '../i18n.ts'
 import { fileTypeOf } from '../../filetypes.ts'
 import { useVaultData } from './useVaultData.ts'
-import { activeTab } from './tabs.ts'
+import { activeTab, pruneMissingTabs } from './tabs.ts'
+import { collectPaths } from './explorer/model.ts'
 import { panesFromSaved, savedFromPanes } from './panes.ts'
 import type { PaneHandlers } from './PaneColumn.tsx'
 import type { CommandEntry } from './commands.ts'
@@ -23,6 +24,7 @@ import { usePaneWidths } from './usePaneWidths.ts'
 import { useResponsivePanes } from './useResponsivePanes.ts'
 import { useVaultActions } from './useVaultActions.ts'
 import { useAsk } from './kit/index.ts'
+import { isPurCanvasPath, purPreviewKind, type PurRailPreview } from './kit/pur-inspection.ts'
 import { useVaultAppearance } from './useVaultAppearance.ts'
 import { useVaultBookmarks } from './useVaultBookmarks.ts'
 import { useVaultCommands } from './useVaultCommands.ts'
@@ -58,8 +60,14 @@ function railOf(value: string | undefined): Rail {
   return value === 'backlinks' || value === 'bookmarks' || value === 'outgoing' ? value : 'outline'
 }
 
+/** Rail preview bound to the canvas path it was opened on. */
+interface PurPreviewState extends PurRailPreview {
+  readonly path: string
+}
+
 /**
- * Render the page registered as the `obsidian` main panel.
+ * Render the full vault workspace. The same component backs the global main
+ * panel and the opt-in right Sidebar tab.
  */
 export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JSX.Element {
   // What the user left open last time; read once, before the first paint, so
@@ -72,6 +80,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const [activeHeading, setActiveHeading] = useState<string | undefined>()
   const [filter, setFilter] = useState('')
   const [rail, setRail] = useState<Rail>(() => railOf(remembered.current?.rail))
+  /** Right-rail preview target opened by the canvas "open on right" action. */
+  const [purPreview, setPurPreview] = useState<PurPreviewState | undefined>()
   const [view, setView] = useState<'note' | 'graph'>(() => (remembered.current?.view === 'graph' ? 'graph' : 'note'))
   /** Newest first; the empty start page lists these. */
   const [recent, setRecent] = useState<readonly string[]>(() => remembered.current?.recent ?? [])
@@ -95,7 +105,13 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const paneHandlers = useRef<Map<number, PaneHandlers>>(new Map())
 
   const { lang, variant, setVariant } = useVaultAppearance(rootRef)
-  const { railNarrow, treeNarrow, treeOpen, railOpen, setTreeOpen, setRailOpen } = useResponsivePanes()
+  // Stable initial open state from the workspace record; `useResponsivePanes`
+  // reads it on first measure so restored docked columns keep their width.
+  const paneMemory = useMemo(
+    () => ({ treeOpen: remembered.current?.explorerOpen, railOpen: remembered.current?.railOpen }),
+    [],
+  )
+  const { railNarrow, treeNarrow, treeOpen, railOpen, setTreeOpen, setRailOpen } = useResponsivePanes(rootRef, paneMemory)
   const widths = usePaneWidths()
   const tabsApi = useVaultTabs(restoredWorkspace === undefined ? undefined : panesFromSaved(restoredWorkspace))
   const {
@@ -107,7 +123,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const path = current?.path === '' ? undefined : current?.path
   const kind = path === undefined ? undefined : fileTypeOf(path).kind
   const isMarkdown = kind === 'markdown'
-  const { status, tree, tags, note, backlinks, unlinked, error, setError, reload } = useVaultData(path)
+  const isCanvas = path !== undefined && isPurCanvasPath(path)
+  const { status, tree, tags, note, backlinks, unlinked, error, setError, reload } = useVaultData(path, remembered.current?.root)
   const t = useMemo(() => createT(lang), [lang])
   // A stale bundle must not render under a newly selected path.
   const activeNote = note !== undefined && note.path === path ? note : undefined
@@ -126,6 +143,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   // record belongs to; a mismatch keeps the first-paint state instead of
   // opening a path that may not exist in this vault.
   const viewRestored = useRef(restoredWorkspace !== undefined)
+  /** Restored tab paths are checked against the tree once it has loaded. */
+  const missingTabsPruned = useRef(false)
   useEffect(() => {
     if (status === undefined) return
     const local = remembered.current
@@ -134,6 +153,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       resetTabs()
       setView('note')
       setRail('outline')
+      if (!treeNarrow) setTreeOpen(true)
+      if (!railNarrow) setRailOpen(true)
       setLayouts([])
       viewRestored.current = true
       return
@@ -143,6 +164,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       if (withTabs && memory.workspace !== undefined) restoreTabs(panesFromSaved(memory.workspace))
       if (memory.view !== undefined) setView(memory.view)
       if (memory.rail !== undefined) setRail(railOf(memory.rail))
+      if (memory.explorerOpen !== undefined && !treeNarrow) setTreeOpen(memory.explorerOpen)
+      if (memory.railOpen !== undefined && !railNarrow) setRailOpen(memory.railOpen)
       if (memory.recent !== undefined) setRecent(memory.recent)
       if (memory.layouts !== undefined) setLayouts(memory.layouts)
       // A legacy record has no workspace and only remembers the active path.
@@ -164,7 +187,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     return () => {
       cancelled = true
     }
-  }, [openPath, resetTabs, restoreTabs, status])
+  }, [openPath, railNarrow, resetTabs, restoreTabs, setRailOpen, setTreeOpen, status, treeNarrow])
 
   // Every visited document joins the recent list; reopening one moves it back
   // to the front instead of duplicating the entry.
@@ -186,13 +209,37 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       ...(lastPathRef.current === undefined ? {} : { path: lastPathRef.current }),
       view,
       rail,
+      ...(treeNarrow
+        ? (paneMemory.treeOpen === undefined ? {} : { explorerOpen: paneMemory.treeOpen })
+        : { explorerOpen: treeOpen }),
+      ...(railNarrow
+        ? (paneMemory.railOpen === undefined ? {} : { railOpen: paneMemory.railOpen })
+        : { railOpen }),
       workspace: savedFromPanes({ panes, active: activePane, direction, nextId: panes.length }),
       ...(recent.length === 0 ? {} : { recent }),
       ...(layouts.length === 0 ? {} : { layouts }),
     }
     writeViewMemory(memory)
     writeHostViewMemory(status.root, memory)
-  }, [activePane, direction, layouts, panes, path, rail, recent, status, view])
+  }, [activePane, direction, layouts, paneMemory, panes, path, rail, railNarrow, railOpen, recent, status, treeNarrow, treeOpen, view])
+
+  // A deleted file can linger in the local workspace record; drop those tabs
+  // and their recent entries once the vault tree is known, so a removed canvas
+  // does not reopen as a ghost tab (and autosave never has to guard it). This
+  // runs after the recent and persistence effects so their same-commit writes
+  // cannot put the missing path back.
+  useEffect(() => {
+    if (status === undefined || !viewRestored.current || missingTabsPruned.current) return
+    missingTabsPruned.current = true
+    const paths = new Set<string>()
+    collectPaths(tree, paths)
+    mapTabs(current => pruneMissingTabs(current, paths))
+    setRecent((previous) => {
+      const next = previous.filter(path => paths.has(path))
+      return next.length === previous.length ? previous : next
+    })
+    if (lastPathRef.current !== undefined && !paths.has(lastPathRef.current)) lastPathRef.current = undefined
+  }, [mapTabs, panes, status, tree])
 
   const overlays = useOverlayState({ openPath })
   const {
@@ -208,6 +255,16 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       return createPurCanvas(name, openPath).then(() => setView('note'))
     })
   }, [ask, openPath, t])
+  /** Route a canvas "open on right" target into the rail preview and expand the rail. */
+  const openPurPreview = useCallback((target: string) => {
+    if (path === undefined) return
+    setPurPreview({ path, target, kind: purPreviewKind(target) })
+    setRailOpen(true)
+  }, [path, setRailOpen])
+  /** Leave rail preview mode; the canvas sections return. */
+  const closePurPreview = useCallback(() => {
+    setPurPreview(undefined)
+  }, [])
   const openNewTab = useCallback(() => {
     addEmptyTab()
   }, [addEmptyTab])
@@ -268,6 +325,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   }, [openPath, reload, setError, t])
 
   useVaultShortcuts({
+    root: rootRef,
     onToggleQuick: toggleQuick,
     onSearch: openSearch,
     onCommands: openCommands,
@@ -288,6 +346,9 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     resetTabs()
     setFilter('')
     setView('note')
+    setPurPreview(undefined)
+    if (!treeNarrow) setTreeOpen(true)
+    if (!railNarrow) setRailOpen(true)
     setActiveHeading(undefined)
     setSourceMode(false)
     setLayouts([])
@@ -295,10 +356,11 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     setTagDialogOpen(false)
     clearScroll()
     void reload()
-  }, [clearScroll, reload, resetTabs])
+  }, [clearScroll, railNarrow, reload, resetTabs, setRailOpen, setTreeOpen, treeNarrow])
 
   useEffect(() => {
     setSourceMode(false)
+    setPurPreview(undefined)
   }, [path])
 
   const selectRibbon = useCallback((id: RibbonId) => {
@@ -435,17 +497,30 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     splitPane,
     closePane,
     paneCount: panes.length,
-    purPath: path !== undefined && /\.(purstudio|canvas)$/i.test(path) ? path : undefined,
+    purPath: isCanvas ? path : undefined,
     pageCommands: layoutCommands,
   })
 
-  // The rail reads parsed notes only, so it hides for attachments and code
-  // files.
-  const showRail = path !== undefined && isMarkdown
+  // A canvas keeps its own rail; the graph view replaces the reading surface,
+  // so the canvas rail stays hidden there instead of showing a loading state.
+  const canvasRail = isCanvas && view === 'note'
+  const showRail = path !== undefined && (isMarkdown || canvasRail)
+  // A preview belongs to one canvas; switching files hides it before the
+  // effect that drops the state runs.
+  const purRailPreview: PurRailPreview | undefined = purPreview !== undefined && purPreview.path === path
+    ? { target: purPreview.target, kind: purPreview.kind }
+    : undefined
   const overlayOpen = (treeNarrow && treeOpen) || (railNarrow && railOpen && showRail)
 
   return (
-    <div className={css.root} ref={rootRef} data-ov-variant={variant}>
+    <div
+      className={css.root}
+      ref={rootRef}
+      data-ov-root="true"
+      data-ov-variant={variant}
+      data-ov-rail-narrow={railNarrow ? 'true' : undefined}
+      data-ov-tree-narrow={treeNarrow ? 'true' : undefined}
+    >
       <style>{STYLE}</style>
       <VaultWorkspace
         t={t}
@@ -500,6 +575,12 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         }}
         onOpenPath={(next, destination) => {
           if (destination === 'right') {
+            // The canvas rail previews the target instead of splitting the main
+            // area, so the canvas keeps every pane it has.
+            if (isCanvas) {
+              openPurPreview(next)
+              return
+            }
             // Splitting moves the active tab into the new pane, so open first and
             // let the split carry it to the right half.
             openPath(next, { newTab: true })
@@ -512,9 +593,22 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         onRail={setRail}
         onHeading={onHeading}
         onShiftHeading={onShiftHeading}
+        {...(canvasRail && path !== undefined
+          ? {
+            purRail: {
+              path,
+              preview: purRailPreview,
+              onClosePreview: closePurPreview,
+              onOpenRight: openPurPreview,
+            },
+          }
+          : {})}
         onClosePanes={() => {
           setTreeOpen(false)
           setRailOpen(false)
+          // Closing the drawer dismisses a rail preview so reopening the rail
+          // never lands on a stale target.
+          setPurPreview(undefined)
         }}
         onQuickCommand={runCommand}
         onQuickReplaced={() => { void reload() }}

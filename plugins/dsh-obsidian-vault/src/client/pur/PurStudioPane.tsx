@@ -3,19 +3,20 @@ import type { JSX } from 'react'
  * The React Pur Studio pane: hosts the kernel controller over a `<canvas>`,
  * repainting on a rAF loop (dirty flag plus momentum frames), persisting
  * debounced through the bridge, and routing kernel effects to the overlays.
- * Popout and pin-top degrade to `pur.unsupportedFeature` notices inside the
- * menu host.
+ * A popout window can merge back to its opener and, on Windows, toggle the OS
+ * topmost flag through the menu host; unsupported features report a notice.
  * @module dsh-obsidian-vault/client/pur/PurStudioPane
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PurController, createElementId, elementAt, executeEffects, pushHistory, screenToWorld } from '../../pur-kernel/index.ts'
-import type { PurElement } from '../../pur-kernel/index.ts'
+import { PurController, createElementId, elementAt, executeEffects, findElement, pushHistory, screenToWorld } from '../../pur-kernel/index.ts'
+import type { PurElement, PurStudioDocument, PurViewState } from '../../pur-kernel/index.ts'
 import type { PurControllerEffect, PurControllerEnv, PurMenuContext, PurPointerEvent } from '../../pur-kernel/index.ts'
 import type { Translate } from '../i18n.ts'
-import { createPurMenuHost, exportSelectedText } from './host.ts'
+import { createPurMenuHost, exportSelectedText, isWindowsBrowser } from './host.ts'
 import type { PurMenuHostDeps } from './host.ts'
 import { purBundles } from './labels.ts'
-import { PurImageCache, loadStudioDocument, resolveNoteLink, saveStudioDocument } from './loader.ts'
+import { PurImageCache, applyRemoteStudioSave, cacheRemoteStudioDocument, isStudioDocumentMissing, loadStudioDocument, resolveNoteLink, saveStudioDocument } from './loader.ts'
+import type { PurStudioSaveStamp } from './loader.ts'
 import { runPurCode } from '../api-vault.ts'
 import { canvasHintFor } from './hint.ts'
 import { fetchCodeSnippets, fetchOpenPrograms, saveCodeSnippet } from '../api.ts'
@@ -34,6 +35,10 @@ import type { PurInsertDeps } from './paste-drop.ts'
 import { usePurClientSettings } from './pane-settings.ts'
 import { usePurScheduledSave } from './pane-save.ts'
 import { createPurSink } from './sink.ts'
+import { usePurInspectionBridge } from './inspection.ts'
+import { copyPurImagesToClipboard, purClipboardImageSources } from '../ui/kit/pur-clipboard.ts'
+import { PurDocumentSync } from './sync.ts'
+import type { PurRemoteSaved, PurRemoteState } from './sync.ts'
 
 /** Props for {@link PurStudioPane}. */
 export interface PurStudioPaneProps {
@@ -43,6 +48,8 @@ export interface PurStudioPaneProps {
   readonly path: string
   /** Open another vault path; newly created canvases navigate to themselves. */
   readonly onOpenPath?: (path: string, destination?: PurOpenDestination) => void
+  /** Whether this pane is the standalone popout window. */
+  readonly popout?: boolean
 }
 
 /**
@@ -62,13 +69,73 @@ function embeddedBytesOf(elements: readonly PurElement[]): number {
 /** How long the pointer must rest before the double-click hint appears. */
 const HINT_DELAY_MS = 600
 
+/** How long a local commit waits before its snapshot is announced to sibling windows. */
+const SYNC_BROADCAST_DEBOUNCE_MS = 150
+
+/** How long a closing pane keeps its channel open for its final write report. */
+const FINAL_SAVE_ANNOUNCE_GRACE_MS = 2000
+
+/** Viewport used before a document has loaded. */
+const EMPTY_VIEW: PurViewState = { offsetX: 0, offsetY: 0, scale: 1 }
+
+/** Session key remembering the popout's current OS topmost state across reloads. */
+const PINNED_SESSION_KEY = 'dsh.obsidian-vault.pur-pinned'
+
+/**
+ * Read the popout's remembered pinned state from this window's session storage.
+ * A fresh popout window starts unpinned.
+ * @param enabled - whether this pane is the popout window.
+ * @returns the remembered pinned state.
+ */
+function readPinnedState(enabled: boolean): boolean {
+  if (!enabled) return false
+  try {
+    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(PINNED_SESSION_KEY) === '1'
+  } catch (_storageUnavailable) {
+    return false
+  }
+}
+
+/**
+ * Remember the popout's pinned state for reloads of the same window.
+ * @param pinned - current OS topmost state.
+ */
+function writePinnedState(pinned: boolean): void {
+  try {
+    if (pinned) sessionStorage.setItem(PINNED_SESSION_KEY, '1')
+    else sessionStorage.removeItem(PINNED_SESSION_KEY)
+  } catch (_storageUnavailable) {
+    // A blocked storage area only loses the state when the popout reloads.
+  }
+}
+
+/** Viewport of the state a pane last loaded, saved or saw written by a peer. */
+interface PurPersistBaseline {
+  /** Fingerprint of the persisted element tree. */
+  readonly elementsJson: string
+  /** Viewport persisted with it. */
+  readonly view: PurViewState
+}
+
+/**
+ * Whether two viewports differ in pan or zoom.
+ * @param left - one viewport.
+ * @param right - the other.
+ * @returns true when any of the three values differs.
+ */
+function viewChanged(left: PurViewState, right: PurViewState): boolean {
+  return left.offsetX !== right.offsetX || left.offsetY !== right.offsetY || left.scale !== right.scale
+}
+
 /**
  * Render one `.PurStudio` document as an interactive canvas.
  * @param props - the translator and the document path.
  */
-export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.Element {
+export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudioPaneProps): JSX.Element {
   const labels = useMemo(() => purBundles(t), [t])
   const ask = useAsk(t)
+  const isPopout = popout
+  const canPinTop = isPopout && isWindowsBrowser()
   const [ready, setReady] = useState(false)
   const [hintState, setHintState] = useState<{ x: number; y: number; text: string } | null>(null)
   const [canvasStatus, setCanvasStatus] = useState('')
@@ -78,6 +145,13 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
   const [prompt, setPrompt] = useState<PurPromptState | null>(null)
   const [picker, setPicker] = useState<PurPickerState | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [pinned, setPinnedState] = useState(() => readPinnedState(isPopout))
+  const pinnedRef = useRef(pinned)
+  const setPinned = useCallback((value: boolean) => {
+    pinnedRef.current = value
+    setPinnedState(value)
+    if (isPopout) writePinnedState(value)
+  }, [isPopout])
   const [openPrograms, setOpenPrograms] = useState<readonly { id: string; label: string }[]>([])
   const openProgramsRef = useRef<readonly { id: string; label: string }[]>([])
   const [snippets, setSnippets] = useState<readonly CodeSnippetDto[]>([])
@@ -106,8 +180,30 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
   // Code nodes currently being evaluated; the paint loop reads this set per frame.
   const runningIdsRef = useRef(new Set<string>())
   const dirtyRef = useRef(true)
+  // Set when a controller effect queues an automatic write. Unmounting a canvas
+  // that never had a backing file must not recreate it from its empty load.
+  const editedRef = useRef(false)
+  // Cross-window sync: one channel session per path, the newest remote tree held
+  // while the local document is still loading, and the persisted baseline the
+  // closing flush compares against so an unchanged pane does not rewrite the file.
+  const syncRef = useRef<PurDocumentSync | null>(null)
+  const pendingRemoteRef = useRef<PurRemoteState | null>(null)
+  const loadedRef = useRef(false)
+  const baselineRef = useRef<PurPersistBaseline | null>(null)
+  const loadedViewRef = useRef<PurViewState | null>(null)
+  const broadcastTimerRef = useRef<number | null>(null)
+  const pendingFlushRef = useRef<Promise<void> | null>(null)
+  const pathRef = useRef(path)
+  const applyRemoteRef = useRef<(remote: PurRemoteState) => void>(() => undefined)
+  const applySavedRef = useRef<(saved: PurRemoteSaved) => void>(() => undefined)
   const { clientSettingsRef, preferences } = usePurClientSettings(controllerRef, dirtyRef)
   const noticeTimerRef = useRef<number | null>(null)
+
+  // Updated on commit rather than during render: async callbacks compare the
+  // committed path, and a discarded concurrent render must not move it first.
+  useEffect(() => {
+    pathRef.current = path
+  }, [path])
 
   useEffect(() => {
     dialogRef.current = editor !== null || prompt !== null || picker !== null
@@ -119,6 +215,34 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3000)
   }, [])
 
+  /**
+   * Mirror the internal clipboard's images into the system clipboard. The
+   * canvas keeps its own element clipboard for in-canvas paste; this extra
+   * write is what lets Ctrl+C/右键复制 paste into chat, notes, and other apps.
+   */
+  const copySelectedImages = useCallback((controller: PurController): void => {
+    const sources = purClipboardImageSources(controller.state.clipboard)
+    if (sources.length === 0) return
+    void copyPurImagesToClipboard(sources).then((result) => {
+      showNotice(result.copied > 0 ? t('pur.copiedImage') : t('pur.copyImageFailed'))
+    })
+  }, [showNotice, t])
+
+  /**
+   * Record one completed local write: announce the version now on disk so
+   * sibling windows can save without a stale-version conflict, and remember the
+   * persisted snapshot as the closing flush's baseline. A write that lands after
+   * the pane moved to another path belongs to the old document and is skipped.
+   */
+  const handleLocalSaved = useCallback((document: PurStudioDocument, stamp: PurStudioSaveStamp, savedPath: string): void => {
+    if (pathRef.current !== savedPath) return
+    syncRef.current?.announceSaved(document.elements, stamp.mtime)
+    baselineRef.current = {
+      elementsJson: JSON.stringify(document.elements),
+      view: { ...document.viewState },
+    }
+  }, [])
+
   const { schedule: scheduleSave, saveNow } = usePurScheduledSave({
     path,
     t,
@@ -126,14 +250,47 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     showNotice,
     controllerRef,
     clientSettingsRef,
+    onSaved: handleLocalSaved,
   })
+
+  /**
+   * Announce the local tree after a short quiet period. Every commit emits a
+   * save effect; debouncing coalesces a burst of nudges or drags and keeps the
+   * fingerprinting of a large document out of the input handler, and the sync
+   * session skips content identical to the last announced state. This runs even
+   * when autosave is off: live sync is independent from writing the file.
+   */
+  const scheduleLocalBroadcast = useCallback(() => {
+    if (broadcastTimerRef.current !== null) window.clearTimeout(broadcastTimerRef.current)
+    broadcastTimerRef.current = window.setTimeout(() => {
+      broadcastTimerRef.current = null
+      const controller = controllerRef.current
+      if (controller === null || !loadedRef.current) return
+      syncRef.current?.announceLocal(controller.state.elements)
+    }, SYNC_BROADCAST_DEBOUNCE_MS)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault()
-        saveNow()
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+      const container = containerRef.current
+      if (container === null || !container.isConnected || container.getClientRects().length === 0) return
+      const active = document.activeElement
+      if (active === null || !container.contains(active)) {
+        // A canvas pinned inside the right Sidebar saves only while its own
+        // canvas has focus; otherwise the conversation's Ctrl+S belongs to the
+        // chat. Outside the Sidebar the global shortcut stays available unless
+        // a text field or dialog owns the keyboard.
+        if (container.closest('[data-sidebar-right-session]') !== null) return
+        if (active !== null) {
+          const tag = active.tagName
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+          if (active instanceof HTMLElement && active.isContentEditable) return
+          if (active.closest('[role="dialog"], [role="menu"]') !== null) return
+        }
       }
+      event.preventDefault()
+      saveNow()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -145,7 +302,11 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
         markDirty: () => {
           dirtyRef.current = true
         },
-        scheduleSave,
+        scheduleSave: () => {
+          editedRef.current = true
+          scheduleSave()
+          scheduleLocalBroadcast()
+        },
         notice: showNotice,
         setCursor: (cursor) => {
           const canvas = canvasRef.current
@@ -186,12 +347,58 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
             })
         },
       })),
-    [scheduleSave, showNotice, t],
+    [scheduleLocalBroadcast, scheduleSave, showNotice, t],
   )
 
   const run = useCallback((effects: readonly PurControllerEffect[]) => executeEffects(effects, sink), [sink])
   const runRef = useRef(run)
   runRef.current = run
+  usePurInspectionBridge({ path, controller: controllerRef, ready, run })
+
+  /**
+   * Apply a remote tree that won the revision order. A viewport that is still
+   * loading holds the tree until its controller exists; once loaded, the tree
+   * replaces the controller's elements (the method keeps the local pan/zoom and
+   * surviving selection and clears in-flight gestures), stale overlays close,
+   * and the repaint travels through the same `run` drain as local input so
+   * observers see the change. No save effect is produced: receiving remote state
+   * never writes the file or queues an autosave.
+   */
+  const handleRemoteSnapshot = useCallback((remote: PurRemoteState): void => {
+    const controller = controllerRef.current
+    const view = controller?.state.view ?? loadedViewRef.current ?? EMPTY_VIEW
+    if (!remote.saved) cacheRemoteStudioDocument(pathRef.current, remote.elements, view)
+    if (controller === null || !loadedRef.current) {
+      pendingRemoteRef.current = remote
+      return
+    }
+    pendingRemoteRef.current = null
+    runRef.current(controller.applyRemoteDocument(remote.elements))
+    setMenu(null)
+    setEditor((current) => {
+      if (current === null) return null
+      const active = controllerRef.current
+      if (active === null) return null
+      return findElement(active.state.elements, current.id) === null ? null : current
+    })
+  }, [])
+
+  /**
+   * Record a write another window completed: adopt its version stamp and cached
+   * tree, and reset the persisted baseline to the saved elements so closing an
+   * unchanged pane does not rewrite the same bytes and bump the mtime again.
+   */
+  const handleRemoteSaved = useCallback((saved: PurRemoteSaved): void => {
+    const view = controllerRef.current?.state.view ?? loadedViewRef.current ?? EMPTY_VIEW
+    applyRemoteStudioSave(pathRef.current, saved.elements, saved.mtime, view)
+    baselineRef.current = {
+      elementsJson: JSON.stringify(saved.elements),
+      view: { ...view },
+    }
+  }, [])
+
+  applyRemoteRef.current = handleRemoteSnapshot
+  applySavedRef.current = handleRemoteSaved
 
   // The snippet library lives in plugin data, so it is read once per mount and
   // refreshed whenever the user saves a node.
@@ -222,7 +429,12 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       const controller = controllerRef.current
       if (controller === null || dialogRef.current) return
       void refreshNoteLinks(controller).then((result) => {
-        if (result.updated > 0) run([{ type: 'render' }])
+        if (result.updated > 0) {
+          run([{ type: 'render' }])
+          // Refreshed note text is a local element change, so sibling windows see
+          // it even though no save effect was requested.
+          scheduleLocalBroadcast()
+        }
       }).catch(() => undefined)
     }
     refresh()
@@ -232,7 +444,7 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [ready, run])
+  }, [ready, run, scheduleLocalBroadcast])
 
   const openMenu = useCallback(
     (clientX: number, clientY: number): void => {
@@ -242,14 +454,14 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       const rect = canvas.getBoundingClientRect()
       const canvasX = clientX - rect.left
       const canvasY = clientY - rect.top
-      // The DSH pane cannot pop out, pin or reveal files, so the menu model
-      // omits those entries instead of offering actions that only report back.
+      // A popout can merge back and, on Windows, ask the Host to pin its own
+      // window; the workspace pane cannot reveal files.
       const context: PurMenuContext = {
         activeFileIsMarkdown: false,
-        isPopout: false,
-        isPinned: false,
+        isPopout,
+        isPinned: pinnedRef.current,
         supportsPopout: true,
-        supportsPinTop: false,
+        supportsPinTop: canPinTop,
         supportsReveal: false,
         codeSnippets: snippetsRef.current,
         openPrograms: openProgramsRef.current,
@@ -260,7 +472,7 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       const target = elementAt(controller.state.elements, world.x, world.y, controller.state.view.scale)
       setMenu({ x: clientX, y: clientY, world, ...(target !== null ? { targetId: target.id } : {}), model })
     },
-    [run],
+    [run, isPopout, canPinTop],
   )
 
   // The sink is memoized ahead of `openMenu`; the ref keeps the entry fresh.
@@ -284,39 +496,156 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
   // runs only when the path or the language actually changes.
   useEffect(() => {
     let cancelled = false
+    loadedRef.current = false
+    loadedViewRef.current = null
+    pendingRemoteRef.current = null
+    baselineRef.current = null
     setReady(false)
     controllerRef.current = null
     void loadStudioDocument(path).then((document) => {
       if (cancelled) return
       const settings = clientSettingsRef.current
-      controllerRef.current = new PurController(env, labels.controller, document.elements, document.viewState, {
+      const controller = new PurController(env, labels.controller, document.elements, document.viewState, {
         snapEnabled: settings.snapEnabled,
         snapDistance: settings.snapDistance,
         autoPanMaxSpeed: settings.autoPanMaxSpeed,
         lineHitTolerance: settings.lineHitTolerance,
       })
+      controllerRef.current = controller
+      loadedViewRef.current = { ...controller.state.view }
+      // A sibling window may have answered the handshake while the file was still
+      // loading; apply that newest tree before the pane becomes interactive.
+      const pending = pendingRemoteRef.current
+      pendingRemoteRef.current = null
+      if (pending !== null) {
+        runRef.current(controller.applyRemoteDocument(pending.elements))
+        if (pending.saved && pending.mtime !== undefined) {
+          // A peer's write may have landed while this pane was reading the file;
+          // the pending tree is that write, so its version outranks the older read.
+          applyRemoteStudioSave(path, controller.state.elements, pending.mtime, controller.state.view)
+        } else {
+          cacheRemoteStudioDocument(path, controller.state.elements, controller.state.view)
+        }
+      }
       // A canvas that still embeds its pictures is tens of megabytes of JSON; say so
       // once, because the fix is one menu entry away.
-      const embedded = embeddedBytesOf(document.elements)
+      const embedded = embeddedBytesOf(controller.state.elements)
       const hintBytes = clientSettingsRef.current.largeCanvasHintMb * 1024 * 1024
       if (embedded > hintBytes) {
         showNotice(t('largeEmbeddedHint').replace('{mb}', String(Math.round(embedded / 1048576))).replace('{action}', t('externalizeImages')))
       }
       // The loaded document becomes the first snapshot, so the first edit can be
       // undone instead of landing on an empty stack.
-      pushHistory(controllerRef.current.history, controllerRef.current.state.elements)
+      pushHistory(controller.history, controller.state.elements)
+      // The tree shown at load is the baseline the closing flush compares against:
+      // closing a pane that only received remote state must not rewrite the file.
+      baselineRef.current = {
+        elementsJson: JSON.stringify(controller.state.elements),
+        view: { ...controller.state.view },
+      }
+      loadedRef.current = true
+      syncRef.current?.noteLocalLoaded(controller.state.elements)
       dirtyRef.current = true
+      editedRef.current = false
       setReady(true)
     })
     return () => {
       cancelled = true
-      const controller = controllerRef.current
-      if (controller !== null && clientSettingsRef.current.autoSaveEnabled) {
-        // Best-effort flush of the outgoing document when autosave is on.
-        void saveStudioDocument(path, { elements: controller.state.elements, viewState: controller.state.view }).catch(() => undefined)
+      loadedRef.current = false
+      // A commit whose broadcast is still debounced must not be lost when the
+      // pane switches path or closes; the channel stays open until the flush
+      // below resolves, so announce it on the outgoing document's session.
+      if (broadcastTimerRef.current !== null) {
+        window.clearTimeout(broadcastTimerRef.current)
+        broadcastTimerRef.current = null
+        const active = controllerRef.current
+        if (active !== null) syncRef.current?.announceLocal(active.state.elements)
       }
+      const controller = controllerRef.current
+      // Never recreate a missing canvas just because its tab was closed or
+      // switched away; only an actual edit may bring it into existence.
+      const edited = editedRef.current
+      if (controller === null || !clientSettingsRef.current.autoSaveEnabled) return
+      if (isStudioDocumentMissing(path) && !edited) return
+      // Only persist when this pane actually moved away from the state it last
+      // loaded, saved or saw written by a peer: an unchanged pane rewriting the
+      // same bytes would bump the mtime and make a peer's version stale.
+      const baseline = baselineRef.current
+      const elementsJson = JSON.stringify(controller.state.elements)
+      if (baseline !== null && elementsJson === baseline.elementsJson && !viewChanged(controller.state.view, baseline.view)) return
+      const session = syncRef.current
+      const live: PurStudioDocument = { elements: controller.state.elements, viewState: controller.state.view }
+      const savedElements = structuredClone(controller.state.elements)
+      const savedView = { ...controller.state.view }
+      let flush: Promise<void>
+      flush = saveStudioDocument(path, live).then((stamp) => {
+        // The sync effect keeps this channel open until the flush settles so the
+        // final version reaches peers instead of leaving them stale.
+        session?.announceSaved(savedElements, stamp.mtime)
+        if (controllerRef.current === controller) {
+          baselineRef.current = { elementsJson, view: savedView }
+        }
+      }).catch(() => undefined)
+      pendingFlushRef.current = flush
+      void flush.finally(() => {
+        if (pendingFlushRef.current === flush) pendingFlushRef.current = null
+      })
     }
   }, [path, labels, env])
+
+  // Cross-window state: one channel session per path. The hello handshake pulls
+  // the latest unsaved tree from an already-open pane; local commits announce
+  // debounced; writes announce their version stamp. Remote state is applied
+  // through `handleRemoteSnapshot`, which never schedules a save.
+  useEffect(() => {
+    const sessionPath = path
+    const session = new PurDocumentSync({
+      path,
+      // The committed path guard keeps a closing session from reading the next
+      // document's tree while its final write report is still in flight.
+      readLocal: () => (pathRef.current === sessionPath && loadedRef.current ? controllerRef.current?.state.elements : undefined),
+      onRemoteSnapshot: (remote) => {
+        if (pathRef.current === sessionPath) applyRemoteRef.current(remote)
+      },
+      onRemoteSaved: (saved) => {
+        if (pathRef.current === sessionPath) applySavedRef.current(saved)
+      },
+    })
+    syncRef.current = session
+    session.start()
+    return () => {
+      // Defensive flush for a debounced commit; the load effect normally flushes
+      // it before this cleanup runs.
+      if (broadcastTimerRef.current !== null) {
+        window.clearTimeout(broadcastTimerRef.current)
+        broadcastTimerRef.current = null
+        const active = controllerRef.current
+        if (active !== null) session.announceLocal(active.state.elements)
+      }
+      const pending = pendingFlushRef.current
+      if (pending === null) {
+        if (syncRef.current === session) syncRef.current = null
+        session.dispose()
+        return
+      }
+      // The load effect starts a final best-effort write when a pane closes; keep
+      // the channel open until it reports its version, bounded by a grace timer so
+      // a stalled write cannot leak the channel. An autosave already in flight can
+      // still announce through this session while it stays open.
+      let disposed = false
+      const dispose = (): void => {
+        if (disposed) return
+        disposed = true
+        if (syncRef.current === session) syncRef.current = null
+        session.dispose()
+      }
+      const grace = window.setTimeout(dispose, FINAL_SAVE_ANNOUNCE_GRACE_MS)
+      void pending.finally(() => {
+        window.clearTimeout(grace)
+        dispose()
+      })
+    }
+  }, [path])
 
   // The host context is refreshed every render; the registration below must not
   // depend on it, or a prop whose identity changes would re-register the
@@ -348,6 +677,10 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
           .catch(() => undefined)
       },
       openPreview: (id, destination) => setPreview({ id, destination }),
+      isPopout,
+      isPinned: pinnedRef.current,
+      canPinTop,
+      setPinned,
     }
   })
 
@@ -370,6 +703,21 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     const container = containerRef.current
     if (container === null || !ready) return
     return wirePurPaneDrop(container, () => controllerRef.current, insertDeps)
+  }, [ready, insertDeps])
+
+  // Listen on the window so Ctrl+V works after a click on the canvas even when
+  // the browser does not focus the canvas element; editors keep their own paste.
+  useEffect(() => {
+    if (!ready) return undefined
+    const onPaste = (event: ClipboardEvent): void => {
+      const target = event.target
+      if (target instanceof HTMLElement
+        && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
+      const controller = controllerRef.current
+      if (controller !== null) pasteIntoCanvas(controller, event, insertDeps)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
   }, [ready, insertDeps])
 
   // Assistive technology cannot read a canvas, so the selection and zoom are
@@ -410,10 +758,6 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     <div
       ref={containerRef}
       style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}
-      onPaste={(event) => {
-        const controller = controllerRef.current
-        if (controller !== null) pasteIntoCanvas(controller, event.nativeEvent, insertDeps)
-      }}
     >
       <canvas
         ref={canvasRef}
@@ -480,6 +824,9 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
           if (!result.handled) return
           event.preventDefault()
           run(result.effects)
+          const accel = event.ctrlKey || event.metaKey
+          const key = event.key.toLowerCase()
+          if (accel && (key === 'c' || key === 'x')) copySelectedImages(controller)
         }}
         onContextMenu={(event) => event.preventDefault()}
       />
@@ -517,6 +864,11 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
         controller={() => controllerRef.current}
         menuHost={menuHost}
         run={run}
+        onMenuActionDone={(id) => {
+          if (id !== 'copy' && id !== 'cut') return
+          const active = controllerRef.current
+          if (active !== null) copySelectedImages(active)
+        }}
         closeMenu={() => {
           // Dismissing the drop menu without a choice cancels the pending connection.
           const active = controllerRef.current

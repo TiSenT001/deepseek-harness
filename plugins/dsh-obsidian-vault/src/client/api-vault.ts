@@ -510,6 +510,9 @@ export function runPurCode(code: string, inputs: Record<string, unknown>): Promi
   })
 }
 
+/** Window event fired after the canvas settings dialog writes a patch. */
+export const PUR_SETTINGS_EVENT = 'dsh-obsidian-vault:settings-changed'
+
 /** Settings the canvas honours; defaults are applied by the Host. */
 export interface PurClientSettingsDto {
   /** Wall-clock limit for one evaluation, in milliseconds. */
@@ -544,6 +547,8 @@ export interface PurClientSettingsDto {
   snapEnabled: boolean
   /** Whether alignment guides are drawn. */
   showGuides: boolean
+  /** Whether the knowledge base is offered in the DSH right Sidebar. */
+  showInSidebar: boolean
   /** Whether edits are written automatically. */
   autoSaveEnabled: boolean
   /** Minutes between automatic writes. */
@@ -598,6 +603,8 @@ export interface PurSettingsPatch {
   snapEnabled?: boolean
   /** Whether alignment guides are drawn. */
   showGuides?: boolean
+  /** Whether the knowledge base is offered in the DSH right Sidebar. */
+  showInSidebar?: boolean
   /** Whether edits are written automatically. */
   autoSaveEnabled?: boolean
   /** Minutes between automatic writes. */
@@ -620,6 +627,9 @@ export function savePurClientSettings(patch: PurSettingsPatch): Promise<PurClien
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
+  }).then((settings) => {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(PUR_SETTINGS_EVENT))
+    return settings
   })
 }
 
@@ -644,5 +654,26 @@ export function fetchPurRemoteImage(url: string): Promise<PurRemoteImageDto> {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ url }),
+  })
+}
+
+/** Result of pinning or unpinning the popped-out canvas window. */
+export interface PurWindowTopmostDto {
+  /** Whether the window carries the OS always-on-top flag after the request. */
+  readonly pinned: boolean
+}
+
+/**
+ * Set or clear the always-on-top flag on the popped-out canvas window. The Host
+ * acts on the foreground window and checks that its title contains `title`.
+ * @param pinned - desired always-on-top state.
+ * @param title - popout page title, used to verify the foreground window.
+ * @returns the observed pinned state.
+ */
+export function setPurWindowTopmost(pinned: boolean, title: string): Promise<PurWindowTopmostDto> {
+  return request<PurWindowTopmostDto>('pur/window-topmost', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pinned, title }),
   })
 }

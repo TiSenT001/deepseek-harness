@@ -99,6 +99,8 @@ export interface VaultWorkspaceProps {
   readonly onRail: RailProps['onRail']
   readonly onHeading: RailProps['onHeading']
   readonly onShiftHeading: RailProps['onShiftHeading']
+  /** Canvas rail binding; set while the active tab is a Pur canvas. */
+  readonly purRail?: Omit<NonNullable<RailProps['purRail']>, 'labels'>
   /** Close both drawer panes; the narrow-layout scrim calls it. */
   readonly onClosePanes: () => void
   readonly onQuickCommand: OverlayProps['onQuickCommand']
@@ -123,6 +125,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
     onOpenWithAnchor, onCreateNote, onOpenPath, activeHeading, onRail,
     onHeading, onShiftHeading, onClosePanes, onQuickCommand, onQuickReplaced, onVaultSwitched, variant, onVariant,
     emptyActions, onEmptySearch, recentPaths, onOpenRecent,
+    purRail,
   } = props
   const history = activeTab(tabs.tabs)?.history ?? { items: [], index: -1 }
   const labels = useMemo<MainProps['labels']>(() => ({
@@ -254,6 +257,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
                 width={widths.right}
                 onResize={(width) => widths.setWidth('right', width)}
                 onResetWidth={() => widths.resetWidth('right')}
+                {...(purRail === undefined ? {} : { purRail: { ...purRail, labels } })}
               />
             )
             : null}
