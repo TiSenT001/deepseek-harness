@@ -1,7 +1,6 @@
 import type { JSX } from 'react'
 /**
- * The workspace top bar: vault switcher, tab history, index refresh, and the
- * narrow-screen rail toggle.
+ * The workspace top bar: vault switcher, tab history, and index refresh.
  * @module dsh-obsidian-vault/client/ui/TopBar
  */
 import type { Translate } from '../i18n.ts'
@@ -14,12 +13,10 @@ export interface TopBarProps {
   readonly vaultName: string
   readonly canBack: boolean
   readonly canForward: boolean
-  readonly railOpen: boolean
   readonly onBack: () => void
   readonly onForward: () => void
   /** Reload the vault index. */
   readonly onRefresh: () => void
-  readonly onToggleRail: () => void
   readonly onSwitchVault: () => void
 }
 
@@ -28,7 +25,7 @@ export interface TopBarProps {
  * @param props - history state, panel state, and the entries it owns.
  */
 export function TopBar({
-  t, vaultName, canBack, canForward, railOpen, onBack, onForward, onRefresh, onToggleRail, onSwitchVault,
+  t, vaultName, canBack, canForward, onBack, onForward, onRefresh, onSwitchVault,
 }: TopBarProps): JSX.Element {
   return (
     <header className={css.top}>
@@ -67,16 +64,6 @@ export function TopBar({
         </button>
       </span>
       <span className={css.grow} />
-      <button
-        type="button"
-        className={`${css.iconButton} ${css.narrowOnly}`}
-        aria-pressed={railOpen}
-        title={t('outline')}
-        aria-label={t('outline')}
-        onClick={onToggleRail}
-      >
-        <Icon name="panelRight" />
-      </button>
     </header>
   )
 }

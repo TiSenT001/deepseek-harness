@@ -2400,7 +2400,7 @@ try {
       await sleep(700)
       assert((await page.locator('[data-ov-splitter="right"]').count()) === 0, 'right splitter still docked at 1024px')
       assert(await page.locator('.ov-ribbon').isVisible(), 'ribbon disappeared in the 1100px layout')
-      await page.locator('button[aria-label="大纲"]').click()
+      await page.locator('.ov-ribbon button[aria-label="切换右侧边栏"]').click()
       await sleep(500)
       const floatingRail = await bodyBox()
       const railBox = await page.locator('.ov-rail').boundingBox()

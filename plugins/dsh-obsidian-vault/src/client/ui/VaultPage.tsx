@@ -546,7 +546,6 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         railNarrow={railNarrow}
         widths={widths}
         openMenu={openMenu}
-        onToggleRail={() => setRailOpen(value => !value)}
         onSelectRibbon={selectRibbon}
         tree={tree}
         tags={tags}

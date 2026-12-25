@@ -302,7 +302,6 @@ button.ov-plugin-info {
   0% { background: rgba(77, 107, 254, .3); }
   100% { background: transparent; }
 }
-.ov-narrow-only { display: none; }
 .ov-graph-tools .ov-select { align-self: center; min-width: 0; }
 .ov-graph-tools .ov-select-trigger {
   min-width: 72px;
@@ -352,9 +351,6 @@ button.ov-plugin-info {
 @keyframes ov-skeleton-pulse {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
-}
-@media (max-width: 1100px) {
-  .ov-narrow-only { display: inline-flex; }
 }
 .ov-doctab-label { overflow: hidden; text-overflow: ellipsis; }
 .ov-doctab-close {

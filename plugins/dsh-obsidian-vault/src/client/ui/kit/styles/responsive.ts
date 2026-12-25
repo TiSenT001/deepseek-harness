@@ -22,7 +22,6 @@ export const RESPONSIVE_STYLE = `.ov-root[data-ov-rail-narrow] .ov-rail {
   .ov-root[data-ov-rail-narrow] .ov-rail.ov-pane-open { transform: none; box-shadow: -10px 0 28px rgba(0, 0, 0, .45); }
   .ov-root[data-ov-rail-narrow] .ov-splitter:not(.ov-splitter-pane) { display: none; }
   .ov-root[data-ov-rail-narrow] .ov-statusbar-narrow-hide { display: none; }
-  .ov-root[data-ov-rail-narrow] .ov-narrow-only { display: inline-flex; }
   .ov-root[data-ov-tree-narrow] .ov-explorer {
     position: absolute;
     top: 0;

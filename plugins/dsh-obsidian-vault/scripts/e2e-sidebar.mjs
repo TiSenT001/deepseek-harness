@@ -115,6 +115,19 @@ async function selectSession(rowKey) {
 
 /** Open the first Session row from the left sidebar to return to the Conversation. */
 async function openConversation() {
+  // A prior visit may have collapsed the DSH left Sidebar; expand it before
+  // looking for the Session rows the tests switch between.
+  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() === 0) {
+    const expand = page.locator('button[aria-label="打开侧边栏"]:visible').first()
+    if (await expand.count() > 0) {
+      await expand.click({ force: true })
+      await page.waitForFunction(
+        () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
+        null,
+        { timeout: 5000 },
+      ).catch(() => undefined)
+    }
+  }
   const rows = page.locator('[role="treeitem"][data-row-key^="session:"]')
   assert.ok(await rows.count() > 0, 'session list rows are missing')
   const key = await rows.first().getAttribute('data-row-key')
@@ -199,6 +212,29 @@ try {
   assert.equal(await page.locator('[data-sidebar-right-session] .ov-root').count(), 0, 'vault workspace opened while the sidebar setting was off')
   assert.equal(await page.locator('[data-sidebar-right-guide-entry="obsidian-vault"]').count(), 0, 'guide entry should start hidden')
 
+  // Open the DSH left Sidebar while the Conversation is on screen. Expanding
+  // it after a global knowledge-base panel is selected shows only workspace
+  // rows, so the Session list has to be mounted before that panel opens.
+  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() === 0) {
+    const openSidebar = page.locator('[data-sidebar-toggle][aria-label="打开侧边栏"]:visible').first()
+    if (await openSidebar.count() > 0) {
+      await openSidebar.click({ force: true })
+      await page.waitForFunction(
+        () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
+        null,
+        { timeout: 5000 },
+      )
+    }
+  }
+
+  // A fresh blank session shows only the composer and ignores the global
+  // knowledge-base switch; select a real Conversation before opening the panel.
+  const initialRows = page.locator('[role="treeitem"][data-row-key^="session:"]')
+  if (await initialRows.count() > 0) {
+    await initialRows.first().click({ force: true })
+    await page.waitForTimeout(900)
+  }
+
   // The legacy main-page Sidebar button is gone; the workspace is enabled from
   // the plugin's own settings dialog.
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
@@ -216,6 +252,8 @@ try {
   assert.equal(await sidebar.count(), 1, 'full vault workspace is not inside the right Sidebar')
   assert.ok(await sidebar.locator('.ov-top').count() > 0, 'vault top bar is missing')
   assert.ok(await sidebar.locator('.ov-ribbon button').count() >= 4, 'vault ribbon is missing')
+  assert.equal(await sidebar.locator('.ov-top button[aria-label="大纲"]').count(), 0, 'duplicate top-bar rail toggle is still rendered')
+  assert.equal(await sidebar.locator('.ov-ribbon button[aria-label="切换右侧边栏"]').count(), 1, 'ribbon rail toggle is missing')
   assert.ok(await sidebar.locator('.ov-main-column').count() > 0, 'vault main column is missing')
 
   // Opening the main knowledge-base panel hides the right Sidebar: its pinned
@@ -334,6 +372,7 @@ try {
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   console.log(JSON.stringify({ ok: true, screenshot: join(outDir, 'sidebar-vault.png') }))
 } catch (error) {
+  await page.screenshot({ path: join(outDir, 'failure-sidebar.png') }).catch(() => undefined)
   console.error('e2e-sidebar: FAILED')
   console.error(error)
   process.exitCode = 1

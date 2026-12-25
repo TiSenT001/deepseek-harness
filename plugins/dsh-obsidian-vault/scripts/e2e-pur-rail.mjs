@@ -62,6 +62,28 @@ await page.route('**/obsidian/api/pur/settings*', async (route) => {
 
 /** Open the fixture canvas through the main workspace explorer; false when absent. */
 async function openFixture() {
+  // Expand the DSH left Sidebar while the Conversation is on screen, so the
+  // Session rows used by the collapse-memory check remain mounted after the
+  // knowledge-base main panel opens.
+  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() === 0) {
+    const openSidebar = page.locator('[data-sidebar-toggle][aria-label="打开侧边栏"]:visible').first()
+    if (await openSidebar.count() > 0) {
+      await openSidebar.click({ force: true })
+      await page.waitForFunction(
+        () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
+        null,
+        { timeout: 5000 },
+      ).catch(() => undefined)
+    }
+  }
+  // A fresh blank session ignores the global knowledge-base switch; select a
+  // real Conversation (not the row used later for the switch-back).
+  const initialRows = page.locator('[role="treeitem"][data-row-key^="session:"]')
+  if (await initialRows.count() > 0) {
+    const initialPick = (await initialRows.count()) > 1 ? initialRows.nth(1) : initialRows.first()
+    await initialPick.click({ force: true })
+    await page.waitForTimeout(900)
+  }
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
   await page.locator('[data-ov-root="true"]:visible').waitFor({ state: 'visible', timeout: 15000 })
   await page.waitForTimeout(900)
@@ -314,6 +336,19 @@ try {
   const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ov.view.last.v1') ?? '{}'))
   assert.equal(stored.explorerOpen, false, 'collapsed explorer was not remembered')
   assert.equal(stored.railOpen, false, 'collapsed rail was not remembered')
+  // A prior visit may have collapsed the DSH left Sidebar; expand it before
+  // switching away from this Conversation.
+  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() === 0) {
+    const expand = page.locator('button[aria-label="打开侧边栏"]:visible').first()
+    if (await expand.count() > 0) {
+      await expand.click({ force: true })
+      await page.waitForFunction(
+        () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
+        null,
+        { timeout: 5000 },
+      ).catch(() => undefined)
+    }
+  }
   await page.locator('[role="treeitem"][data-row-key^="session:"]').first().click({ force: true })
   await page.waitForTimeout(1200)
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })

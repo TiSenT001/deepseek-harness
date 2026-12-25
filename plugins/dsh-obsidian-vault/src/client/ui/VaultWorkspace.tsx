@@ -23,7 +23,6 @@ import type { useVaultTabs } from './useVaultTabs.ts'
 import { VaultOverlays } from './VaultOverlays.tsx'
 import { css } from './theme.ts'
 
-type TopBarProps = ComponentProps<typeof TopBar>
 type RibbonProps = ComponentProps<typeof Ribbon>
 type ExplorerProps = ComponentProps<typeof ExplorerColumn>
 type MainProps = ComponentProps<typeof MainColumn>
@@ -68,7 +67,6 @@ export interface VaultWorkspaceProps {
   readonly widths: ReturnType<typeof usePaneWidths>
   /** Scene-based menu opener shared by the explorer, main column, and rail. */
   readonly openMenu: ExplorerProps['onMenu']
-  readonly onToggleRail: TopBarProps['onToggleRail']
   readonly onSelectRibbon: RibbonProps['onSelect']
   readonly tree: ExplorerProps['nodes']
   readonly tags: ExplorerProps['tags']
@@ -119,7 +117,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
   const {
     t, status, tabs, bookmarks, overlays, menuGroups, commands, pickDirectory, hasPicker,
     view, rail, showRail, overlayOpen, railOpen, treeOpen, treeNarrow, railNarrow, widths,
-    openMenu, onToggleRail, onSelectRibbon, tree, tags, path, filter, onFilter,
+    openMenu, onSelectRibbon, tree, tags, path, filter, onFilter,
     onTagSearch, actions, collapseRef, paneHandlers, activeNote, activeBacklinks, activeUnlinked,
     sourceMode, error, onActiveHeading, onNewTab, reload, onReading, onSource, onShowNoteView,
     onOpenWithAnchor, onCreateNote, onOpenPath, activeHeading, onRail,
@@ -144,13 +142,11 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
         vaultName={vaultNameOf(status?.root) ?? t('vault')}
         canBack={history.index > 0}
         canForward={history.index < history.items.length - 1}
-        railOpen={railOpen}
         onBack={tabs.goBack}
         onForward={tabs.goForward}
         onRefresh={() => {
           void reload()
         }}
-        onToggleRail={onToggleRail}
         onSwitchVault={overlays.openVaults}
       />
       <div className={css.shell}>
