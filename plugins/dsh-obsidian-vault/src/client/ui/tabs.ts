@@ -231,6 +231,22 @@ export function removePath(state: TabsState, path: string): TabsState {
 }
 
 /**
+ * Drop restored tabs whose backing file no longer exists, keeping new-tab
+ * placeholders. A surviving active tab stays active; otherwise the active
+ * position clamps into the remaining tabs. Returns the same state when nothing
+ * changes.
+ * @param state - current tabs.
+ * @param exists - known vault paths.
+ */
+export function pruneMissingTabs(state: TabsState, exists: ReadonlySet<string>): TabsState {
+  const items = state.items.filter(tab => tab.path.length === 0 || exists.has(tab.path))
+  if (items.length === state.items.length) return state
+  const current = state.items[state.active]
+  const kept = current === undefined ? -1 : items.indexOf(current)
+  return { items, active: kept >= 0 ? kept : Math.max(0, Math.min(state.active, items.length - 1)) }
+}
+
+/**
  * Retarget tabs after a rename or move; a folder path also retargets tabs
  * inside it, and each tab's history follows along.
  * @param state - current tabs.
