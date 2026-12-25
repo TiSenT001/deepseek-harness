@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Rail conversation switcher",
+    "description": "Switch conversations from the collapsed sidebar and hear a sound when a turn finishes or waits for you.",
+    "detail": "docs/DETAIL.md"
+  }
+}

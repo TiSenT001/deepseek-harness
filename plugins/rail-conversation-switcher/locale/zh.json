@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "侧栏会话切换器",
+    "description": "在侧栏收起时切换会话，并在对话完成或等待你处理时播放提示音。",
+    "detail": "docs/DETAIL.md"
+  }
+}
