@@ -28,7 +28,7 @@
 - `sidebar.panellist` 图标只能选中对应的 `main` 面板，不能弹浮层，所以不采用。
 - 会话目录来自 `ctx.sessions.list`；运行、未读、阻塞状态来自 `ctx.uiSession.sessionStatus`；归档和置顶集合来自 `ctx.workspaces.list`。
 - 切换会话调用 `ctx.uiWorkspace.openSession(id)`，同步切回该会话。
-- 新建对话调用 `ctx.uiWorkspace.startSession()`，沿用当前或最近工作区的规则。
+- 顶部“新建对话”调用 `ctx.uiWorkspace.startSession()`，沿用当前或最近工作区的规则；每个工作区分组标题右侧的“＋”调用 `ctx.uiWorkspace.startSession(workspaceId)` 直接在该工作区新建对话。
 - `pendingInteraction` 是每个会话当前优先级最高的待处理交互，带稳定的 `key` 和 `kind`，出现或 `key` 变化即视为新的阻塞项。
 
 ## 行为规格

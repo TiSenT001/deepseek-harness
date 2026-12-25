@@ -34,6 +34,7 @@ window.__ModuleLoader__.load({
       testBlocked: '试听阻塞音',
       soundAria: '提示音设置',
       newConversation: '新建对话',
+      newInWorkspace: '在 {workspace} 新建对话',
       ungrouped: '未分组',
     }
 
@@ -58,6 +59,7 @@ window.__ModuleLoader__.load({
       testBlocked: 'Test attention',
       soundAria: 'Sound settings',
       newConversation: 'New conversation',
+      newInWorkspace: 'New conversation in {workspace}',
       ungrouped: 'Ungrouped',
     }
 
@@ -93,6 +95,7 @@ window.__ModuleLoader__.load({
 .rcs-trigger:focus-visible,
 .rcs-row:focus-visible,
 .rcs-group-head:focus-visible,
+.rcs-group-new:focus-visible,
 .rcs-new:focus-visible,
 .rcs-icon-button:focus-visible,
 .rcs-test:focus-visible,
@@ -218,11 +221,17 @@ window.__ModuleLoader__.load({
   margin-top: 8px;
 }
 .rcs-group:first-child { margin-top: 0; }
+.rcs-group-head-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .rcs-group-head {
   display: flex;
   align-items: center;
   gap: 4px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 2px 6px 2px 4px;
   box-sizing: border-box;
   border: none;
@@ -239,6 +248,24 @@ window.__ModuleLoader__.load({
   .rcs-group-head:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
 }
 .rcs-group-head svg { display: block; flex: none; }
+.rcs-group-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .rcs-group-new:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.rcs-group-new svg { display: block; }
 .rcs-group-title {
   flex: 1;
   min-width: 0;
@@ -859,7 +886,12 @@ window.__ModuleLoader__.load({
       for (const workspace of workspaceGroups) {
         const groupRows = allRows.filter(row => row.workspaceId === workspace.workspaceId)
         if (groupRows.length > 0) {
-          groups.push({ key: `workspace:${workspace.workspaceId}`, title: workspace.title, rows: groupRows })
+          groups.push({
+            key: `workspace:${workspace.workspaceId}`,
+            title: workspace.title,
+            workspaceId: workspace.workspaceId,
+            rows: groupRows,
+          })
         }
       }
       const ungroupedRows = allRows.filter(row => row.workspaceId === undefined)
@@ -872,7 +904,12 @@ window.__ModuleLoader__.load({
           ? group.rows
           : group.rows.filter(row => terms.every(term => row.haystack.includes(term)))
         if (groupRows.length > 0) {
-          filteredGroups.push({ key: group.key, title: group.title, rows: groupRows })
+          filteredGroups.push({
+            key: group.key,
+            title: group.title,
+            workspaceId: group.workspaceId,
+            rows: groupRows,
+          })
         }
       }
       const visibleGroups = filteredGroups.map(group => ({
@@ -895,9 +932,9 @@ window.__ModuleLoader__.load({
         openSession(id)
       }
 
-      const startConversation = () => {
+      const startConversation = (workspaceId) => {
         closePopup(false)
-        startSession()
+        startSession(workspaceId)
       }
 
       const toggleGroup = (key) => {
@@ -956,7 +993,7 @@ window.__ModuleLoader__.load({
             className: 'rcs-new',
             'aria-label': t('newConversation'),
             title: t('newConversation'),
-            onClick: startConversation,
+            onClick: () => startConversation(),
           }, h(PlusIcon), h('span', null, t('newConversation'))),
           h('button', {
             type: 'button',
@@ -999,16 +1036,27 @@ window.__ModuleLoader__.load({
                   role: 'group',
                   'aria-label': group.title,
                 },
-                  h('button', {
-                    type: 'button',
-                    className: 'rcs-group-head',
-                    'aria-expanded': !group.collapsed,
-                    'aria-controls': group.collapsed ? undefined : groupDomId,
-                    onClick: () => toggleGroup(group.key),
-                  },
-                    h(GroupChevron, { collapsed: group.collapsed }),
-                    h('span', { className: 'rcs-group-title' }, group.title),
-                    h('span', { className: 'rcs-group-count' }, String(group.rows.length)),
+                  h('div', { className: 'rcs-group-head-row' },
+                    h('button', {
+                      type: 'button',
+                      className: 'rcs-group-head',
+                      'aria-expanded': !group.collapsed,
+                      'aria-controls': group.collapsed ? undefined : groupDomId,
+                      onClick: () => toggleGroup(group.key),
+                    },
+                      h(GroupChevron, { collapsed: group.collapsed }),
+                      h('span', { className: 'rcs-group-title' }, group.title),
+                      h('span', { className: 'rcs-group-count' }, String(group.rows.length)),
+                    ),
+                    group.workspaceId === undefined
+                      ? null
+                      : h('button', {
+                        type: 'button',
+                        className: 'rcs-group-new',
+                        'aria-label': t('newInWorkspace', { workspace: group.title }),
+                        title: t('newInWorkspace', { workspace: group.title }),
+                        onClick: () => startConversation(group.workspaceId),
+                      }, h(PlusIcon)),
                   ),
                   group.collapsed
                     ? null
@@ -1140,7 +1188,7 @@ window.__ModuleLoader__.load({
 
         const face = {
           openSession: (id) => { ctx.uiWorkspace.openSession(id) },
-          startSession: () => { ctx.uiWorkspace.startSession() },
+          startSession: (workspaceId) => { ctx.uiWorkspace.startSession(workspaceId) },
           getSoundSettings: () => sound.getSettings(),
           setSoundSettings: (patch) => { sound.update(patch) },
           testSound: (kind) => { sound.test(kind) },
