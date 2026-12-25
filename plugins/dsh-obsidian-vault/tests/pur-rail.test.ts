@@ -32,6 +32,7 @@ import {
   purPreviewOpenPath,
   purSelectionGroupLabel,
   publishPurInspection,
+  renamePurElement,
   resetPurInspectionStore,
   setPurInspectionHost,
   subscribePurInspection,
@@ -46,6 +47,7 @@ interface ImageOptions {
   readonly y?: number
   readonly w?: number
   readonly h?: number
+  readonly title?: string
   readonly thumb?: string
   readonly dataURL?: string
   readonly link?: string
@@ -61,6 +63,7 @@ function imageElement(id: string, original: string, options: ImageOptions = {}):
     w: options.w ?? 300,
     h: options.h ?? 200,
     original,
+    ...(options.title === undefined ? {} : { title: options.title }),
     ...(options.thumb === undefined ? {} : { thumb: options.thumb }),
     ...(options.dataURL === undefined ? {} : { dataURL: options.dataURL }),
     ...(options.link === undefined ? {} : { link: options.link }),
@@ -252,6 +255,28 @@ test('outline collapse hides descendants at every depth', () => {
   assert.deepEqual(ids(visiblePurOutline(snapshot.outline, new Set(['g1']))), ['g1', 'i3', 'c1'])
   assert.deepEqual(ids(visiblePurOutline(snapshot.outline, new Set(['g2']))), ['g1', 'i1', 't1', 'g2', 'i3', 'c1'])
   assert.deepEqual(ids(visiblePurOutline(snapshot.outline, new Set(['g1', 'g2']))), ['g1', 'i3', 'c1'])
+})
+
+test('an image title overrides its file label in the image list, outline and inspector', () => {
+  const view = { offsetX: 0, offsetY: 0, scale: 1 }
+  const titled = buildPurInspection({
+    path: 'p',
+    elements: [imageElement('ti', 'pur-asset:abc.png', { title: '悬崖参考' })],
+    view,
+    selectedIds: ['ti'],
+  })
+  assert.equal(titled.images[0]?.label, '悬崖参考')
+  assert.equal(titled.images[0]?.filename, '')
+  assert.ok(titled.images[0]?.searchText.includes('悬崖参考'))
+  assert.equal(titled.selection[0]?.label, '悬崖参考')
+  assert.deepEqual(filterPurOutline(titled.outline, '悬崖').map(row => row.id), ['ti'])
+  const untitled = buildPurInspection({
+    path: 'p',
+    elements: [imageElement('ti', 'pur-asset:abc.png')],
+    view,
+    selectedIds: [],
+  })
+  assert.equal(untitled.images[0]?.label, 'abc.png')
 })
 
 test('outline search matches labels, text, file names and links case-insensitively', () => {
@@ -519,18 +544,21 @@ test('store routes focus commands per document and disposes the right host', () 
   const store = new PurInspectionStore()
   const calls: string[] = []
   assert.equal(store.focus('画布/a.purstudio', 'i1'), false)
-  const disposeA = store.setHost('画布/a.purstudio', { focusElement: (id) => { calls.push(`a:${id}`) } })
-  const disposeB = store.setHost('画布/b.purstudio', { focusElement: (id) => { calls.push(`b:${id}`) } })
+  const disposeA = store.setHost('画布/a.purstudio', { focusElement: (id) => { calls.push(`a:${id}`) }, renameElement: (id, title) => { calls.push(`rename-a:${id}:${title}`) } })
+  const disposeB = store.setHost('画布/b.purstudio', { focusElement: (id) => { calls.push(`b:${id}`) }, renameElement: () => {} })
   assert.equal(store.focus('画布/a.purstudio', 'i1'), true)
   assert.equal(store.focus('画布/b.purstudio', 'i2'), true)
   assert.equal(store.focus('画布/missing.purstudio', 'i1'), false)
   assert.deepEqual(calls, ['a:i1', 'b:i2'])
+  assert.equal(store.rename('画布/a.purstudio', 'i1', '悬崖参考'), true)
+  assert.equal(store.rename('画布/missing.purstudio', 'i1', 'x'), false)
+  assert.deepEqual(calls, ['a:i1', 'b:i2', 'rename-a:i1:悬崖参考'])
 
   // A stale disposer must not remove a replaced host.
-  const disposeA2 = store.setHost('画布/a.purstudio', { focusElement: (id) => { calls.push(`a2:${id}`) } })
+  const disposeA2 = store.setHost('画布/a.purstudio', { focusElement: (id) => { calls.push(`a2:${id}`) }, renameElement: () => {} })
   assert.equal(disposeA(), false)
   assert.equal(store.focus('画布/a.purstudio', 'i3'), true)
-  assert.deepEqual(calls, ['a:i1', 'b:i2', 'a2:i3'])
+  assert.deepEqual(calls, ['a:i1', 'b:i2', 'rename-a:i1:悬崖参考', 'a2:i3'])
   assert.equal(disposeA2(), true)
   assert.equal(store.focus('画布/a.purstudio', 'i3'), false)
   assert.equal(disposeB(), true)
@@ -553,11 +581,18 @@ test('module-level bridge functions share one store and clean up', () => {
   assert.equal(notifications, 1)
 
   const focused: string[] = []
-  const disposeHost = setPurInspectionHost(path, { focusElement: (id) => { focused.push(id) } })
+  const renamed: string[] = []
+  const disposeHost = setPurInspectionHost(path, {
+    focusElement: (id) => { focused.push(id) },
+    renameElement: (id, title) => { renamed.push(`${id}:${title}`) },
+  })
   assert.equal(focusPurElement(path, 't1'), true)
   assert.deepEqual(focused, ['t1'])
+  assert.equal(renamePurElement(path, 't1', '新名称'), true)
+  assert.deepEqual(renamed, ['t1:新名称'])
   disposeHost()
   assert.equal(focusPurElement(path, 't1'), false)
+  assert.equal(renamePurElement(path, 't1', 'x'), false)
 
   clearPurInspection(path)
   assert.equal(getPurInspectionSnapshot(path), undefined)

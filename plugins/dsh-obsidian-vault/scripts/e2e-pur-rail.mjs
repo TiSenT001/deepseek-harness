@@ -12,6 +12,7 @@
  * @module dsh-obsidian-vault/scripts/e2e-pur-rail
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from './playwright-env.mjs'
@@ -26,7 +27,13 @@ const FIXTURE = 'Pur画布/zz-e2e-探针.PurStudio'
 const outDir = join(process.cwd(), '.artifacts', 'e2e')
 await mkdir(outDir, { recursive: true })
 const browser = await chromium.launch({ headless: true })
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: 'dark' })
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+  colorScheme: 'dark',
+  permissions: ['clipboard-read', 'clipboard-write'],
+})
+const page = await context.newPage()
 const pageErrors = []
 page.on('pageerror', (error) => pageErrors.push(String(error.stack ?? error)))
 const shot = async (name) => page.screenshot({ path: join(outDir, `${name}.png`) })
@@ -58,6 +65,12 @@ async function openFixture() {
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
   await page.locator('[data-ov-root="true"]:visible').waitFor({ state: 'visible', timeout: 15000 })
   await page.waitForTimeout(900)
+  // The fixture may have been installed after the host indexed the vault.
+  const refresh = page.locator('button[aria-label="刷新索引"]:visible').first()
+  if (await refresh.count() > 0) {
+    await refresh.click({ force: true })
+    await page.waitForTimeout(900)
+  }
   const fixture = page.locator(`.ov-explorer [title="${FIXTURE}"]`).first()
   if (await fixture.count() === 0) {
     await page.locator('.ov-explorer [title="Pur画布"]').first().click({ force: true })
@@ -87,6 +100,36 @@ async function openFromCanvasMenu(...labels) {
   }
 }
 
+/** Read the PNG currently on the system clipboard, if any. */
+async function readClipboardPng() {
+  return page.evaluate(async () => {
+    const items = await navigator.clipboard.read()
+    const types = items.flatMap(item => item.types)
+    for (const item of items) {
+      if (!item.types.includes('image/png')) continue
+      const blob = await item.getType('image/png')
+      return { ok: true, size: blob.size, types }
+    }
+    return { ok: false, size: 0, types }
+  })
+}
+
+/** Wait until the system clipboard carries a PNG. */
+async function waitClipboardPng(label) {
+  const deadline = Date.now() + 6000
+  let last
+  while (Date.now() < deadline) {
+    try {
+      last = await readClipboardPng()
+      if (last.ok) return last
+    } catch (error) {
+      last = { ok: false, size: 0, types: [], error: String(error) }
+    }
+    await page.waitForTimeout(150)
+  }
+  throw new Error(`${label}: clipboard has no PNG (${JSON.stringify(last)})`)
+}
+
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(2500)
@@ -94,6 +137,24 @@ try {
     console.log('e2e-pur-rail: skipped (fixture canvas is not in the active vault)')
     await browser.close()
     process.exit(0)
+  }
+  const vaultRoot = await page.evaluate(async () => (await (await fetch('/obsidian/api/status')).json()).root)
+  const fixtureFile = join(vaultRoot, FIXTURE)
+  const fixtureElement = (document, id) => document.elements.find(element => element.id === id)
+    ?? document.elements.flatMap(element => element.children ?? []).find(element => element.id === id)
+  const waitForFixture = async (predicate, label) => {
+    const deadline = Date.now() + 8000
+    let last
+    while (Date.now() < deadline) {
+      try {
+        last = JSON.parse(readFileSync(fixtureFile, 'utf8'))
+        if (predicate(last)) return last
+      } catch {
+        // A write may be between temporary file and rename; retry.
+      }
+      await page.waitForTimeout(120)
+    }
+    throw new Error(`${label}: fixture file never matched`)
   }
 
   const rail = page.locator('[data-ov-pur-rail][data-ov-pur-ready="true"]').first()
@@ -167,9 +228,60 @@ try {
   await page.locator('[data-ov-pur-preview-back]').click()
   await page.locator('[data-ov-pur-tabs="true"]').waitFor({ state: 'visible', timeout: 5000 })
 
+  // Rename the selected image from the inspector: the name changes in the
+  // inspector and image list, survives a save, and the canvas opens the renamed
+  // card in the preview.
+  await page.locator('[data-ov-pur-tab="selection"]').click()
+  await page.waitForTimeout(200)
+  await page.locator('[data-ov-pur-action="rename"]').click()
+  const renameInput = page.locator('[data-ov-pur-rename-input]')
+  await renameInput.waitFor({ state: 'visible', timeout: 3000 })
+  await renameInput.fill('悬崖参考')
+  await page.locator('[data-ov-pur-rename-save]').click()
+  await page.waitForFunction(
+    () => document.querySelector('[data-ov-pur-selection-title]')?.textContent === '悬崖参考',
+    null,
+    { timeout: 5000 },
+  )
+  await page.locator('[data-ov-pur-tab="images"]').click()
+  await page.waitForTimeout(250)
+  assert.match(
+    await page.locator('[data-ov-pur-image-item][data-element-id="e2e-img-3"]').innerText(),
+    /悬崖参考/,
+    'renamed image title did not reach the image list',
+  )
+  await page.locator('[data-ov-pur-tab="selection"]').click()
+  await page.waitForTimeout(200)
+  await page.keyboard.press('Control+s')
+  const renamed = await waitForFixture(
+    (document) => fixtureElement(document, 'e2e-img-3')?.title === '悬崖参考',
+    'renamed image save',
+  )
+  assert.equal(fixtureElement(renamed, 'e2e-img-3')?.title, '悬崖参考')
+
+  // Copy the selected image to the system clipboard both from the inspector and
+  // with Ctrl+C on the focused canvas; the internal element clipboard stays
+  // useful for in-canvas paste.
+  await page.locator('[data-ov-pur-action="copy-image"]').click()
+  const inspectorClipboard = await waitClipboardPng('inspector copy image')
+  assert.ok(inspectorClipboard.size > 100, 'inspector copy wrote an empty PNG')
+  await page.waitForFunction(
+    () => document.querySelector('[data-ov-pur-action="copy-image"]')?.textContent?.includes('已复制图片'),
+    null,
+    { timeout: 5000 },
+  )
+  await page.evaluate(() => navigator.clipboard.writeText('clipboard-probe'))
+  await page.locator('.ov-main-column canvas[role="application"]').first().focus()
+  await page.keyboard.press('Control+c')
+  const keyboardClipboard = await waitClipboardPng('Ctrl+C copy image')
+  assert.ok(keyboardClipboard.size > 100, 'Ctrl+C wrote an empty PNG')
+  await page.evaluate(() => navigator.clipboard.writeText('clipboard-probe'))
+  await openFromCanvasMenu('复制')
+  const menuClipboard = await waitClipboardPng('context menu copy image')
+  assert.ok(menuClipboard.size > 100, 'context menu copy wrote an empty PNG')
+
   // A note link's context menu uses the same rail: the note is readable, the
-  // pane count stays the same, and "open in main" hands it back to the canvas
-  // tab.
+  // pane count stays the same, and the preview no longer offers "open in main".
   await page.locator('[data-ov-pur-tab="outline"]').click()
   await page.locator('[data-ov-pur-outline-item][data-element-id="e2e-note-1"] [data-ov-pur-outline-label]').click()
   await page.waitForTimeout(350)
@@ -183,18 +295,41 @@ try {
   await page.locator('[data-ov-pur-preview-note-body]').waitFor({ state: 'visible', timeout: 5000 })
   const noteBody = await page.locator('[data-ov-pur-preview-note-body]').innerText()
   assert.ok(noteBody.length > 20 && /Pur|画布/.test(noteBody), `note preview body is empty: ${noteBody}`)
+  assert.equal(await page.locator('[data-ov-pur-preview-open-main]').count(), 0, 'the open-in-main action is still rendered')
   await shot('pur-rail-note-preview')
-  await page.locator('[data-ov-pur-preview-open-main]').click()
+  await page.locator('[data-ov-pur-preview-back]').click()
   await page.locator('[data-ov-pur-preview="true"]').waitFor({ state: 'hidden', timeout: 5000 })
-  await page.waitForTimeout(500)
-  assert.equal(await page.locator('.ov-main-column canvas[role="application"]').count(), 0, 'open-in-main did not leave the canvas')
-  assert.match(await page.locator('.ov-main-column').innerText(), /Pur Studio|Pur画布/, 'open-in-main did not show the note')
+  await page.locator('[data-ov-pur-tabs="true"]').waitFor({ state: 'visible', timeout: 5000 })
+  assert.equal(await page.locator('.ov-main-column .ov-pane').count(), panesBefore, 'preview back changed the pane count')
+  assert.equal(await page.locator('.ov-main-column canvas[role="application"]').count(), 1, 'preview back left the canvas')
+
+  // Collapse both docked columns, switch conversations and return: the restored
+  // workspace keeps both columns collapsed instead of reopening them.
+  await page.locator('.ov-ribbon button[aria-label="文件"]').click({ force: true })
+  await page.waitForTimeout(250)
+  await page.locator('.ov-ribbon button[aria-label="切换右侧边栏"]').click({ force: true })
+  await page.waitForTimeout(600)
+  assert.equal(await page.locator('[data-ov-root="true"]:visible .ov-explorer:visible').count(), 0, 'explorer did not collapse')
+  assert.equal(await page.locator('[data-ov-root="true"]:visible .ov-rail:visible').count(), 0, 'rail did not collapse')
+  const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ov.view.last.v1') ?? '{}'))
+  assert.equal(stored.explorerOpen, false, 'collapsed explorer was not remembered')
+  assert.equal(stored.railOpen, false, 'collapsed rail was not remembered')
+  await page.locator('[role="treeitem"][data-row-key^="session:"]').first().click({ force: true })
+  await page.waitForTimeout(1200)
+  await page.locator('button[aria-label="知识库"]').first().click({ force: true })
+  await page.locator('[data-ov-root="true"]:visible').waitFor({ state: 'visible', timeout: 15000 })
+  await page.waitForTimeout(700)
+  assert.equal(await page.locator('[data-ov-root="true"]:visible .ov-explorer:visible').count(), 0, 'explorer reopened after switching conversations')
+  assert.equal(await page.locator('[data-ov-root="true"]:visible .ov-rail:visible').count(), 0, 'rail reopened after switching conversations')
 
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   console.log(JSON.stringify({
     ok: true,
     rail: { overview, outlineRows: 6, images: 3 },
     previews: { image: 'inline canvas image', note: 'Pur画布/Pur画布.md', panes: panesBefore },
+    rename: { element: 'e2e-img-3', title: '悬崖参考' },
+    clipboard: { inspectorBytes: inspectorClipboard.size, ctrlCBytes: keyboardClipboard.size, menuBytes: menuClipboard.size },
+    collapsedColumns: { explorerOpen: stored.explorerOpen, railOpen: stored.railOpen },
     screenshots: outDir,
   }, null, 2))
 } catch (error) {

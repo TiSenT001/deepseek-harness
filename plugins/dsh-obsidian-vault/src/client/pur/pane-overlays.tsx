@@ -68,6 +68,8 @@ export interface PurPaneOverlaysProps {
   readonly menuHost: PurMenuHost
   /** Drain controller effects into the pane's sink. */
   readonly run: (effects: readonly PurControllerEffect[]) => void
+  /** Called after a context-menu action was dispatched, so the pane can mirror copy/cut to the OS clipboard. */
+  readonly onMenuActionDone?: (id: string) => void
   /** Close the context menu. */
   readonly closeMenu: () => void
   /** Close the editor. */
@@ -91,6 +93,7 @@ export function PurPaneOverlays(props: PurPaneOverlaysProps): JSX.Element {
     if (menu.targetId !== undefined) action.targetId = menu.targetId
     if (value !== undefined) action.value = value
     run(runMenuAction(active, menuHost, action))
+    props.onMenuActionDone?.(id)
   }
   const editorElement = (state: PurEditorState): JSX.Element | null => {
     const active = controller()

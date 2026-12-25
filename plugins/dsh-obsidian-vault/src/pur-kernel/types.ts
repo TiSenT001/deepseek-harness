@@ -96,6 +96,8 @@ export interface PurImageElement extends PurElementBase {
   type: 'image'
   /** Vault path of the image, empty when only a data URL exists. */
   original: string
+  /** Display name chosen by the user; falls back to the file or asset name. */
+  title?: string
   /** Inline `data:` URL, used when the file is not in the vault. */
   dataURL?: string
   /** Vault path of a note the image is linked to, when one is. */

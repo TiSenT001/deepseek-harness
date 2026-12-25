@@ -120,6 +120,11 @@ export function updateElementProps(tools: PurControllerTools, elementId: string,
     case 'image':
       if (patch.link !== undefined) element.link = patch.link
       if (patch.thumb !== undefined) element.thumb = patch.thumb
+      if (patch.title !== undefined) {
+        const title = patch.title.trim()
+        if (title === '') delete element.title
+        else element.title = title
+      }
       break
   }
   return commit(tools)

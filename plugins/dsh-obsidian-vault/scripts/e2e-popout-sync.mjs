@@ -113,6 +113,11 @@ async function openFixture(target, fixturePath) {
   await target.locator('button[aria-label="知识库"]').first().click({ force: true })
   await target.locator('[data-ov-root="true"]:visible').waitFor({ state: 'visible', timeout: 15000 })
   await target.waitForTimeout(900)
+  const refresh = target.locator('button[aria-label="刷新索引"]:visible').first()
+  if (await refresh.count() > 0) {
+    await refresh.click({ force: true })
+    await target.waitForTimeout(900)
+  }
   if (await target.locator(`.ov-explorer [title="${FIXTURE}"]`).count() === 0) {
     await target.locator('.ov-explorer [title="Pur画布"]').first().click({ force: true })
     await target.waitForTimeout(600)
