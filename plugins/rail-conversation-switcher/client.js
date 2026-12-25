@@ -36,6 +36,21 @@ window.__ModuleLoader__.load({
       newConversation: '新建对话',
       newInWorkspace: '在 {workspace} 新建对话',
       ungrouped: '未分组',
+      newWorkspace: '新建工作区',
+      renameWorkspace: '重命名工作区',
+      deleteWorkspace: '删除工作区',
+      renameConversation: '重命名对话',
+      archiveConversation: '归档对话',
+      save: '保存',
+      cancel: '取消',
+      delete: '删除',
+      archive: '归档',
+      confirmDeleteWorkspace: '删除工作区“{title}”？会话和文件不会被删除。',
+      confirmArchiveConversation: '归档对话“{title}”？归档后可在侧栏的已归档中恢复。',
+      nameRequired: '请输入名称',
+      actionFailed: '操作失败',
+      workspaceEmpty: '暂无对话',
+      archiveBlocked: '该对话仍在运行，请先停止后再归档',
     }
 
     const en = {
@@ -61,6 +76,21 @@ window.__ModuleLoader__.load({
       newConversation: 'New conversation',
       newInWorkspace: 'New conversation in {workspace}',
       ungrouped: 'Ungrouped',
+      newWorkspace: 'New workspace',
+      renameWorkspace: 'Rename workspace',
+      deleteWorkspace: 'Delete workspace',
+      renameConversation: 'Rename conversation',
+      archiveConversation: 'Archive conversation',
+      save: 'Save',
+      cancel: 'Cancel',
+      delete: 'Delete',
+      archive: 'Archive',
+      confirmDeleteWorkspace: 'Delete workspace "{title}"? Conversations and files are kept.',
+      confirmArchiveConversation: 'Archive conversation "{title}"? You can restore it from the archived list.',
+      nameRequired: 'Enter a name',
+      actionFailed: 'Action failed',
+      workspaceEmpty: 'No conversations yet',
+      archiveBlocked: 'This conversation is still running; stop it before archiving.',
     }
 
     const CSS = `
@@ -96,6 +126,8 @@ window.__ModuleLoader__.load({
 .rcs-row:focus-visible,
 .rcs-group-head:focus-visible,
 .rcs-group-new:focus-visible,
+.rcs-group-action:focus-visible,
+.rcs-row-action:focus-visible,
 .rcs-new:focus-visible,
 .rcs-icon-button:focus-visible,
 .rcs-test:focus-visible,
@@ -182,6 +214,7 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
+.rcs-icon-button:disabled { opacity: 0.5; cursor: default; }
 @media (hover: hover) {
   .rcs-icon-button:hover {
     background: var(--dsw-alias-interactive-bg-hover);
@@ -266,6 +299,40 @@ window.__ModuleLoader__.load({
   .rcs-group-new:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 }
 .rcs-group-new svg { display: block; }
+.rcs-group-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+.rcs-group-head-row:hover .rcs-group-actions,
+.rcs-group-head-row:focus-within .rcs-group-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rcs-group-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .rcs-group-action:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.rcs-group-action svg { display: block; }
+@media (hover: none) {
+  .rcs-group-actions { opacity: 1; pointer-events: auto; }
+}
 .rcs-group-title {
   flex: 1;
   min-width: 0;
@@ -293,11 +360,17 @@ window.__ModuleLoader__.load({
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
+.rcs-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .rcs-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 7px 8px;
   box-sizing: border-box;
   border: none;
@@ -312,6 +385,43 @@ window.__ModuleLoader__.load({
   .rcs-row:hover, .rcs-row.is-active { background: var(--dsw-alias-interactive-bg-hover); }
 }
 .rcs-row.is-active { background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) {
+  .rcs-row-wrap:hover .rcs-row { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.rcs-row-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+.rcs-row-wrap:hover .rcs-row-actions,
+.rcs-row-wrap:focus-within .rcs-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rcs-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .rcs-row-action:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.rcs-row-action svg { display: block; }
+@media (hover: none) {
+  .rcs-row-actions { opacity: 1; pointer-events: auto; }
+}
 .rcs-row[data-current] .rcs-row-title { font-weight: 500; }
 .rcs-row-text {
   display: flex;
@@ -429,8 +539,43 @@ window.__ModuleLoader__.load({
   white-space: nowrap;
   cursor: pointer;
 }
+.rcs-test:disabled { opacity: 0.5; cursor: default; }
 @media (hover: hover) {
   .rcs-test:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.rcs-notice {
+  padding: 0 12px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-state-error-primary);
+}
+.rcs-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.rcs-form-label {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.rcs-form-message {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rcs-form-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rcs-form-row .rcs-search { flex: 1; min-width: 0; width: auto; }
+.rcs-form-actions { justify-content: flex-end; }
+.rcs-form-error {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-state-error-primary);
 }
 `
 
@@ -724,11 +869,70 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function FolderPlusIcon() {
+      return h('svg', {
+        width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'folder', d: 'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }),
+        h('path', { key: 'v', d: 'M12 11v5' }),
+        h('path', { key: 'h', d: 'M9.5 13.5h5' }),
+      ])
+    }
+
+    function PencilIcon() {
+      return h('svg', {
+        width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'body', d: 'M4 20h4L18.5 9.5l-4-4L4 16v4z' }),
+        h('path', { key: 'top', d: 'M13.5 6.5l4 4' }),
+      ])
+    }
+
+    function TrashIcon() {
+      return h('svg', {
+        width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'lid', d: 'M4 7h16' }),
+        h('path', { key: 'top', d: 'M9 7V5h6v2' }),
+        h('path', { key: 'can', d: 'M6 7l1 13h10l1-13' }),
+        h('path', { key: 'l1', d: 'M10 11v6' }),
+        h('path', { key: 'l2', d: 'M14 11v6' }),
+      ])
+    }
+
+    function ArchiveIcon() {
+      return h('svg', {
+        width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'lid', d: 'M3 5h18v4H3z' }),
+        h('path', { key: 'box', d: 'M5 9v10h14V9' }),
+        h('path', { key: 'line', d: 'M10 13h4' }),
+      ])
+    }
+
     function GroupChevron({ collapsed }) {
       return h('svg', {
         width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
         strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
       }, h('path', { d: collapsed ? 'M9 6l6 6-6 6' : 'M6 9l6 6 6-6' }))
+    }
+
+    function describeError(error, t) {
+      if (error !== null && typeof error === 'object') {
+        const rpc = error.rpcError
+        if (rpc !== undefined && rpc !== null && rpc.code === 'workspace/session-active') {
+          return t('archiveBlocked')
+        }
+        if (rpc !== undefined && rpc !== null && typeof rpc.message === 'string' && rpc.message.length > 0) {
+          return rpc.message
+        }
+        if (typeof error.message === 'string' && error.message.length > 0) return error.message
+      }
+      return String(error)
     }
 
     function ConversationSwitcher(props) {
@@ -737,6 +941,12 @@ window.__ModuleLoader__.load({
         t,
         openSession,
         startSession,
+        renameWorkspace,
+        renameSession,
+        archiveSession,
+        deleteWorkspace,
+        pickDirectory,
+        createWorkspace,
         getSoundSettings,
         setSoundSettings,
         testSound,
@@ -748,6 +958,10 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = React.useState('')
       const [activeId, setActiveId] = React.useState(null)
       const [collapsedGroups, setCollapsedGroups] = React.useState(() => new Set())
+      const [editor, setEditor] = React.useState(null)
+      const [confirm, setConfirm] = React.useState(null)
+      const [notice, setNotice] = React.useState(null)
+      const [creatingWorkspace, setCreatingWorkspace] = React.useState(false)
       const [sound, setSound] = React.useState(() => getSoundSettings())
       const [anchor, setAnchor] = React.useState(null)
       const generatedId = React.useId()
@@ -756,6 +970,7 @@ window.__ModuleLoader__.load({
       const triggerRef = React.useRef(null)
       const inputRef = React.useRef(null)
       const activeRowRef = React.useRef(null)
+      const editorInputRef = React.useRef(null)
 
       const sessions = useSessions(state => state)
       const statuses = useSessionStatus(snapshot => snapshot)
@@ -768,6 +983,9 @@ window.__ModuleLoader__.load({
         setQuery('')
         setActiveId(null)
         setAnchor(null)
+        setEditor(null)
+        setConfirm(null)
+        setNotice(null)
         if (restoreFocus) {
           const trigger = triggerRef.current
           if (trigger !== null) trigger.focus()
@@ -780,6 +998,14 @@ window.__ModuleLoader__.load({
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()
           event.stopPropagation()
+          if (editor !== null) {
+            setEditor(null)
+            return
+          }
+          if (confirm !== null) {
+            setConfirm(null)
+            return
+          }
           closePopup(true)
         }
         const handlePointer = (event) => {
@@ -792,7 +1018,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('keydown', handleKey, true)
           document.removeEventListener('pointerdown', handlePointer, true)
         }
-      }, [open, closePopup])
+      }, [open, closePopup, editor, confirm])
 
       React.useLayoutEffect(() => {
         if (!open) return undefined
@@ -832,6 +1058,15 @@ window.__ModuleLoader__.load({
         if (input !== null) input.focus()
       }, [panelReady])
 
+      const editorKey = editor === null ? '' : `${editor.kind}:${editor.id}`
+      React.useEffect(() => {
+        if (editor === null) return
+        const input = editorInputRef.current
+        if (input === null) return
+        input.focus()
+        input.select()
+      }, [editorKey])
+
       const currentId = Object.values(sessions.byId || {}).find(
         summary => summary !== null && summary !== undefined && (summary.retainedBy?.mainView ?? 0) > 0,
       )?.id
@@ -839,10 +1074,9 @@ window.__ModuleLoader__.load({
       const workspaceBySession = new Map()
       const workspaceGroups = []
       for (const workspace of workspaces.items || []) {
-        const title = (typeof workspace.title === 'string' && workspace.title.trim().length > 0
-          ? workspace.title.trim()
-          : baseName(workspace.path)) || t('ungrouped')
-        workspaceGroups.push({ workspaceId: workspace.workspaceId, title })
+        const rawTitle = typeof workspace.title === 'string' ? workspace.title : ''
+        const title = (rawTitle.trim().length > 0 ? rawTitle.trim() : baseName(workspace.path)) || t('ungrouped')
+        workspaceGroups.push({ workspaceId: workspace.workspaceId, title, rawTitle })
         for (const id of workspace.sessionIds || []) {
           workspaceBySession.set(id, { workspaceId: workspace.workspaceId, title })
         }
@@ -859,10 +1093,12 @@ window.__ModuleLoader__.load({
           : t('untitled')
         const workspace = workspaceBySession.get(id)
         const workspaceName = workspace === undefined ? '' : workspace.title
+        const rawTitle = typeof summary.title === 'string' ? summary.title : ''
         const subtitle = baseName(summary.cwd) || summary.displayTitle || ''
         allRows.push({
           id,
           title,
+          rawTitle,
           subtitle,
           cwd: summary.cwd || '',
           workspaceId: workspace === undefined ? undefined : workspace.workspaceId,
@@ -885,14 +1121,13 @@ window.__ModuleLoader__.load({
       const groups = []
       for (const workspace of workspaceGroups) {
         const groupRows = allRows.filter(row => row.workspaceId === workspace.workspaceId)
-        if (groupRows.length > 0) {
-          groups.push({
-            key: `workspace:${workspace.workspaceId}`,
-            title: workspace.title,
-            workspaceId: workspace.workspaceId,
-            rows: groupRows,
-          })
-        }
+        groups.push({
+          key: `workspace:${workspace.workspaceId}`,
+          title: workspace.title,
+          rawTitle: workspace.rawTitle,
+          workspaceId: workspace.workspaceId,
+          rows: groupRows,
+        })
       }
       const ungroupedRows = allRows.filter(row => row.workspaceId === undefined)
       if (ungroupedRows.length > 0) {
@@ -903,10 +1138,11 @@ window.__ModuleLoader__.load({
         const groupRows = terms.length === 0
           ? group.rows
           : group.rows.filter(row => terms.every(term => row.haystack.includes(term)))
-        if (groupRows.length > 0) {
+        if (terms.length === 0 || groupRows.length > 0) {
           filteredGroups.push({
             key: group.key,
             title: group.title,
+            rawTitle: group.rawTitle,
             workspaceId: group.workspaceId,
             rows: groupRows,
           })
@@ -944,6 +1180,70 @@ window.__ModuleLoader__.load({
           else next.add(key)
           return next
         })
+      }
+
+      const openRename = (kind, id, value) => {
+        setConfirm(null)
+        setNotice(null)
+        setEditor({ kind, id, value, busy: false, error: null })
+      }
+
+      const askConfirm = (kind, id, title) => {
+        setEditor(null)
+        setNotice(null)
+        setConfirm({ kind, id, title, busy: false, error: null })
+      }
+
+      const submitEditor = async (event) => {
+        event.preventDefault()
+        if (editor === null || editor.busy) return
+        const value = editor.value.trim()
+        if (value.length === 0) {
+          setEditor({ ...editor, error: t('nameRequired') })
+          return
+        }
+        setEditor({ ...editor, busy: true, error: null })
+        try {
+          if (editor.kind === 'workspace') await renameWorkspace(editor.id, value)
+          else await renameSession(editor.id, value)
+          setEditor(null)
+        } catch (error) {
+          setEditor((current) => current === null
+            ? null
+            : { ...current, busy: false, error: describeError(error, t) })
+        }
+      }
+
+      const submitConfirm = async (event) => {
+        event.preventDefault()
+        if (confirm === null || confirm.busy) return
+        setConfirm({ ...confirm, busy: true, error: null })
+        try {
+          if (confirm.kind === 'workspace') await deleteWorkspace(confirm.id)
+          else await archiveSession(confirm.id)
+          setConfirm(null)
+        } catch (error) {
+          setConfirm((current) => current === null
+            ? null
+            : { ...current, busy: false, error: describeError(error, t) })
+        }
+      }
+
+      const createWorkspaceFlow = async () => {
+        if (creatingWorkspace) return
+        setNotice(null)
+        setEditor(null)
+        setConfirm(null)
+        setCreatingWorkspace(true)
+        try {
+          const path = await pickDirectory()
+          if (path === null) return
+          await createWorkspace(path)
+        } catch (error) {
+          setNotice(`${t('actionFailed')}: ${describeError(error, t)}`)
+        } finally {
+          setCreatingWorkspace(false)
+        }
       }
 
       const onSearchKeyDown = (event) => {
@@ -998,12 +1298,76 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'rcs-icon-button',
+            'aria-label': t('newWorkspace'),
+            title: t('newWorkspace'),
+            disabled: creatingWorkspace,
+            onClick: () => { void createWorkspaceFlow() },
+          }, h(FolderPlusIcon)),
+          h('button', {
+            type: 'button',
+            className: 'rcs-icon-button',
             'aria-label': t('close'),
             title: t('close'),
             onClick: () => closePopup(true),
           }, h(CloseIcon)),
         ),
       ),
+      notice !== null ? h('div', { className: 'rcs-notice', role: 'alert' }, notice) : null,
+      editor !== null ? h('form', { className: 'rcs-form', onSubmit: submitEditor },
+        h('div', { className: 'rcs-form-label' },
+          t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation')),
+        h('div', { className: 'rcs-form-row' },
+          h('input', {
+            ref: editorInputRef,
+            className: 'rcs-search',
+            type: 'text',
+            value: editor.value,
+            placeholder: t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation'),
+            'aria-label': t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation'),
+            disabled: editor.busy,
+            onChange: (event) => {
+              const value = event.target.value
+              setEditor((current) => current === null ? null : { ...current, value, error: null })
+            },
+          }),
+          h('button', {
+            type: 'submit',
+            className: 'rcs-test',
+            disabled: editor.busy || editor.value.trim().length === 0,
+          }, t('save')),
+          h('button', {
+            type: 'button',
+            className: 'rcs-test',
+            disabled: editor.busy,
+            onClick: () => setEditor(null),
+          }, t('cancel')),
+        ),
+        editor.error !== null && editor.error !== undefined
+          ? h('div', { className: 'rcs-form-error', role: 'alert' }, editor.error)
+          : null,
+      ) : null,
+      confirm !== null ? h('form', { className: 'rcs-form', onSubmit: submitConfirm },
+        h('div', { className: 'rcs-form-message' },
+          confirm.kind === 'workspace'
+            ? t('confirmDeleteWorkspace', { title: confirm.title })
+            : t('confirmArchiveConversation', { title: confirm.title })),
+        h('div', { className: 'rcs-form-row rcs-form-actions' },
+          h('button', {
+            type: 'button',
+            className: 'rcs-test',
+            disabled: confirm.busy,
+            onClick: () => setConfirm(null),
+          }, t('cancel')),
+          h('button', {
+            type: 'submit',
+            className: 'rcs-test',
+            disabled: confirm.busy,
+          }, t(confirm.kind === 'workspace' ? 'delete' : 'archive')),
+        ),
+        confirm.error !== null && confirm.error !== undefined
+          ? h('div', { className: 'rcs-form-error', role: 'alert' }, confirm.error)
+          : null,
+      ) : null,
       h('div', { className: 'rcs-search-wrap' },
         h('input', {
           ref: inputRef,
@@ -1022,13 +1386,11 @@ window.__ModuleLoader__.load({
         }),
       ),
       h('div', { className: 'rcs-list' },
-        sessions.phase !== 'ready'
+        sessions.phase !== 'ready' || workspaces.phase !== 'ready'
           ? h('p', { className: 'rcs-note' }, t('loading'))
-          : allRows.length === 0
-            ? h('p', { className: 'rcs-note' }, t('empty'))
-            : filteredGroups.length === 0
-              ? h('p', { className: 'rcs-note' }, t('noMatches'))
-              : visibleGroups.map((group, groupIndex) => {
+          : filteredGroups.length === 0
+            ? h('p', { className: 'rcs-note' }, terms.length === 0 ? t('empty') : t('noMatches'))
+            : visibleGroups.map((group, groupIndex) => {
                 const groupDomId = `${panelId}-group-${groupIndex}`
                 return h('div', {
                   key: group.key,
@@ -1057,43 +1419,80 @@ window.__ModuleLoader__.load({
                         title: t('newInWorkspace', { workspace: group.title }),
                         onClick: () => startConversation(group.workspaceId),
                       }, h(PlusIcon)),
+                    group.workspaceId === undefined
+                      ? null
+                      : h('div', { className: 'rcs-group-actions' },
+                        h('button', {
+                          type: 'button',
+                          className: 'rcs-group-action',
+                          'aria-label': t('renameWorkspace'),
+                          title: t('renameWorkspace'),
+                          onClick: () => openRename('workspace', group.workspaceId, group.rawTitle.trim() || group.title),
+                        }, h(PencilIcon)),
+                        h('button', {
+                          type: 'button',
+                          className: 'rcs-group-action',
+                          'aria-label': t('deleteWorkspace'),
+                          title: t('deleteWorkspace'),
+                          onClick: () => askConfirm('workspace', group.workspaceId, group.title),
+                        }, h(TrashIcon)),
+                      ),
                   ),
                   group.collapsed
                     ? null
                     : h('div', { id: groupDomId, className: 'rcs-group-body' },
-                      group.rows.map((row) => {
-                        const isActive = row.id === activeRowId
-                        const state = statusOf(row)
-                        return h('button', {
-                          key: row.id,
-                          type: 'button',
-                          ref: isActive ? activeRowRef : undefined,
-                          className: `rcs-row${isActive ? ' is-active' : ''}`,
-                          'data-current': row.isCurrent ? '' : undefined,
-                          'aria-current': row.isCurrent ? 'true' : undefined,
-                          onMouseEnter: () => setActiveId(row.id),
-                          onFocus: () => setActiveId(row.id),
-                          onClick: () => selectRow(row.id),
-                        },
-                        h('span', { className: 'rcs-row-text' },
-                          h('span', { className: 'rcs-row-title' }, row.title),
-                          h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
-                        ),
-                        h('span', { className: 'rcs-row-tail' },
-                          state === null
-                            ? null
-                            : h('span', { className: 'rcs-state', 'data-kind': state.kind },
-                              h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
-                              t(state.key === 'blocked' ? 'blocked'
-                                : state.key === 'running' ? 'running'
-                                  : state.key === 'failed' ? 'failed' : 'unread'),
+                      group.rows.length === 0
+                        ? h('p', { className: 'rcs-note' }, t('workspaceEmpty'))
+                        : group.rows.map((row) => {
+                          const isActive = row.id === activeRowId
+                          const state = statusOf(row)
+                          return h('div', { key: row.id, className: 'rcs-row-wrap' },
+                            h('button', {
+                              type: 'button',
+                              ref: isActive ? activeRowRef : undefined,
+                              className: `rcs-row${isActive ? ' is-active' : ''}`,
+                              'data-current': row.isCurrent ? '' : undefined,
+                              'aria-current': row.isCurrent ? 'true' : undefined,
+                              onMouseEnter: () => setActiveId(row.id),
+                              onFocus: () => setActiveId(row.id),
+                              onClick: () => selectRow(row.id),
+                            },
+                            h('span', { className: 'rcs-row-text' },
+                              h('span', { className: 'rcs-row-title' }, row.title),
+                              h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
                             ),
-                          row.isCurrent
-                            ? h('span', { className: 'rcs-current' }, t('current'))
-                            : null,
-                        ),
-                        )
-                      }),
+                            h('span', { className: 'rcs-row-tail' },
+                              state === null
+                                ? null
+                                : h('span', { className: 'rcs-state', 'data-kind': state.kind },
+                                  h('span', { className: 'rcs-dot', 'aria-hidden': 'true' }),
+                                  t(state.key === 'blocked' ? 'blocked'
+                                    : state.key === 'running' ? 'running'
+                                      : state.key === 'failed' ? 'failed' : 'unread'),
+                                ),
+                              row.isCurrent
+                                ? h('span', { className: 'rcs-current' }, t('current'))
+                                : null,
+                            ),
+                            ),
+                            h('div', { className: 'rcs-row-actions' },
+                              h('button', {
+                                type: 'button',
+                                className: 'rcs-row-action',
+                                'aria-label': t('renameConversation'),
+                                title: t('renameConversation'),
+                                onClick: () => openRename('session', row.id, row.rawTitle.trim()),
+                              }, h(PencilIcon)),
+                              h('button', {
+                                type: 'button',
+                                className: 'rcs-row-action',
+                                'aria-label': t('archiveConversation'),
+                                title: t('archiveConversation'),
+                                onClick: () => askConfirm('session', row.id, row.title),
+                              }, h(ArchiveIcon)),
+                            ),
+                          )
+                        }),
                     ),
                 )
               }),
@@ -1167,6 +1566,7 @@ window.__ModuleLoader__.load({
       inject: [
         'slots',
         'locale',
+        'remote',
         'sessions',
         'workspaces',
         'uiSession',
@@ -1189,6 +1589,24 @@ window.__ModuleLoader__.load({
         const face = {
           openSession: (id) => { ctx.uiWorkspace.openSession(id) },
           startSession: (workspaceId) => { ctx.uiWorkspace.startSession(workspaceId) },
+          renameWorkspace: async (workspaceId, title) => {
+            await ctx.workspaces.rename(workspaceId, title)
+          },
+          renameSession: async (sessionId, title) => {
+            const result = await ctx.remote.session.rename({ sessionId, title })
+            if (!result.ok) throw new Error(result.error.message)
+            void ctx.sessions.refresh().catch(() => {})
+          },
+          archiveSession: async (sessionId) => {
+            await ctx.uiWorkspace.archiveSession(sessionId)
+          },
+          deleteWorkspace: async (workspaceId) => {
+            await ctx.workspaces.delete(workspaceId)
+          },
+          pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
+          createWorkspace: async (path) => {
+            await ctx.workspaces.create({ path })
+          },
           getSoundSettings: () => sound.getSettings(),
           setSoundSettings: (patch) => { sound.update(patch) },
           testSound: (kind) => { sound.test(kind) },

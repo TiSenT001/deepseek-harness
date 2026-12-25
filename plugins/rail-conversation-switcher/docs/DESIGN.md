@@ -29,6 +29,10 @@
 - 会话目录来自 `ctx.sessions.list`；运行、未读、阻塞状态来自 `ctx.uiSession.sessionStatus`；归档和置顶集合来自 `ctx.workspaces.list`。
 - 切换会话调用 `ctx.uiWorkspace.openSession(id)`，同步切回该会话。
 - 顶部“新建对话”调用 `ctx.uiWorkspace.startSession()`，沿用当前或最近工作区的规则；每个工作区分组标题右侧的“＋”调用 `ctx.uiWorkspace.startSession(workspaceId)` 直接在该工作区新建对话。
+- 顶部另有“新建工作区”按钮：调用 `ctx.uiWorkspace.pickDirectory()` 选择目录，再调用 `ctx.workspaces.create({ path })` 注册工作区；空工作区也会显示为分组，可用组标题的“＋”新建对话。
+- 工作区分组标题悬停或聚焦时显示重命名和删除按钮：重命名使用 `ctx.workspaces.rename()`，删除先确认再使用 `ctx.workspaces.delete()`；只删除工作区登记，不删除会话和文件。
+- 会话行悬停或聚焦时显示重命名和归档按钮：重命名使用 `session/rename` Remote；归档使用 `ctx.uiWorkspace.archiveSession()`，运行中的会话会被 Host 拒绝并给出提示。DSH 没有永久删除会话的客户端接口，所以界面使用“归档对话”。
+- 重命名和删除确认都在浮窗内以表单/确认条完成；Esc 先取消当前表单或确认，再关闭浮窗；错误显示在对应表单或顶部提示条。
 - `pendingInteraction` 是每个会话当前优先级最高的待处理交互，带稳定的 `key` 和 `kind`，出现或 `key` 变化即视为新的阻塞项。
 
 ## 行为规格
@@ -90,3 +94,4 @@
 - macOS 桌面端收起侧栏后整个 rail 会被隐藏，Windows 桌面端收起后的标题栏布局也会隐藏侧栏底部，这些状态下入口不可用；Web 页面的 56px rail 不受影响。
 - 断线重连后，若观察到某普通会话在断线期间结束运行，会补播一次完成音。
 - 提示音只在页面打开期间有效，不是系统级通知；设置只保存在当前浏览器的 localStorage 中。
+- DSH 客户端没有永久删除会话的接口；“删除对话”由归档实现，可在侧栏的已归档列表中恢复。
