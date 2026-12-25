@@ -89,7 +89,6 @@ export const css = {
   backlinkCount: 'ov-backlink-count',
   backlinkMore: 'ov-backlink-more',
   flash: 'ov-flash',
-  narrowOnly: 'ov-narrow-only',
   paneOpen: 'ov-pane-open',
   skeleton: 'ov-skeleton',
   skeletonLine: 'ov-skeleton-line',

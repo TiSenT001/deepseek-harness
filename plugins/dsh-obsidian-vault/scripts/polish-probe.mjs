@@ -77,7 +77,7 @@ const narrowState = await page.evaluate(() => {
     return { display: style.display, transform: style.transform }
   }
   return {
-    toggleDisplay: visible('.ov-narrow-only'),
+    railToggleDisplay: visible('.ov-ribbon button[aria-label="切换右侧边栏"]'),
     tree: visible('.ov-explorer'),
     rail: visible('.ov-rail'),
     scrollWidth: document.documentElement.scrollWidth,
