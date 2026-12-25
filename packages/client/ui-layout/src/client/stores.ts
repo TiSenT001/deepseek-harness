@@ -107,15 +107,19 @@ function restoreWidths(saved: unknown): LayoutWidths {
  * the current frame's range. Narrow sidebar toggles change only the expansion
  * override; opening the right panel clears that override.
  * @param saved - widths previously written by {@link saveLayoutWidths}, unvalidated; omitted starts from the defaults.
+ * @param sidebarStartCollapsed - start the sidebar collapsed regardless of the saved width preference.
  * @returns the store handle (spec + type + identity + factory in one).
  */
-export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutState, LayoutActions>  {
+export function createLayoutStore(
+  saved?: unknown,
+  sidebarStartCollapsed = false,
+): EngineStoreHandle<LayoutState, LayoutActions> {
   const widths = restoreWidths(saved)
   const handle = defineStore({
     init: (): LayoutState => ({
       panelInfo: { activePanelId: null },
       layoutInfo: {
-        sidebar: widths.sidebar,
+        sidebar: sidebarStartCollapsed ? 0 : widths.sidebar,
         viewportWidth: window.innerWidth,
         narrowExpanded: false,
         rightbar: widths.rightbar,
