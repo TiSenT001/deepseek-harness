@@ -42,9 +42,25 @@ param(
 $ErrorActionPreference = 'SilentlyContinue'
 
 $Repo = Split-Path $PSScriptRoot -Parent
-# DSH 临时目录固定在工作区外的 G:\Cache\dsh-temp（Windows ACL 沙箱要求），与启动器一致；
-# 重启日志、URL 和服务器输出也统一落在这里。DSH_RESTART_OUT 只覆盖输出目录。
-$TempDir = 'G:\Cache\dsh-temp'
+$machineEnv = Join-Path $Repo 'setup\machine.env.ps1'
+if (Test-Path -LiteralPath $machineEnv) { . $machineEnv }
+if ([string]::IsNullOrWhiteSpace($BrainRoot) -and $env:BRAIN_ROOT) { $BrainRoot = $env:BRAIN_ROOT }
+if ([string]::IsNullOrWhiteSpace($TerminalCwd) -and $env:DSH_TERMINAL_CWD) { $TerminalCwd = $env:DSH_TERMINAL_CWD }
+# DSH 临时目录在工作区外（Windows ACL 沙箱要求），优先取 machine.env.ps1 的
+# DSH_TEMP；重启日志、URL 和服务器输出也统一落在这里。DSH_RESTART_OUT 只覆盖输出目录。
+$TempDir = $env:DSH_TEMP
+if ([string]::IsNullOrWhiteSpace($TempDir)) {
+  $repoDrive = [System.IO.Path]::GetPathRoot($Repo)
+  $userDrive = [System.IO.Path]::GetPathRoot([Environment]::GetFolderPath('UserProfile'))
+  if (-not [string]::IsNullOrWhiteSpace($repoDrive) -and $repoDrive -ne $userDrive) {
+    $TempDir = Join-Path $repoDrive 'Cache\dsh-temp'
+  } else {
+    $commonData = [Environment]::GetFolderPath('CommonApplicationData')
+    if ([string]::IsNullOrWhiteSpace($commonData)) { $commonData = $env:ProgramData }
+    $TempDir = Join-Path $commonData 'dsh-temp'
+  }
+}
+$env:DSH_TEMP = $TempDir
 $OutDir = if ($env:DSH_RESTART_OUT) { $env:DSH_RESTART_OUT } else { $TempDir }
 $LogFile = Join-Path $OutDir 'dsh-restart.log'
 $UrlFile = Join-Path $OutDir 'dsh-url.txt'

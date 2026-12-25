@@ -14,6 +14,10 @@
         headers: {}
         toolCallTimeoutMs: 30000
         failOnStartupError: false
+        reconnect:
+          initialDelayMs: 500
+          maxDelayMs: 30000
+          maxAttempts: 2880
 
 # Conversation memory logger (local plugin, loaded from the checkout).
 - insert:
@@ -24,6 +28,7 @@
 - id: obsidian-vault
   config:
     vault: '{{VAULT}}'
+    showInSidebar: true
 
 - id: better-sidebar
   name: dsh-better-sidebar
@@ -36,6 +41,10 @@
   name: "@deepseek-ai/dsh-client-ui-settings-general"
   config:
     welcomeNoticeVersion: 2026-09-28.1
+
+- id: ui-layout
+  config:
+    sidebarStartCollapsed: true
 
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
