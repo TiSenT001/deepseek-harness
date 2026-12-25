@@ -3,8 +3,8 @@ import type { JSX } from 'react'
  * The React Pur Studio pane: hosts the kernel controller over a `<canvas>`,
  * repainting on a rAF loop (dirty flag plus momentum frames), persisting
  * debounced through the bridge, and routing kernel effects to the overlays.
- * Popout and pin-top degrade to `pur.unsupportedFeature` notices inside the
- * menu host.
+ * A popout window can merge back to its opener and, on Windows, toggle the OS
+ * topmost flag through the menu host; unsupported features report a notice.
  * @module dsh-obsidian-vault/client/pur/PurStudioPane
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +12,7 @@ import { PurController, createElementId, elementAt, executeEffects, findElement,
 import type { PurElement, PurStudioDocument, PurViewState } from '../../pur-kernel/index.ts'
 import type { PurControllerEffect, PurControllerEnv, PurMenuContext, PurPointerEvent } from '../../pur-kernel/index.ts'
 import type { Translate } from '../i18n.ts'
-import { createPurMenuHost, exportSelectedText } from './host.ts'
+import { createPurMenuHost, exportSelectedText, isWindowsBrowser } from './host.ts'
 import type { PurMenuHostDeps } from './host.ts'
 import { purBundles } from './labels.ts'
 import { PurImageCache, applyRemoteStudioSave, cacheRemoteStudioDocument, isStudioDocumentMissing, loadStudioDocument, resolveNoteLink, saveStudioDocument } from './loader.ts'
@@ -48,6 +48,8 @@ export interface PurStudioPaneProps {
   readonly path: string
   /** Open another vault path; newly created canvases navigate to themselves. */
   readonly onOpenPath?: (path: string, destination?: PurOpenDestination) => void
+  /** Whether this pane is the standalone popout window. */
+  readonly popout?: boolean
 }
 
 /**
@@ -76,6 +78,37 @@ const FINAL_SAVE_ANNOUNCE_GRACE_MS = 2000
 /** Viewport used before a document has loaded. */
 const EMPTY_VIEW: PurViewState = { offsetX: 0, offsetY: 0, scale: 1 }
 
+/** Session key remembering the popout's current OS topmost state across reloads. */
+const PINNED_SESSION_KEY = 'dsh.obsidian-vault.pur-pinned'
+
+/**
+ * Read the popout's remembered pinned state from this window's session storage.
+ * A fresh popout window starts unpinned.
+ * @param enabled - whether this pane is the popout window.
+ * @returns the remembered pinned state.
+ */
+function readPinnedState(enabled: boolean): boolean {
+  if (!enabled) return false
+  try {
+    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(PINNED_SESSION_KEY) === '1'
+  } catch (_storageUnavailable) {
+    return false
+  }
+}
+
+/**
+ * Remember the popout's pinned state for reloads of the same window.
+ * @param pinned - current OS topmost state.
+ */
+function writePinnedState(pinned: boolean): void {
+  try {
+    if (pinned) sessionStorage.setItem(PINNED_SESSION_KEY, '1')
+    else sessionStorage.removeItem(PINNED_SESSION_KEY)
+  } catch (_storageUnavailable) {
+    // A blocked storage area only loses the state when the popout reloads.
+  }
+}
+
 /** Viewport of the state a pane last loaded, saved or saw written by a peer. */
 interface PurPersistBaseline {
   /** Fingerprint of the persisted element tree. */
@@ -98,9 +131,11 @@ function viewChanged(left: PurViewState, right: PurViewState): boolean {
  * Render one `.PurStudio` document as an interactive canvas.
  * @param props - the translator and the document path.
  */
-export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.Element {
+export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudioPaneProps): JSX.Element {
   const labels = useMemo(() => purBundles(t), [t])
   const ask = useAsk(t)
+  const isPopout = popout
+  const canPinTop = isPopout && isWindowsBrowser()
   const [ready, setReady] = useState(false)
   const [hintState, setHintState] = useState<{ x: number; y: number; text: string } | null>(null)
   const [canvasStatus, setCanvasStatus] = useState('')
@@ -110,6 +145,13 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
   const [prompt, setPrompt] = useState<PurPromptState | null>(null)
   const [picker, setPicker] = useState<PurPickerState | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [pinned, setPinnedState] = useState(() => readPinnedState(isPopout))
+  const pinnedRef = useRef(pinned)
+  const setPinned = useCallback((value: boolean) => {
+    pinnedRef.current = value
+    setPinnedState(value)
+    if (isPopout) writePinnedState(value)
+  }, [isPopout])
   const [openPrograms, setOpenPrograms] = useState<readonly { id: string; label: string }[]>([])
   const openProgramsRef = useRef<readonly { id: string; label: string }[]>([])
   const [snippets, setSnippets] = useState<readonly CodeSnippetDto[]>([])
@@ -412,14 +454,14 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       const rect = canvas.getBoundingClientRect()
       const canvasX = clientX - rect.left
       const canvasY = clientY - rect.top
-      // The DSH pane cannot pop out, pin or reveal files, so the menu model
-      // omits those entries instead of offering actions that only report back.
+      // A popout can merge back and, on Windows, ask the Host to pin its own
+      // window; the workspace pane cannot reveal files.
       const context: PurMenuContext = {
         activeFileIsMarkdown: false,
-        isPopout: false,
-        isPinned: false,
+        isPopout,
+        isPinned: pinnedRef.current,
         supportsPopout: true,
-        supportsPinTop: false,
+        supportsPinTop: canPinTop,
         supportsReveal: false,
         codeSnippets: snippetsRef.current,
         openPrograms: openProgramsRef.current,
@@ -430,7 +472,7 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
       const target = elementAt(controller.state.elements, world.x, world.y, controller.state.view.scale)
       setMenu({ x: clientX, y: clientY, world, ...(target !== null ? { targetId: target.id } : {}), model })
     },
-    [run],
+    [run, isPopout, canPinTop],
   )
 
   // The sink is memoized ahead of `openMenu`; the ref keeps the entry fresh.
@@ -635,6 +677,10 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
           .catch(() => undefined)
       },
       openPreview: (id, destination) => setPreview({ id, destination }),
+      isPopout,
+      isPinned: pinnedRef.current,
+      canPinTop,
+      setPinned,
     }
   })
 

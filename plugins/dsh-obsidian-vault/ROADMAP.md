@@ -1,3 +1,11 @@
+## 第一百七十九轮：独立窗口合并回主窗口与系统置顶（2026-12-25）
+
+- **合并到主窗口**：`popout.tsx` 向 `PurStudioPane` 传入 `popout`，菜单上下文改用真实 `isPopout`；独立窗口的右键菜单因此把「弹出为独立窗口」替换为「合并到主窗口」。点击后 Host 聚焦 `window.opener` 并关闭独立窗口；主窗口保留的画布继续通过既有 BroadcastChannel 接收关闭前的最终同步，列表、保存与自动保存行为不变。找不到仍存活的主窗口时只提示「主窗口已关闭，无法合并」，不关闭当前窗口。
+- **系统置顶**：Windows 下独立窗口菜单新增「启动系统置顶 / 取消系统置顶」（`pin-top` 已有内核入口，此前在 DSH 面板中被隐藏）。新增 Host 模块 `vault/window-topmost.ts` 与路由 `POST pur/window-topmost`：通过隐藏的 PowerShell 进程调用 `GetForegroundWindow` / `GetWindowText` / `SetWindowPos`，按页面标题核对前台窗口后设置 `HWND_TOPMOST` 或 `HWND_NOTOPMOST`，并用扩展样式位回读实际置顶状态。非 Windows 不显示入口；置顶状态按独立窗口存入 sessionStorage，刷新独立窗口后菜单文案保持正确。
+- **Host 校验**：路由校验 `pinned` 布尔值与标题，按无前台窗口、标题不匹配、系统调用失败分别返回 409/500/501；客户端失败时提示「窗口置顶失败，请保持独立窗口在前台后重试」，不改本地置顶状态。
+- **测试**：新增 `pur-window-topmost` 单测（平台门控、脚本标题/状态编码、结果解析、stderr 回退）；扩充 `pur-adapter-scene` 菜单项分支测试与 `pur-commands` 的合并/置顶 host 调用测试；`e2e-popout-sync` 在独立窗口中验证「合并到主窗口」、Windows 的置顶入口、mock 路由下置顶↔取消的文案切换，以及合并关闭独立窗口后主画布仍在。全量单测 **914/914**、typecheck 0、boundaries 通过、主包与 popout 构建通过。
+- **真实 OS 验证**：在临时 host 上对真实 Chrome 窗口调用 `POST pur/window-topmost`，置顶返回 `200 {"pinned":true}`、取消返回 `200 {"pinned":false}`；同一 Chrome 窗口的切换前后标题核对通过。临时 host、fixture 与测试资产已在结束后清理，未改动用户设置与画布；Host 路由为新增代码，需重启 DSH 后生效。
+
 ## 第一百七十八轮：画布检查器重命名、图片复制、工作区收起记忆与切换加速（2026-12-25）
 
 - **图片重命名**：`PurImageElement` 新增可选 `title`；右栏「选中」检查器的「重命名」内联编辑，保存时 trim 后写入，空名删除并恢复默认文件名/素材 id；检查器、图片列表、大纲优先显示自定义名称，画布卡片上方绘制标题 pill，随 `.PurStudio` 保存。`fingerprintPurState` 纳入 `title`，改名立即发布；新增 `pur-image-title` 单测并扩充 `pur-rail` 用例。
