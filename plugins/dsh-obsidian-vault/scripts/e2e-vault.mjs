@@ -207,7 +207,7 @@ try {
   await page.locator('[data-plugin="pur-studio"] button').first().click({ force: true })
   await page.waitForTimeout(500)
   const settingsText = await page.locator('[role="dialog"][aria-label="设置"]').innerText()
-  assert.match(settingsText, /在右侧栏显示知识库/)
+  assert.match(settingsText, /在侧边栏显示/)
   assert.match(settingsText, /显示对齐辅助线/)
   assert.match(settingsText, /自动保存间隔/)
   await page.locator('[role="dialog"][aria-label="设置"] button[aria-label="关闭"]').first().click({ force: true })
