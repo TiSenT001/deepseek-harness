@@ -1,0 +1,35 @@
+{
+  "elements": [
+    {
+      "id": "e2e-nested-image-1",
+      "type": "image",
+      "x": 24,
+      "y": 24,
+      "w": 260,
+      "h": 195,
+      "original": "zz-e2e-嵌套图.png",
+      "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAIAAABAJy5dAAABBElEQVR4nLXKwUYgAAAE0Pn1+YCIWCIiYoklliUyEZmIIWKJiFgilujcD8x1eMcH6qCKu/UHdVjF3fqDOqribv1B/ajibv1BHVdxt/6gTqq4W39Qp1XcrT+osyru1h/UeRV36w/qZxV36w/qooq79Qf1q4q79Qd1WcXd+oP6XcXd+oP6U8Xd+oO6quJu/UFdV3G3/qBuqrhbf1C3VdytP6i7Ku7WH9R9FXfrD+qhirv1B5Uq7tYf1GMVd+sP6qmKu/UH9beKu/UH9VzF3fqDeqnibv1BvVZxt/6g3qq4W39Q/6q4W39Q71XcrT+ojyru1h/U/yru1h/UZxV36w/qq4q79f8GLxSwk4pW1BYAAAAASUVORK5CYII=",
+      "rotation": 0,
+      "opacity": 1
+    },
+    {
+      "id": "e2e-nested-text-1",
+      "type": "text",
+      "x": 330,
+      "y": 24,
+      "w": 280,
+      "h": 120,
+      "content": "E2E 嵌套画布",
+      "bgColor": "rgba(45,45,45,0.8)",
+      "color": "#e0e0e0",
+      "fontSize": 14,
+      "rotation": 0,
+      "opacity": 1
+    }
+  ],
+  "viewState": {
+    "offsetX": 120,
+    "offsetY": 120,
+    "scale": 0.75
+  }
+}

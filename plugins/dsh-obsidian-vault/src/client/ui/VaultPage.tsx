@@ -30,6 +30,9 @@ import { useVaultBookmarks } from './useVaultBookmarks.ts'
 import { useVaultCommands } from './useVaultCommands.ts'
 import { useVaultShortcuts } from './useVaultShortcuts.ts'
 import { useVaultTabs } from './useVaultTabs.ts'
+import {
+  createCanvasLinkResolver, resolveCanvasTabsLinks, resolvePanesCanvasLinks,
+} from './pur-canvas-link.ts'
 import { readHostViewMemory, readViewMemory, writeHostViewMemory, writeViewMemory, type ViewMemory, type WorkspaceLayout } from './viewMemory.ts'
 import { WorkspaceLayoutsDialog } from './WorkspaceLayoutsDialog.tsx'
 import { TemplatePickerDialog } from './TemplatePickerDialog.tsx'
@@ -125,6 +128,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const isMarkdown = kind === 'markdown'
   const isCanvas = path !== undefined && isPurCanvasPath(path)
   const { status, tree, tags, note, backlinks, unlinked, error, setError, reload } = useVaultData(path, remembered.current?.root)
+  const resolveCanvasPath = useMemo(() => createCanvasLinkResolver(tree), [tree])
   const t = useMemo(() => createT(lang), [lang])
   // A stale bundle must not render under a newly selected path.
   const activeNote = note !== undefined && note.path === path ? note : undefined
@@ -138,6 +142,12 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     for (const handlers of paneHandlers.current.values()) handlers.clear()
   }, [])
   const onShiftHeading = useHeadingShift({ path: isMarkdown ? path : undefined, reload, setError })
+
+  // Saved workspaces can hold the canonical `Pur画布/<canvas>.PurStudio` link
+  // target; rewrite open tabs once the tree can locate the canvas document.
+  useEffect(() => {
+    mapTabs(tabs => resolveCanvasTabsLinks(tabs, resolveCanvasPath))
+  }, [mapTabs, resolveCanvasPath])
 
   // Restore the page the user left open. The status tells us which vault the
   // record belongs to; a mismatch keeps the first-paint state instead of
@@ -161,7 +171,9 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     }
     if (viewRestored.current) return
     const apply = (memory: ViewMemory, withTabs: boolean): void => {
-      if (withTabs && memory.workspace !== undefined) restoreTabs(panesFromSaved(memory.workspace))
+      if (withTabs && memory.workspace !== undefined) {
+        restoreTabs(resolvePanesCanvasLinks(panesFromSaved(memory.workspace), resolveCanvasPath))
+      }
       if (memory.view !== undefined) setView(memory.view)
       if (memory.rail !== undefined) setRail(railOf(memory.rail))
       if (memory.explorerOpen !== undefined && !treeNarrow) setTreeOpen(memory.explorerOpen)
@@ -169,7 +181,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       if (memory.recent !== undefined) setRecent(memory.recent)
       if (memory.layouts !== undefined) setLayouts(memory.layouts)
       // A legacy record has no workspace and only remembers the active path.
-      if (memory.workspace === undefined && memory.path !== undefined) openPath(memory.path)
+      if (memory.workspace === undefined && memory.path !== undefined) openPath(resolveCanvasPath(memory.path))
     }
     if (local !== undefined) {
       viewRestored.current = true
@@ -187,7 +199,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     return () => {
       cancelled = true
     }
-  }, [openPath, railNarrow, resetTabs, restoreTabs, setRailOpen, setTreeOpen, status, treeNarrow])
+  }, [openPath, railNarrow, resetTabs, resolveCanvasPath, restoreTabs, setRailOpen, setTreeOpen, status, treeNarrow])
 
   // Every visited document joins the recent list; reopening one moves it back
   // to the front instead of duplicating the entry.
@@ -281,11 +293,11 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   }, [activePane, direction, panes, rail, view])
   /** Replace the current arrangement with a saved one. */
   const applyLayout = useCallback((layout: WorkspaceLayout) => {
-    restoreTabs(panesFromSaved(layout.workspace))
+    restoreTabs(resolvePanesCanvasLinks(panesFromSaved(layout.workspace), resolveCanvasPath))
     setView(layout.view)
     setRail(railOf(layout.rail))
     setSourceMode(false)
-  }, [restoreTabs])
+  }, [resolveCanvasPath, restoreTabs])
   const deleteLayout = useCallback((name: string) => {
     setLayouts(previous => previous.filter(item => item.name !== name))
   }, [])
@@ -527,7 +539,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         emptyActions={emptyActions}
         onEmptySearch={openQuick}
         recentPaths={recent}
-        onOpenRecent={openPath}
+        onOpenRecent={(next) => openPath(resolveCanvasPath(next))}
         status={status}
         tabs={tabsApi}
         bookmarks={bookmarks}
@@ -567,26 +579,27 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         onReading={openReading}
         onSource={openEdit}
         onShowNoteView={() => setView('note')}
-        onOpenWithAnchor={(next, nextAnchor) => openPath(next, { anchor: nextAnchor })}
+        onOpenWithAnchor={(next, nextAnchor) => openPath(resolveCanvasPath(next), { anchor: nextAnchor })}
         onCreateNote={(target) => {
           setView('note')
           createTarget(target)
         }}
         onOpenPath={(next, destination) => {
+          const target = resolveCanvasPath(next)
           if (destination === 'right') {
             // The canvas rail previews the target instead of splitting the main
             // area, so the canvas keeps every pane it has.
             if (isCanvas) {
-              openPurPreview(next)
+              openPurPreview(target)
               return
             }
             // Splitting moves the active tab into the new pane, so open first and
             // let the split carry it to the right half.
-            openPath(next, { newTab: true })
+            openPath(target, { newTab: true })
             splitPane('row')
             return
           }
-          openPath(next, destination === 'new-tab' ? { newTab: true } : {})
+          openPath(target, destination === 'new-tab' ? { newTab: true } : {})
         }}
         activeHeading={activeHeading}
         onRail={setRail}
