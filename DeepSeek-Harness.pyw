@@ -36,9 +36,9 @@ WEB_LOG = os.path.join(DSH_DIR, ".dsh-home", "dsh-web.log")
 # 工作区是 C:\Users\Administrator 和 G:\Software\deepseek-harness，而默认 TMP/TEMP
 # 在其内部（AppData\Local\Temp），会触发 "Windows ACL temp root must be outside the
 # workspace" 使所有 pwsh 调用失败。这里把 harness 进程的 TMP/TEMP 指到工作区外的
-# 专用目录（仅影响 harness 及其子进程）：统一放到 G:\Documents\dsh-temp，
-# 和其他应用缓存（Adobe/Redshift Cache 等）归置在一起，且不在任何工作区内。
-DSH_TEMP = r"G:\Documents\dsh-temp"
+# 专用目录（仅影响 harness 及其子进程）：统一放到 G:\Cache\dsh-temp，
+# 和其他应用缓存归置在一起，且不在任何工作区内。
+DSH_TEMP = r"G:\Cache\dsh-temp"
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"

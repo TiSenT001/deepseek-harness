@@ -42,8 +42,10 @@ param(
 $ErrorActionPreference = 'SilentlyContinue'
 
 $Repo = Split-Path $PSScriptRoot -Parent
-$DocumentsDir = [Environment]::GetFolderPath('MyDocuments')
-$OutDir = if ($env:DSH_RESTART_OUT) { $env:DSH_RESTART_OUT } elseif ($DocumentsDir) { Join-Path $DocumentsDir 'dsh-temp' } else { Join-Path (Get-Location) 'dsh-temp' }
+# DSH 临时目录固定在工作区外的 G:\Cache\dsh-temp（Windows ACL 沙箱要求），与启动器一致；
+# 重启日志、URL 和服务器输出也统一落在这里。DSH_RESTART_OUT 只覆盖输出目录。
+$TempDir = 'G:\Cache\dsh-temp'
+$OutDir = if ($env:DSH_RESTART_OUT) { $env:DSH_RESTART_OUT } else { $TempDir }
 $LogFile = Join-Path $OutDir 'dsh-restart.log'
 $UrlFile = Join-Path $OutDir 'dsh-url.txt'
 $nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
@@ -81,6 +83,7 @@ function Get-OldServerProcesses {
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 Write-Log ('restart-dsh start (NoKill=' + [bool]$NoKill + ', DryRun=' + [bool]$DryRun + ', pid=' + $PID + ')')
 
 # 1) 杀掉旧服务器
@@ -116,6 +119,10 @@ Write-Log 'port 3080 free, starting server'
 # 3) 拉起新服务器并等 URL
 $pathParts = @($NodeDir, $PnpmDir) | Where-Object { $_ -ne '' }
 $env:PATH = (@($pathParts) + @($env:PATH)) -join ';'
+# 子进程 TEMP/TMP 指到工作区外（Windows ACL 沙箱要求），不随 DSH_RESTART_OUT 变化；
+# 否则从终端/调度器重启时会落回 C:\Users\...\AppData\Local\Temp。
+$env:TEMP = $TempDir
+$env:TMP = $TempDir
 # GUI 终端默认起在 $TerminalCwd（终端控制器优先读这个变量）
 # 宿主插件 dsh-brain-console 靠 BRAIN_ROOT 定位 .brain（面板的「启动管理器」路由）；
 # 从别的 shell / 调度器重启时这个变量常常不在，统一在脚本里兜住。
@@ -125,6 +132,7 @@ if ($BrainRoot -ne '') {
 }
 if ($TerminalCwd -ne '') { $env:DSH_TERMINAL_CWD = $TerminalCwd }
 Write-Log ('terminal cwd: ' + $env:DSH_TERMINAL_CWD)
+Write-Log ('temp dir: ' + $env:TEMP)
 $url = $null
 for ($try = 1; $try -le 3; $try++) {
   $outLog = Join-Path $OutDir ('dsh-server-out-' + $try + '.log')

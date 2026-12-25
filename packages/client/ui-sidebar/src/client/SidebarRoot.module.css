@@ -880,6 +880,8 @@
 
 .footerActions {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .collapsed .footArea {
@@ -889,6 +891,7 @@
 .collapsed .settingsArea,
 .collapsed .footerActions {
   display: flex;
+  align-items: center;
   justify-content: center;
   width: auto;
 }

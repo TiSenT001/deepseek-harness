@@ -1,0 +1,3 @@
+- insert:
+    - id: rail-conversation-switcher
+      name: '@local/rail-conversation-switcher'
