@@ -74,7 +74,7 @@ export function apply(ctx: ClientContext): void {
   )
 }
 
-function RestartButton({ wide = true }: { readonly wide?: boolean }): JSX.Element {
+function RestartButton({ wide = true }: { readonly wide?: boolean }): ReactNode {
   const [phase, setPhase] = React.useState<Phase>('idle')
   const [note, setNote] = React.useState('')
   const busy = phase === 'busy'
@@ -82,20 +82,14 @@ function RestartButton({ wide = true }: { readonly wide?: boolean }): JSX.Elemen
   const restart = async (): Promise<void> => {
     if (busy) return
     setPhase('busy')
-    setNote(zh() ? '正在检查运行中的对话…' : 'Checking running conversations…')
+    setNote(zh() ? '正在重启 DSH…' : 'Restarting DSH…')
     try {
-      let response: Response | undefined
-      for (let attempt = 0; attempt < 300; attempt += 1) {
-        response = await fetch('/restart/api/restart', {
-          method: 'POST',
-          credentials: 'same-origin',
-          cache: 'no-store',
-        })
-        if (response.status !== 409) break
-        setNote(zh() ? '当前对话仍在运行，结束后自动重启…' : 'A conversation is still running; restarting when it settles…')
-        await sleep(2_000)
-      }
-      if (response === undefined || !response.ok) throw new Error(`HTTP ${response?.status ?? 'unknown'}`)
+      const response = await fetch('/restart/api/restart', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
       setNote(zh() ? '等待服务恢复…' : 'Waiting for the host…')
       const deadline = Date.now() + 1_800_000
       while (Date.now() < deadline) {
