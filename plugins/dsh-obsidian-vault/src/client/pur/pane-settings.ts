@@ -21,7 +21,6 @@ export const DEFAULT_CLIENT_SETTINGS = {
   gridOpacity: 1,
   snapEnabled: true,
   showGuides: true,
-  showInSidebar: false,
   autoSaveEnabled: false,
   autoSaveMinutes: 1,
   snapDistance: 8,
