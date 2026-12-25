@@ -25,6 +25,17 @@ if (Test-Path -LiteralPath $machineEnv) { . $machineEnv }
 if ([string]::IsNullOrWhiteSpace($DshHome)) { $DshHome = Join-Path $RepoRoot '.dsh-home' }
 $env:DSH_HOME = $DshHome
 if ($Vault) { $env:OBSIDIAN_VAULT = $Vault }
+if ([string]::IsNullOrWhiteSpace($env:DSH_TEMP)) {
+  $repoDrive = [System.IO.Path]::GetPathRoot($RepoRoot)
+  $userDrive = [System.IO.Path]::GetPathRoot([Environment]::GetFolderPath('UserProfile'))
+  if (-not [string]::IsNullOrWhiteSpace($repoDrive) -and $repoDrive -ne $userDrive) {
+    $env:DSH_TEMP = Join-Path $repoDrive 'Cache\dsh-temp'
+  } else {
+    $commonData = [Environment]::GetFolderPath('CommonApplicationData')
+    if ([string]::IsNullOrWhiteSpace($commonData)) { $commonData = $env:ProgramData }
+    $env:DSH_TEMP = Join-Path $commonData 'dsh-temp'
+  }
+}
 
 New-Item -ItemType Directory -Force -Path $DshHome | Out-Null
 $log = Join-Path $DshHome 'dsh-web.log'
@@ -69,8 +80,9 @@ if ([string]::IsNullOrWhiteSpace($env:DEEPSEEK_API_KEY)) {
 }
 
 # The server's TEMP/TMP must be outside the workspace for the Windows ACL
-# sandbox; keep it in the shared cache directory used by the desktop launcher.
-$TempDir = 'G:\Cache\dsh-temp'
+# sandbox. machine.env.ps1 sets DSH_TEMP; the fallback derives a path from the
+# checkout and user-profile drives.
+$TempDir = $env:DSH_TEMP
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 $env:TEMP = $TempDir
 $env:TMP = $TempDir

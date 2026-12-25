@@ -17,15 +17,16 @@
 """
 import os
 import re
+import shutil
 import time
 import subprocess
 import traceback
 import winreg
 
-DSH_DIR = r"G:\Software\deepseek-harness"
+DSH_DIR = os.path.dirname(os.path.abspath(__file__))
 URL = "http://127.0.0.1:3080"
 NPM_BIN = os.path.expandvars(r"%APPDATA%\npm")
-NODE_DIR = r"G:\Software\Node"
+NODE_DIR = os.path.dirname(shutil.which("node") or "")
 LOG = os.path.join(DSH_DIR, "launcher.log")
 # launch token 落盘位置：服务已跑时拿不到新 token，从这里复用（token 在服务重启前一直有效）。
 TOKEN_FILE = os.path.join(DSH_DIR, ".dsh-home", "dsh_web_token.txt")
@@ -33,12 +34,13 @@ TOKEN_FILE = os.path.join(DSH_DIR, ".dsh-home", "dsh_web_token.txt")
 WEB_LOG = os.path.join(DSH_DIR, ".dsh-home", "dsh-web.log")
 
 # Windows ACL 沙箱要求平台临时目录（os.tmpdir()）位于会话工作区之外：
-# 工作区是 C:\Users\Administrator 和 G:\Software\deepseek-harness，而默认 TMP/TEMP
+# 会话工作区通常包含用户目录和仓库，而默认 TMP/TEMP
 # 在其内部（AppData\Local\Temp），会触发 "Windows ACL temp root must be outside the
 # workspace" 使所有 pwsh 调用失败。这里把 harness 进程的 TMP/TEMP 指到工作区外的
-# 专用目录（仅影响 harness 及其子进程）：统一放到 G:\Cache\dsh-temp，
-# 和其他应用缓存归置在一起，且不在任何工作区内。
-DSH_TEMP = r"G:\Cache\dsh-temp"
+# 专用目录（仅影响 harness 及其子进程）：默认放在仓库所在盘的 Cache\dsh-temp，
+# 可用 DSH_TEMP 覆盖，且不在任何工作区内。
+DRIVE_ROOT = os.path.splitdrive(DSH_DIR)[0] + os.sep
+DSH_TEMP = os.environ.get("DSH_TEMP", "").strip() or os.path.join(DRIVE_ROOT, "Cache", "dsh-temp")
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
@@ -179,7 +181,7 @@ def main():
         auth_url = None
         if not server_up():
             env = os.environ.copy()
-            paths = [NPM_BIN, NODE_DIR]
+            paths = [path for path in (NPM_BIN, NODE_DIR) if path]
             cur = env.get("PATH", "")
             if cur:
                 paths.append(cur)
@@ -191,15 +193,15 @@ def main():
                 os.makedirs(DSH_TEMP, exist_ok=True)
                 env["TMP"] = DSH_TEMP
                 env["TEMP"] = DSH_TEMP
+                env["DSH_TEMP"] = DSH_TEMP
             except Exception:
                 log("warning: could not prepare DSH_TEMP=%s" % DSH_TEMP)
 
-            # 兜底注入 DSH_HOME：用户数据根指到 harness 目录下（G:\Software\deepseek-harness\.dsh-home），
+            # 兜底注入 DSH_HOME：优先环境变量/用户注册表，否则指到仓库的 .dsh-home，
             # 使工作区/会话/设置全部归到 harness 目录统一管理。
             if not env.get("DSH_HOME"):
                 k = user_env("DSH_HOME")
-                if k:
-                    env["DSH_HOME"] = k
+                env["DSH_HOME"] = k if k else os.path.join(DSH_DIR, ".dsh-home")
 
             # 兜底注入 API key：父进程环境可能过期，从注册表读
             if not env.get("DEEPSEEK_API_KEY"):
@@ -241,10 +243,10 @@ def main():
             # 每次启动后在后台异步清理 pnpm store 孤儿包（不阻塞启动；
             # prune 只删无引用内容，不影响现有依赖，详见 pnpm-store-prune.ps1）。
             try:
-                if os.path.exists(r"G:\Software\pnpm-store-prune.ps1"):
+                prune_script = os.path.join(os.path.dirname(DSH_DIR), "pnpm-store-prune.ps1")
+                if os.path.exists(prune_script):
                     subprocess.Popen(
-                        "powershell -NoProfile -ExecutionPolicy Bypass -File "
-                        + r'"G:\Software\pnpm-store-prune.ps1"',
+                        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", prune_script],
                         creationflags=CREATE_NO_WINDOW,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,

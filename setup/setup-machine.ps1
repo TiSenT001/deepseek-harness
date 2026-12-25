@@ -4,10 +4,10 @@
   local plugins, the web profile, and a portable launcher.
 
 .DESCRIPTION
-  Everything machine-specific (vault path, terminal cwd, LSP directory) lives in
-  setup\machine.env.ps1 or in the generated profile; nothing in the repository
-  hardcodes a drive letter. Run this once after cloning and checking out the
-  feature branch.
+  Everything machine-specific (vault path, brain root, LSP directory, and
+  TEMP/TMP) lives in setup\machine.env.ps1 or in the generated profile; the
+  provisioning and launch scripts derive remaining paths from the checkout.
+  Run this once after cloning and checking out the feature branch.
 
 .PARAMETER Vault
   Absolute path of the Obsidian vault. Defaults to $env:OBSIDIAN_VAULT.
@@ -15,11 +15,19 @@
 .PARAMETER DshHome
   DSH home directory. Defaults to <repo>\.dsh-home so the checkout is self-contained.
 
+.PARAMETER TempDir
+  Server TEMP/TMP directory outside the repository and user profile. Defaults to
+  $env:DSH_TEMP, otherwise <repo drive>\Cache\dsh-temp (or ProgramData when the
+  repository and user profile share a drive).
+
 .PARAMETER LspDir
   Optional directory holding the LSP language servers. Omit to skip the LSP rows.
 
 .PARAMETER SkipInstall
   Do not run pnpm install in the repository or the profile.
+
+.PARAMETER SkipBuild
+  Do not build repository artifacts or local plugin bundles.
 
 .PARAMETER SkipSidebar
   Do not clone or patch dsh-better-sidebar.
@@ -37,11 +45,13 @@
 param(
   [string]$Vault = $env:OBSIDIAN_VAULT,
   [string]$DshHome,
+  [string]$TempDir = $env:DSH_TEMP,
   [string]$LspDir = $env:DSH_LSP_DIR,
   [string]$BrainRoot = $env:BRAIN_ROOT,
   [string]$BrainPythonw = $env:BRAIN_PYTHONW,
   [string]$Profile = 'web',
   [switch]$SkipInstall,
+  [switch]$SkipBuild,
   [switch]$SkipSidebar,
   [switch]$Force,
   [switch]$Shortcut,
@@ -56,7 +66,20 @@ if ([string]::IsNullOrWhiteSpace($DshHome)) { $DshHome = Join-Path $RepoRoot '.d
 $ProfileDir = Join-Path $DshHome "profiles\$Profile"
 $BetterSidebar = Join-Path $RepoRoot 'plugins\dsh-better-sidebar-src'
 $SidebarRepo = 'https://github.com/omdsh-dev/DSH-better-sidebar.git'
+$SidebarVersion = '0.34.0-alpha.4'
 $SidebarCommit = '168ac3443194e1e65f6e84fa17e489455cdd1b95'
+if ([string]::IsNullOrWhiteSpace($TempDir)) {
+  $repoDrive = [System.IO.Path]::GetPathRoot($RepoRoot)
+  $userDrive = [System.IO.Path]::GetPathRoot([Environment]::GetFolderPath('UserProfile'))
+  if (-not [string]::IsNullOrWhiteSpace($repoDrive) -and $repoDrive -ne $userDrive) {
+    $TempDir = Join-Path $repoDrive 'Cache\dsh-temp'
+  } else {
+    $commonData = [Environment]::GetFolderPath('CommonApplicationData')
+    if ([string]::IsNullOrWhiteSpace($commonData)) { $commonData = $env:ProgramData }
+    $TempDir = Join-Path $commonData 'dsh-temp'
+  }
+}
+$TempDir = [System.IO.Path]::GetFullPath($TempDir)
 
 function Step([string]$message) { Write-Host "`n== $message" -ForegroundColor Cyan }
 function Info([string]$message) { Write-Host "   $message" }
@@ -76,6 +99,13 @@ function Get-RelativePath([string]$fromDir, [string]$toPath) {
   $to = New-Object Uri (($toPath.TrimEnd('\') + '\'))
   return [Uri]::UnescapeDataString($from.MakeRelativeUri($to).ToString()).Replace('/', '\')
 }
+function Test-PathWithin([string]$candidate, [string]$root) {
+  if ([string]::IsNullOrWhiteSpace($root)) { return $false }
+  $trimmedRoot = [System.IO.Path]::GetFullPath($root).TrimEnd('\', '/')
+  $trimmedCandidate = [System.IO.Path]::GetFullPath($candidate).TrimEnd('\', '/')
+  return $trimmedCandidate.Equals($trimmedRoot, [StringComparison]::OrdinalIgnoreCase) `
+    -or $trimmedCandidate.StartsWith($trimmedRoot + '\', [StringComparison]::OrdinalIgnoreCase)
+}
 function Invoke-Action([string]$description, [scriptblock]$action) {
   if ($DryRun) { Info "[dry-run] $description"; return }
   Info $description
@@ -92,21 +122,49 @@ if (-not $Vault) { Fail 'No vault path. Pass -Vault "D:\path\to\vault" or set OB
 if (-not (Test-Path -LiteralPath $Vault)) { Fail "Vault does not exist: $Vault" }
 if ([string]::IsNullOrWhiteSpace($BrainRoot)) { $BrainRoot = Join-Path $Vault '.brain' }
 $nodeVersion = (& node --version).TrimStart('v')
-if ([int]($nodeVersion.Split('.')[0]) -lt 24) { Warn "Node $nodeVersion is old; dsh expects >= 24.9." }
+$nodeMatch = [regex]::Match($nodeVersion, '^(\d+)\.(\d+)\.(\d+)')
+if ($nodeMatch.Success) {
+  $nodeMajor = [int]$nodeMatch.Groups[1].Value
+  $nodeMinor = [int]$nodeMatch.Groups[2].Value
+  $nodePatch = [int]$nodeMatch.Groups[3].Value
+  $nodeSupported = ($nodeMajor -eq 24 -and ($nodeMinor -gt 22 -or ($nodeMinor -eq 22 -and $nodePatch -ge 3))) `
+    -or ($nodeMajor -ge 26 -and ($nodeMajor -gt 26 -or $nodeMinor -gt 13 -or ($nodeMinor -eq 13 -and $nodePatch -ge 1)))
+  if (-not $nodeSupported) {
+    Warn "Node $nodeVersion does not satisfy ^24.22.3 || >=26.13.1; pnpm will warn and builds may fail."
+  }
+}
+if (Test-PathWithin -candidate $TempDir -root $RepoRoot) { Fail "TempDir must be outside the repository: $TempDir (pass -TempDir with another path)." }
+$userProfile = [Environment]::GetFolderPath('UserProfile')
+if (Test-PathWithin -candidate $TempDir -root $userProfile) { Fail "TempDir must be outside the user profile: $TempDir (pass -TempDir with another path)." }
+if (Test-PathWithin -candidate $TempDir -root $DshHome) { Fail "TempDir must be outside DSH_HOME: $TempDir (pass -TempDir with another path)." }
 
 $branch = (& git -C $RepoRoot rev-parse --abbrev-ref HEAD).Trim()
 Info "repository: $RepoRoot"
 Info "branch:     $branch"
 Info "vault:      $Vault"
 Info "DSH home:   $DshHome"
+Info "temp dir:   $TempDir"
 if ($branch -notmatch '^master(-[a-z0-9-]+)*$') {
   Warn "This checkout is on '$branch', which is not a plugin branch (master or master-<plugin>); local plugin work may be missing."
+}
+
+Step 'Temporary directory'
+Invoke-Action "create temp directory $TempDir" { New-Item -ItemType Directory -Force -Path $TempDir | Out-Null }
+if (-not $DryRun) {
+  $env:DSH_TEMP = $TempDir
+  $env:TEMP = $TempDir
+  $env:TMP = $TempDir
 }
 
 Step 'Repository dependencies'
 if (-not $SkipInstall) {
   Invoke-Action 'pnpm install (repository)' { Push-Location $RepoRoot; try { pnpm install } finally { Pop-Location } }
 } else { Info 'skipped (-SkipInstall)' }
+
+Step 'Workspace build'
+if (-not $SkipBuild) {
+  Invoke-Action 'pnpm run build:artifacts (repository)' { Push-Location $RepoRoot; try { pnpm run build:artifacts } finally { Pop-Location } }
+} else { Info 'skipped (-SkipBuild)' }
 
 Step 'Local plugin builds'
 # lib/ is git-ignored: a fresh checkout (or an upgraded one) has no plugin
@@ -122,15 +180,32 @@ if (Test-Path -LiteralPath $pluginRoot) {
     if (-not (Test-Path -LiteralPath $manifest)) { continue }
     $package = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
     if ($package.name -eq 'dsh-better-sidebar') { continue }
-    if ($null -eq $package.scripts -or $null -eq $package.scripts.build) { continue }
-    if (-not $SkipInstall) {
+    $packScript = Join-Path $plugin.FullName 'pack.ps1'
+    $hasPack = Test-Path -LiteralPath $packScript
+    $scriptsProperty = $package.PSObject.Properties['scripts']
+    $buildProperty = if ($null -ne $scriptsProperty -and $null -ne $scriptsProperty.Value) {
+      $scriptsProperty.Value.PSObject.Properties['build']
+    } else { $null }
+    $hasDependencies = ($package.PSObject.Properties['dependencies'] -and @($package.dependencies.PSObject.Properties).Count -gt 0) `
+      -or ($package.PSObject.Properties['devDependencies'] -and @($package.devDependencies.PSObject.Properties).Count -gt 0)
+    if (-not $buildProperty -and -not $hasPack -and -not $hasDependencies) { continue }
+    if (-not $SkipInstall -and ($buildProperty -or $hasPack -or $hasDependencies)) {
       Invoke-Action "pnpm install ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm install } finally { Pop-Location } }
     }
-    Invoke-Action "pnpm run build ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm run build } finally { Pop-Location } }
+    if ($SkipBuild) { continue }
+    if ($null -ne $buildProperty) {
+      Invoke-Action "pnpm run build ($($plugin.Name))" { Push-Location $plugin.FullName; try { pnpm run build } finally { Pop-Location } }
+    } elseif ($hasPack) {
+      Invoke-Action "pack ($($plugin.Name))" {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $packScript
+        if ($LASTEXITCODE -ne 0) { throw "pack.ps1 failed for $($plugin.Name)" }
+      }
+    }
   }
 } else { Info 'no plugins directory' }
 
 Step 'Third-party plugin: dsh-better-sidebar'
+Info "target: dsh-better-sidebar $SidebarVersion @ $SidebarCommit"
 if (-not $SkipSidebar) {
   if (-not (Test-Path (Join-Path $BetterSidebar '.git'))) {
     Invoke-Action "clone $SidebarRepo" { & git clone $SidebarRepo $BetterSidebar }
@@ -250,6 +325,7 @@ $envFile = Join-Path $PSScriptRoot 'machine.env.ps1'
 Invoke-Action "write $envFile" {
   $lines = @('# Generated by setup-machine.ps1; safe to edit and delete.', "`$env:OBSIDIAN_VAULT = '$($Vault.Replace("'", "''"))'")
   $lines += "`$env:BRAIN_ROOT = '$($BrainRoot.Replace("'", "''"))'"
+  $lines += "`$env:DSH_TEMP = '$($TempDir.Replace("'", "''"))'"
   if ($BrainPythonw) { $lines += "`$env:BRAIN_PYTHONW = '$($BrainPythonw.Replace("'", "''"))'" }
   if ($LspDir) { $lines += "`$env:DSH_LSP_DIR = '$($LspDir.Replace("'", "''"))'" }
   Write-Utf8Bom $envFile (($lines -join "`r`n") + "`r`n")
@@ -284,6 +360,7 @@ Info '  OBSIDIAN_VAULT        vault path (also written into the profile)'
 Info '  BRAIN_ROOT            TiSenT brain directory (defaults to <vault>\.brain)'
 Info '  BRAIN_PYTHONW         pythonw.exe used to launch the brain manager (optional)'
 Info '  DSH_LSP_DIR           LSP servers directory (optional)'
+Info '  DSH_TEMP              TEMP/TMP directory outside the repository and user profile'
 Info '  DSH_HOME              defaults to <repo>\.dsh-home in start-dsh.ps1'
 Info '  DEEPSEEK_API_KEY      or sign in through the GUI account panel'
 Info '  ANTHROPIC_AUTH_TOKEN  optional, for the Claude Code subagent'

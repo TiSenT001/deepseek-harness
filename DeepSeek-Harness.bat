@@ -2,22 +2,24 @@
 setlocal enabledelayedexpansion
 rem ============================================================
 rem  DeepSeek Harness - Desktop Launcher
-rem  Double-click to open dsh in a standalone window (Edge app mode).
+rem  Double-click to open dsh in the default browser.
 rem ============================================================
 
-set "DSH_DIR=G:\Software\deepseek-harness"
+for %%I in ("%~dp0.") do set "DSH_DIR=%%~fI"
 set "URL=http://127.0.0.1:3080"
 set "NPM_BIN=%APPDATA%\npm"
 set "CHROME=C:\Program Files\Google\Chrome\Application\chrome.exe"
 set "EDGE=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+if not defined DSH_HOME set "DSH_HOME=%DSH_DIR%\.dsh-home"
 
 rem Ensure pnpm and node are reachable (new terminal may not have refreshed PATH)
-set "PATH=%NPM_BIN%;G:\Software\Node;%PATH%"
+set "PATH=%NPM_BIN%;%PATH%"
 
 rem Keep the server's TEMP/TMP outside the workspace (Windows ACL sandbox
 rem requirement), matching DeepSeek-Harness.pyw and scripts\restart-dsh.ps1.
-set "TEMP=G:\Cache\dsh-temp"
-set "TMP=G:\Cache\dsh-temp"
+if not defined DSH_TEMP set "DSH_TEMP=%~d0\Cache\dsh-temp"
+set "TEMP=%DSH_TEMP%"
+set "TMP=%DSH_TEMP%"
 if not exist "%TEMP%" mkdir "%TEMP%"
 
 rem --- 1. If the server is already running, skip straight to opening ---
@@ -25,7 +27,7 @@ powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri '%URL%' -UseBa
 if "%errorlevel%"=="0" goto open
 
 rem --- 2. Start dsh web in a minimized background window ---
-start "DeepSeek Harness Server" /min cmd /c "cd /d %DSH_DIR% && pnpm dsh web"
+start "DeepSeek Harness Server" /min /D "%DSH_DIR%" cmd /c "pnpm dsh web"
 
 rem --- 3. Wait for the server to be ready (up to ~40s) ---
 set /a tries=0
