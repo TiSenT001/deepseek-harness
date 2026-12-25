@@ -45,12 +45,14 @@ window.__ModuleLoader__.load({
       cancel: '取消',
       delete: '删除',
       archive: '归档',
-      confirmDeleteWorkspace: '删除工作区“{title}”？会话和文件不会被删除。',
-      confirmArchiveConversation: '归档对话“{title}”？归档后可在侧栏的已归档中恢复。',
+      confirmDeleteWorkspace: '删除此工作区？会话和文件不会被删除。',
+      confirmArchiveConversation: '归档此对话？可在已归档中恢复。',
       nameRequired: '请输入名称',
+      namePlaceholder: '输入名称',
       actionFailed: '操作失败',
       workspaceEmpty: '暂无对话',
       archiveBlocked: '该对话仍在运行，请先停止后再归档',
+      triggerUnread: '切换会话（{count} 个未读）',
     }
 
     const en = {
@@ -85,12 +87,14 @@ window.__ModuleLoader__.load({
       cancel: 'Cancel',
       delete: 'Delete',
       archive: 'Archive',
-      confirmDeleteWorkspace: 'Delete workspace "{title}"? Conversations and files are kept.',
-      confirmArchiveConversation: 'Archive conversation "{title}"? You can restore it from the archived list.',
+      confirmDeleteWorkspace: 'Delete this workspace? Conversations and files are kept.',
+      confirmArchiveConversation: 'Archive this conversation? You can restore it from the archived list.',
       nameRequired: 'Enter a name',
+      namePlaceholder: 'Enter a name',
       actionFailed: 'Action failed',
       workspaceEmpty: 'No conversations yet',
       archiveBlocked: 'This conversation is still running; stop it before archiving.',
+      triggerUnread: 'Switch conversation ({count} unread)',
     }
 
     const CSS = `
@@ -104,6 +108,7 @@ window.__ModuleLoader__.load({
   height: 36px;
 }
 .rcs-trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -122,6 +127,18 @@ window.__ModuleLoader__.load({
 }
 .rcs-trigger[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 .rcs-trigger svg { display: block; }
+.rcs-unread-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 1.5px var(--dsw-specific-sidebar-fill);
+  pointer-events: none;
+}
 .rcs-trigger:focus-visible,
 .rcs-row:focus-visible,
 .rcs-group-head:focus-visible,
@@ -131,6 +148,8 @@ window.__ModuleLoader__.load({
 .rcs-new:focus-visible,
 .rcs-icon-button:focus-visible,
 .rcs-test:focus-visible,
+.rcs-inline-input:focus-visible,
+.rcs-inline-button:focus-visible,
 .rcs-search:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: -2px;
@@ -603,6 +622,66 @@ window.__ModuleLoader__.load({
 .rcs-form-error {
   font-size: 11px;
   line-height: 16px;
+  color: var(--dsw-alias-state-error-primary);
+}
+.rcs-inline-area {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+.rcs-inline-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.rcs-inline-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.rcs-inline-input::placeholder { color: var(--dsw-alias-label-tertiary); }
+.rcs-inline-button {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rcs-inline-button:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) {
+  .rcs-inline-button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.rcs-inline-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+.rcs-inline-error {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 14px;
   color: var(--dsw-alias-state-error-primary);
 }
 `
@@ -1145,6 +1224,13 @@ window.__ModuleLoader__.load({
       }
       allRows.sort((left, right) => right.updatedAt - left.updatedAt
         || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
+      let unreadCount = 0
+      for (const row of allRows) {
+        if (row.status !== undefined && row.status !== null && row.status.completionUnread === true) {
+          unreadCount += 1
+        }
+      }
+      const triggerLabel = unreadCount > 0 ? t('triggerUnread', { count: unreadCount }) : t('trigger')
       const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
       const groups = []
       for (const workspace of workspaceGroups) {
@@ -1300,6 +1386,154 @@ window.__ModuleLoader__.load({
         setSound((current) => ({ ...current, ...patch }))
       }
 
+      const renderInlineEditor = () => h('form', { className: 'rcs-inline-area', onSubmit: submitEditor },
+        h('div', { className: 'rcs-inline-row' },
+          h('input', {
+            ref: editorInputRef,
+            className: 'rcs-inline-input',
+            type: 'text',
+            value: editor.value,
+            placeholder: t('namePlaceholder'),
+            'aria-label': t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation'),
+            disabled: editor.busy,
+            onChange: (event) => {
+              const value = event.target.value
+              setEditor((current) => current === null ? null : { ...current, value, error: null })
+            },
+          }),
+          h('button', {
+            type: 'submit',
+            className: 'rcs-inline-button',
+            disabled: editor.busy || editor.value.trim().length === 0,
+          }, t('save')),
+          h('button', {
+            type: 'button',
+            className: 'rcs-inline-button',
+            disabled: editor.busy,
+            onClick: () => setEditor(null),
+          }, t('cancel')),
+        ),
+        editor.error !== null && editor.error !== undefined
+          ? h('div', { className: 'rcs-inline-error', role: 'alert' }, editor.error)
+          : null,
+      )
+
+      const renderInlineConfirm = () => h('form', { className: 'rcs-inline-area', onSubmit: submitConfirm },
+        h('div', { className: 'rcs-inline-row' },
+          h('span', { className: 'rcs-inline-text' },
+            confirm.kind === 'workspace' ? t('confirmDeleteWorkspace') : t('confirmArchiveConversation')),
+          h('button', {
+            type: 'button',
+            className: 'rcs-inline-button',
+            disabled: confirm.busy,
+            onClick: () => setConfirm(null),
+          }, t('cancel')),
+          h('button', {
+            type: 'submit',
+            className: 'rcs-inline-button',
+            disabled: confirm.busy,
+          }, t(confirm.kind === 'workspace' ? 'delete' : 'archive')),
+        ),
+        confirm.error !== null && confirm.error !== undefined
+          ? h('div', { className: 'rcs-inline-error', role: 'alert' }, confirm.error)
+          : null,
+      )
+
+      const renderGroupHeader = (group, groupDomId) => {
+        if (editor !== null && editor.kind === 'workspace' && editor.id === group.workspaceId) return renderInlineEditor()
+        if (confirm !== null && confirm.kind === 'workspace' && confirm.id === group.workspaceId) return renderInlineConfirm()
+        return h(React.Fragment, null,
+          h('button', {
+            type: 'button',
+            className: 'rcs-group-head',
+            'aria-expanded': !group.collapsed,
+            'aria-controls': group.collapsed ? undefined : groupDomId,
+            onClick: () => toggleGroup(group.key),
+          },
+            h(GroupChevron, { collapsed: group.collapsed }),
+            h('span', { className: 'rcs-group-title' }, group.title),
+            h('span', { className: 'rcs-group-count' }, String(group.rows.length)),
+          ),
+          group.workspaceId === undefined
+            ? null
+            : h('button', {
+              type: 'button',
+              className: 'rcs-group-new',
+              'aria-label': t('newInWorkspace', { workspace: group.title }),
+              title: t('newInWorkspace', { workspace: group.title }),
+              onClick: () => startConversation(group.workspaceId),
+            }, h(PlusIcon)),
+          group.workspaceId === undefined
+            ? null
+            : h('div', { className: 'rcs-group-actions' },
+              h('button', {
+                type: 'button',
+                className: 'rcs-group-action',
+                'aria-label': t('renameWorkspace'),
+                title: t('renameWorkspace'),
+                onClick: () => openRename('workspace', group.workspaceId, group.rawTitle.trim() || group.title),
+              }, h(PencilIcon)),
+              h('button', {
+                type: 'button',
+                className: 'rcs-group-action',
+                'aria-label': t('deleteWorkspace'),
+                title: t('deleteWorkspace'),
+                onClick: () => askConfirm('workspace', group.workspaceId, group.title),
+              }, h(TrashIcon)),
+            ),
+        )
+      }
+
+      const renderSessionRow = (row, state, isActive) => {
+        if (editor !== null && editor.kind === 'session' && editor.id === row.id) return renderInlineEditor()
+        if (confirm !== null && confirm.kind === 'session' && confirm.id === row.id) return renderInlineConfirm()
+        return h(React.Fragment, null,
+          h('button', {
+            type: 'button',
+            ref: isActive ? activeRowRef : undefined,
+            className: 'rcs-row',
+            'data-current': row.isCurrent ? '' : undefined,
+            'aria-current': row.isCurrent ? 'true' : undefined,
+            onMouseEnter: () => setActiveId(row.id),
+            onFocus: () => setActiveId(row.id),
+            onClick: () => selectRow(row.id),
+          },
+          h('span', { className: 'rcs-row-text' },
+            h('span', { className: 'rcs-row-title' }, row.title),
+            h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
+          ),
+          h('span', { className: 'rcs-row-tail' },
+            state === null
+              ? null
+              : h('span', { className: 'rcs-state', 'data-kind': state.kind },
+                t(state.key === 'blocked' ? 'blocked'
+                  : state.key === 'running' ? 'running'
+                    : state.key === 'failed' ? 'failed' : 'unread'),
+              ),
+            row.isCurrent
+              ? h('span', { className: 'rcs-current' }, t('current'))
+              : null,
+          ),
+          ),
+          h('div', { className: 'rcs-row-actions' },
+            h('button', {
+              type: 'button',
+              className: 'rcs-row-action',
+              'aria-label': t('renameConversation'),
+              title: t('renameConversation'),
+              onClick: () => openRename('session', row.id, row.rawTitle.trim()),
+            }, h(PencilIcon)),
+            h('button', {
+              type: 'button',
+              className: 'rcs-row-action',
+              'aria-label': t('archiveConversation'),
+              title: t('archiveConversation'),
+              onClick: () => askConfirm('session', row.id, row.title),
+            }, h(ArchiveIcon)),
+          ),
+        )
+      }
+
       if (wide) return null
 
       const panel = open && anchor !== null && h('section', {
@@ -1341,61 +1575,6 @@ window.__ModuleLoader__.load({
         ),
       ),
       notice !== null ? h('div', { className: 'rcs-notice', role: 'alert' }, notice) : null,
-      editor !== null ? h('form', { className: 'rcs-form', onSubmit: submitEditor },
-        h('div', { className: 'rcs-form-label' },
-          t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation')),
-        h('div', { className: 'rcs-form-row' },
-          h('input', {
-            ref: editorInputRef,
-            className: 'rcs-search',
-            type: 'text',
-            value: editor.value,
-            placeholder: t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation'),
-            'aria-label': t(editor.kind === 'workspace' ? 'renameWorkspace' : 'renameConversation'),
-            disabled: editor.busy,
-            onChange: (event) => {
-              const value = event.target.value
-              setEditor((current) => current === null ? null : { ...current, value, error: null })
-            },
-          }),
-          h('button', {
-            type: 'submit',
-            className: 'rcs-test',
-            disabled: editor.busy || editor.value.trim().length === 0,
-          }, t('save')),
-          h('button', {
-            type: 'button',
-            className: 'rcs-test',
-            disabled: editor.busy,
-            onClick: () => setEditor(null),
-          }, t('cancel')),
-        ),
-        editor.error !== null && editor.error !== undefined
-          ? h('div', { className: 'rcs-form-error', role: 'alert' }, editor.error)
-          : null,
-      ) : null,
-      confirm !== null ? h('form', { className: 'rcs-form', onSubmit: submitConfirm },
-        h('div', { className: 'rcs-form-message' },
-          confirm.kind === 'workspace'
-            ? t('confirmDeleteWorkspace', { title: confirm.title })
-            : t('confirmArchiveConversation', { title: confirm.title })),
-        h('div', { className: 'rcs-form-row rcs-form-actions' },
-          h('button', {
-            type: 'button',
-            className: 'rcs-test',
-            disabled: confirm.busy,
-            onClick: () => setConfirm(null),
-          }, t('cancel')),
-          h('button', {
-            type: 'submit',
-            className: 'rcs-test',
-            disabled: confirm.busy,
-          }, t(confirm.kind === 'workspace' ? 'delete' : 'archive')),
-        ),
-        confirm.error !== null && confirm.error !== undefined
-          ? h('div', { className: 'rcs-form-error', role: 'alert' }, confirm.error)
-          : null,
-      ) : null,
       h('div', { className: 'rcs-search-wrap' },
         h('input', {
           ref: inputRef,
@@ -1410,15 +1589,17 @@ window.__ModuleLoader__.load({
           onChange: (event) => {
             setQuery(event.target.value)
             setActiveId(null)
+            setEditor(null)
+            setConfirm(null)
           },
         }),
       ),
       h('div', { className: 'rcs-list' },
         sessions.phase !== 'ready' || workspaces.phase !== 'ready'
           ? h('p', { className: 'rcs-note' }, t('loading'))
-          : filteredGroups.length === 0
-            ? h('p', { className: 'rcs-note' }, terms.length === 0 ? t('empty') : t('noMatches'))
-            : visibleGroups.map((group, groupIndex) => {
+            : filteredGroups.length === 0
+              ? h('p', { className: 'rcs-note' }, terms.length === 0 ? t('empty') : t('noMatches'))
+              : visibleGroups.map((group, groupIndex) => {
                 const groupDomId = `${panelId}-group-${groupIndex}`
                 return h('div', {
                   key: group.key,
@@ -1426,46 +1607,7 @@ window.__ModuleLoader__.load({
                   role: 'group',
                   'aria-label': group.title,
                 },
-                  h('div', { className: 'rcs-group-head-row' },
-                    h('button', {
-                      type: 'button',
-                      className: 'rcs-group-head',
-                      'aria-expanded': !group.collapsed,
-                      'aria-controls': group.collapsed ? undefined : groupDomId,
-                      onClick: () => toggleGroup(group.key),
-                    },
-                      h(GroupChevron, { collapsed: group.collapsed }),
-                      h('span', { className: 'rcs-group-title' }, group.title),
-                      h('span', { className: 'rcs-group-count' }, String(group.rows.length)),
-                    ),
-                    group.workspaceId === undefined
-                      ? null
-                      : h('button', {
-                        type: 'button',
-                        className: 'rcs-group-new',
-                        'aria-label': t('newInWorkspace', { workspace: group.title }),
-                        title: t('newInWorkspace', { workspace: group.title }),
-                        onClick: () => startConversation(group.workspaceId),
-                      }, h(PlusIcon)),
-                    group.workspaceId === undefined
-                      ? null
-                      : h('div', { className: 'rcs-group-actions' },
-                        h('button', {
-                          type: 'button',
-                          className: 'rcs-group-action',
-                          'aria-label': t('renameWorkspace'),
-                          title: t('renameWorkspace'),
-                          onClick: () => openRename('workspace', group.workspaceId, group.rawTitle.trim() || group.title),
-                        }, h(PencilIcon)),
-                        h('button', {
-                          type: 'button',
-                          className: 'rcs-group-action',
-                          'aria-label': t('deleteWorkspace'),
-                          title: t('deleteWorkspace'),
-                          onClick: () => askConfirm('workspace', group.workspaceId, group.title),
-                        }, h(TrashIcon)),
-                      ),
-                  ),
+                  h('div', { className: 'rcs-group-head-row' }, renderGroupHeader(group, groupDomId)),
                   group.collapsed
                     ? null
                     : h('div', { id: groupDomId, className: 'rcs-group-body' },
@@ -1479,51 +1621,7 @@ window.__ModuleLoader__.load({
                             className: 'rcs-row-wrap',
                             'data-state': state === null ? undefined : state.kind,
                             'data-active': isActive ? '' : undefined,
-                          },
-                            h('button', {
-                              type: 'button',
-                              ref: isActive ? activeRowRef : undefined,
-                              className: 'rcs-row',
-                              'data-current': row.isCurrent ? '' : undefined,
-                              'aria-current': row.isCurrent ? 'true' : undefined,
-                              onMouseEnter: () => setActiveId(row.id),
-                              onFocus: () => setActiveId(row.id),
-                              onClick: () => selectRow(row.id),
-                            },
-                            h('span', { className: 'rcs-row-text' },
-                              h('span', { className: 'rcs-row-title' }, row.title),
-                              h('span', { className: 'rcs-row-sub', title: row.cwd || row.subtitle }, row.subtitle),
-                            ),
-                            h('span', { className: 'rcs-row-tail' },
-                              state === null
-                                ? null
-                                : h('span', { className: 'rcs-state', 'data-kind': state.kind },
-                                  t(state.key === 'blocked' ? 'blocked'
-                                    : state.key === 'running' ? 'running'
-                                      : state.key === 'failed' ? 'failed' : 'unread'),
-                                ),
-                              row.isCurrent
-                                ? h('span', { className: 'rcs-current' }, t('current'))
-                                : null,
-                            ),
-                            ),
-                            h('div', { className: 'rcs-row-actions' },
-                              h('button', {
-                                type: 'button',
-                                className: 'rcs-row-action',
-                                'aria-label': t('renameConversation'),
-                                title: t('renameConversation'),
-                                onClick: () => openRename('session', row.id, row.rawTitle.trim()),
-                              }, h(PencilIcon)),
-                              h('button', {
-                                type: 'button',
-                                className: 'rcs-row-action',
-                                'aria-label': t('archiveConversation'),
-                                title: t('archiveConversation'),
-                                onClick: () => askConfirm('session', row.id, row.title),
-                              }, h(ArchiveIcon)),
-                            ),
-                          )
+                          }, renderSessionRow(row, state, isActive))
                         }),
                     ),
                 )
@@ -1574,8 +1672,8 @@ window.__ModuleLoader__.load({
             ref: triggerRef,
             type: 'button',
             className: 'rcs-trigger',
-            'aria-label': t('trigger'),
-            title: t('trigger'),
+            'aria-label': triggerLabel,
+            title: triggerLabel,
             'aria-haspopup': 'dialog',
             'aria-expanded': open,
             'aria-controls': open ? panelId : undefined,
@@ -1588,7 +1686,9 @@ window.__ModuleLoader__.load({
                 setOpen(true)
               }
             },
-          }, h(ChevronIcon)),
+          }, h(ChevronIcon), unreadCount > 0
+            ? h('span', { className: 'rcs-unread-dot', 'aria-hidden': 'true' })
+            : null),
           panel,
         ),
       )
