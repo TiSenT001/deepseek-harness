@@ -44,7 +44,7 @@ Tab identity is the pair `(kind, address)`: the registry's claim uses the addres
 | `canOpen(address)` | Optional synchronous veto of a glob match; it runs on every routing decision. |
 | `title(address)` | The chip's text, captured into the layout record when the tab opens and never rewritten. |
 | `keepMounted` | Optional lazy retention of visited bodies across hiding, Session switches and docking; the owning View holds the Session reference. |
-| `leading` | Optional; keeps this type's tabs ahead of every other tab in each docked strip. Opening, restoring or rearranging moves them to the front with leading tabs in their existing order; a net no-op drag adds no history. Floating panels hold one tab and have no strip order. |
+| `leading` | Optional; fixes this type's tabs at the front of each docked strip. They start no drag, and no other tab can preview or land ahead of them; opening or restoring a layout moves them to the front with leading tabs in their existing order. Floating panels hold one tab and have no strip order. |
 | `guide` | Optional entry boxes for the guide page: `{ order, title(), description?(), icon? }`. Picking a box opens the contributing type as a page; omit to stay off the page. |
 
 Whole-address patterns match the raw address: picomatch globstar (`**`) excludes standalone `.` and `..` segments even with `dot: true`, which includes dotfiles but does not change that exclusion. Resource-specific code parses addresses; the Host enforces file-read permissions.

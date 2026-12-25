@@ -1,3 +1,10 @@
+## 第一百八十三轮：知识库标签钉死第一位（2026-12-26）
+
+- **反馈**：用户指出「应该是固定在第一个不会动」。上一轮只做到拖动后规范化回第一位：知识库仍能被拖起、能预览别的位置（松手弹回），其它标签也能被拖到它前面再弹回，观感上仍会动。
+- **固定实现（DSH 核心）**：`ui-dockkit` 的 `DockSurface` / `DockLayout` 新增 `fixedTabCount(paneId)`：固定前缀内的 chip 不启动拖动，标签条插入槽位被钳制到固定前缀之后，其它 chip 既不能预览也不能落到它们前面。`ui-sidebar-right` 的 `SidebarRight` 按已注册 `leading` 类型计算每个停靠窗格的固定前缀并传入；`stores.ts` 新增 `leadingPrefixLength`，`placeTab` 拒绝移动 leading tab 并把其它 tab 的 index 钳制到前缀之后，`dropTab` / `floatTab` 同样拒绝 leading tab（旧布局恢复仍会规范化置顶）。打开 / 恢复 / 会话重开仍保持知识库第一。
+- **测试与文档**：dockkit 组件测试新增固定前缀用例（固定 chip 不启动手势；靠后的 chip 左移被钳制，更后的 chip 预览槽位为 1 并提交 `placeTab`）；`leading-tabs` 单测更新（leading 不能 place / float / drop；浮窗收回仍置顶）；`e2e-sidebar-leading` 增加真实鼠标拖动断言（拖知识库无预览；拖「文件」向左无预览且顺序不变），随后关闭知识库、切换会话再返回仍排第一。`ui-dockkit` / `ui-sidebar-right` README 与 `docs/subsystems/sidebar-right`（中英）补充 `fixedTabCount` 与 leading 固定语义并重录 i18n 哈希；插件 README 与使用手册改为「不可拖动、其它标签不能排到它前面」。
+- **验证**：dockkit + sidebar-right 单测 **37 文件 676/676**；插件单测 **919/919**；`tsc -b`（两包）、oxlint、双语配对、`verify-md-wrap` 通过；重建 `ui-dockkit` 与 `ui-sidebar-right` 客户端包（`lib/client.js` 89.52 kB / 147.08 kB）；临时 host 3345 上七套 E2E 全过，`settings.json` 与 `view-memory.json` 哈希不变；临时 host、夹具、孤儿资产已清理。3080 已加载新核心组合包 rev `208746d8651e` 与插件包 `e49ea1c143ec`，刷新页面即可生效。
+
 ## 第一百八十二轮：知识库固定在右侧栏第一位（2026-12-26）
 
 - **需求与根因**：右侧栏标签条同时容纳知识库标签与文件、文件树等标签；知识库在切换对话或从主面板返回时由自动钉住重新打开，`openTab` 把它追加到条尾，于是排在已打开的文件标签之后。用户要求知识库永远在第一个。

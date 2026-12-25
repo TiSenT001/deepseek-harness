@@ -1,9 +1,9 @@
 /**
- * Browser E2E for the knowledge-base tab anchoring the right Sidebar strip.
- * A non-leading page opens beside it, the vault tab is closed, and switching
- * Sessions lets the pin reopen it; after every step the vault chip must sit
- * first. The suite creates no vault files and mocks view memory and the plugin
- * settings, so it never touches user state.
+ * Browser E2E for the knowledge-base tab fixed at the front of the right
+ * Sidebar strip. A non-leading page opens beside it, drags neither lift the
+ * vault chip nor preview a slot ahead of it, and closing the vault tab then
+ * switching Sessions reopens it first. The suite creates no vault files and
+ * mocks view memory and the plugin settings, so it never touches user state.
  *
  * Usage:
  *   DSH_E2E_URL='http://127.0.0.1:3080/?token=...' node scripts/e2e-sidebar-leading.mjs
@@ -145,10 +145,38 @@ try {
   const withFiles = await expectVaultFirst(2, 'opening Files beside the vault')
   assert.equal(withFiles[1]?.vault, false, 'Files should be the non-leading tab after the vault')
 
+  // The vault chip is pinned: dragging it moves nothing and starts no preview.
+  const vaultChip = rightbar.locator('[data-dockkit-tab]:has([data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"])').first()
+  const vaultBox = await vaultChip.boundingBox()
+  assert.ok(vaultBox !== null, 'vault chip is not visible')
+  const filesChip = rightbar.locator('[data-dockkit-tab]').nth(1)
+  const filesBox = await filesChip.boundingBox()
+  assert.ok(filesBox !== null, 'Files chip is not visible')
+  await page.mouse.move(vaultBox.x + 12, vaultBox.y + vaultBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(filesBox.x + filesBox.width / 2, filesBox.y + filesBox.height / 2, { steps: 10 })
+  await page.waitForTimeout(150)
+  assert.equal(await page.locator('[data-dockkit-caret]:visible').count(), 0, 'dragging the fixed vault chip started a placement preview')
+  await page.mouse.up()
+  await page.waitForTimeout(300)
+  await expectVaultFirst(2, 'after trying to drag the fixed vault chip')
+
+  // Another chip cannot preview or land before the fixed vault chip.
+  const filesBox2 = await filesChip.boundingBox()
+  assert.ok(filesBox2 !== null, 'Files chip is not visible')
+  await page.mouse.move(filesBox2.x + filesBox2.width / 2, filesBox2.y + filesBox2.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(vaultBox.x + 2, vaultBox.y + vaultBox.height / 2, { steps: 10 })
+  await page.waitForTimeout(150)
+  assert.equal(await page.locator('[data-dockkit-caret]:visible').count(), 0, 'another chip previewed a slot before the fixed vault chip')
+  await page.mouse.up()
+  await page.waitForTimeout(300)
+  const afterDrags = await expectVaultFirst(2, 'after trying to drop another chip before the vault')
+  assert.deepEqual(afterDrags.map(tab => tab.vault), [true, false], 'a drag changed the fixed strip order')
+
   // Close the vault tab, then return to this Session after a visit elsewhere:
   // the pin reopens the page at the end of the strip, where only leading order
   // moves it back in front of the remaining Files tab.
-  const vaultChip = rightbar.locator('[data-dockkit-tab]:has([data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"])').first()
   await vaultChip.locator('[data-dockkit-tab-close]').first().click({ force: true })
   await page.waitForFunction(() => {
     const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
@@ -168,7 +196,7 @@ try {
   assert.equal(reopened[0]?.active, true, 'the reopened vault tab should be active')
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   await shot('sidebar-leading')
-  console.log(JSON.stringify({ ok: true, initial, withFiles, reopened, screenshot: join(outDir, 'sidebar-leading.png') }, null, 2))
+  console.log(JSON.stringify({ ok: true, initial, withFiles, afterDrags, reopened, screenshot: join(outDir, 'sidebar-leading.png') }, null, 2))
 } catch (error) {
   await shot('failure-sidebar-leading').catch(() => undefined)
   console.error('e2e-sidebar-leading: FAILED')
