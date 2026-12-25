@@ -1599,6 +1599,7 @@ window.__ModuleLoader__.load({
         'slots',
         'locale',
         'remote',
+        'remote:session',
         'sessions',
         'workspaces',
         'uiSession',
