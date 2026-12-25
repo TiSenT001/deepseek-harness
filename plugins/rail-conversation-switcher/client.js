@@ -429,6 +429,7 @@ window.__ModuleLoader__.load({
       }
 
       return {
+        start,
         getSettings: () => ({ ...settings }),
         update: (patch) => {
           settings = {
