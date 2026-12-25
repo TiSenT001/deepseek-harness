@@ -142,7 +142,13 @@ function hitTest(
     if (strip !== null && containsPoint(strip.getBoundingClientRect(), x, y)) {
       const tabs = [...strip.querySelectorAll<HTMLElement>('[data-dockkit-tab]')]
       const fixed = Math.min(Math.max(0, Math.trunc(fixedTabCount(paneId))), tabs.length)
-      const index = Math.max(insertionIndex(tabs.map(tab => tab.getBoundingClientRect()), x), fixed)
+      // A fixed prefix sits outside the scroll box, so a pointer there never
+      // targets a scrolled chip; it lands at the prefix's end instead.
+      const fixedBox = strip.querySelector<HTMLElement>('[data-dockkit-strip-fixed]')
+      const overFixed = fixedBox !== null && containsPoint(fixedBox.getBoundingClientRect(), x, y)
+      const index = overFixed
+        ? fixed
+        : Math.max(insertionIndex(tabs.map(tab => tab.getBoundingClientRect()), x), fixed)
       const sourceIndex = tabs.findIndex(tab => tab.dataset.dockkitTab === tabId)
       if (sourceIndex >= 0 && (index === sourceIndex || index === sourceIndex + 1)) return undefined
       return { kind: 'strip', paneId, index }
@@ -308,6 +314,7 @@ function Surface({
     hideSplitWhenBlocked,
     canAddTab: canAddTab ?? ALWAYS,
     canCloseTab: canCloseTab ?? ALWAYS,
+    fixedTabCount: fixedTabs,
     dropTarget: preview.dropTarget,
     horizontalDrops: dropZones === 'horizontal',
     draggingTabId: preview.draggingTabId,

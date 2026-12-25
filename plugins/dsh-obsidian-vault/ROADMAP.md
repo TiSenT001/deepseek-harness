@@ -1,3 +1,10 @@
+## 第一百八十四轮：标签条溢出时知识库仍固定可点（2026-12-26）
+
+- **反馈**：用户截图显示右侧栏标签很多、标签条横向滚到末尾时，「知识库」被滚出可视区只剩边角，点不到。
+- **固定前缀与滚动分离（DSH 核心）**：`ui-dockkit` 的 `TabStrip` 在存在固定前缀时把固定 chip 放到滚动盒 `.stripTabs` 之外的 `.stripFixed`，滚动只作用于其余 chip，固定知识库不再随 `scrollLeft` 移出视野；活动 chip 在固定前缀内时只恢复滚动偏移、不触发 `scrollIntoView`。`DockSurface` 命中固定前缀时把插入槽位钳制到前缀末尾，避免滚动后的 chip 干扰拖动落位；固定前缀与滚动盒都带 `data-window-drag-exclude`，macOS Electron 上可点。标签条上直接滚动竖直滚轮会横向滚动溢出的 chip 盒（`{ passive: false }`、`preventDefault`，规范化 `deltaMode`；带修饰键与横向手势交给浏览器），解决 Chromium 下竖直滚轮不驱动 `overflow-x` 的问题；活动首枚滚动 chip 前的边界槽在该 chip 活动时保持安静样式。
+- **测试与文档**：dockkit 组件测试新增「固定 chip 在滚动盒外」「竖直滚轮横向滚动溢出标签条且不拦截横向滚轮」；`e2e-sidebar-leading` 扩充拥挤标签条场景：在某会话的隔离浏览器存储中注入 12 个标签并重载，断言固定知识库始终可见可点、标签条溢出、竖直滚轮可横向滚动、点最后一枚滚动标签后再点固定知识库可激活；`ui-dockkit` / `ui-sidebar-right` README 与 `docs/subsystems/sidebar-right`（中英）补充固定前缀在滚动盒外与滚轮横滚并重录 i18n 哈希；插件 README、使用手册、关键词索引更新。
+- **验证**：dockkit + sidebar-right 单测 **37 文件 678/678**；插件单测 **919/919**；`tsc -b`（两包）、oxlint、双语配对、`verify-md-wrap` 通过（`verify-doc-budgets` 只报未跟踪的 `plugins/dsh-better-sidebar-src/AGENTS.md` 缺预算条目，与本次改动无关）；重建 `ui-dockkit`（`lib/client.js` 91.84 kB）与 `ui-sidebar-right`（147.08 kB）；临时 host 3346 上七套 E2E 全过，`settings.json` 与 `view-memory.json` 哈希不变；临时 host、夹具与孤儿资产已清理。3080 已加载新核心组合包 rev `19ae12074ad0` 与插件包 rev `e49ea1c143ec`，刷新页面即可生效。
+
 ## 第一百八十三轮：知识库标签钉死第一位（2026-12-26）
 
 - **反馈**：用户指出「应该是固定在第一个不会动」。上一轮只做到拖动后规范化回第一位：知识库仍能被拖起、能预览别的位置（松手弹回），其它标签也能被拖到它前面再弹回，观感上仍会动。

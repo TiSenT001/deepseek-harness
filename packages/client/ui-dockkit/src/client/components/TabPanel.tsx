@@ -5,7 +5,7 @@
  * @see [Interaction rules worth keeping](../../../README.md#interaction-rules-worth-keeping)
  */
 import type { KeyboardEvent } from 'react'
-import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
 import { IconCloseFillRegular, IconPlusOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -146,6 +146,7 @@ function useActiveChipInView(
   activeTabId: TabId | undefined,
   paneId: PaneId,
   offsets: Map<PaneId, number> | undefined,
+  fixedTabCount: number,
 ): void {
   // The pane the box was last placed for: a strip moved to another pane places afresh.
   const placed = useRef<PaneId | undefined>(undefined)
@@ -166,8 +167,10 @@ function useActiveChipInView(
     placed.current = paneId
     const recorded = first ? offsets?.get(paneId) : undefined
     if (recorded !== undefined) jumpTo(element, recorded)
+    // A fixed chip lives outside the scroll box and stays visible already.
+    if (activeTabId !== undefined && tabs.indexOf(activeTabId) < fixedTabCount) return
     alignChip(chip, first && recorded === undefined ? 'instant' : 'auto')
-  }, [box, chips, tabs, activeTabId, paneId, offsets])
+  }, [box, chips, tabs, activeTabId, paneId, offsets, fixedTabCount])
 }
 
 /** Why the split control cannot act right now. */
@@ -209,13 +212,33 @@ export function TabStrip({ state, pane, callbacks, offsets }: TabStripProps): Re
   const [menu, setMenu] = useState<{ readonly tabId: TabId; readonly anchor: HTMLElement } | undefined>(undefined)
   // The mounted chips by tab, for the keys that move focus between them.
   const [chips] = useState(() => new Map<TabId, HTMLElement>())
+  const bar = useRef<HTMLDivElement | null>(null)
   const stripTabs = useRef<HTMLDivElement | null>(null)
-  useActiveChipInView(stripTabs, chips, pane.tabs, pane.activeTabId, pane.id, offsets)
+  const fixed = Math.min(Math.max(0, Math.trunc(callbacks.fixedTabCount?.(pane.id) ?? 0)), pane.tabs.length)
+  useActiveChipInView(stripTabs, chips, pane.tabs, pane.activeTabId, pane.id, offsets, fixed)
   const block = callbacks.splitBlock(pane.id)
   const target = callbacks.dropTarget
   const stripIndex = target !== undefined && target.kind === 'strip' && target.paneId === pane.id
     ? target.index
     : undefined
+
+  // A plain vertical wheel scrolls the overflowing strip horizontally, which
+  // Chromium does not do on its own; horizontal gestures and modified wheels
+  // stay with the browser.
+  useEffect(() => {
+    const barElement = bar.current
+    const box = stripTabs.current
+    if (barElement === null || box === null) return
+    const onWheel = (event: WheelEvent): void => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (box.scrollWidth <= box.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      event.preventDefault()
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientWidth : 1
+      jumpTo(box, box.scrollLeft + event.deltaY * unit)
+    }
+    barElement.addEventListener('wheel', onWheel, { passive: false })
+    return () => { barElement.removeEventListener('wheel', onWheel) }
+  }, [fixed, pane.id])
 
   const clearMenu = useCallback((): void => { setMenu(undefined) }, [])
 
@@ -232,120 +255,156 @@ export function TabStrip({ state, pane, callbacks, offsets }: TabStripProps): Re
     chip.focus()
   }
 
+  const renderChip = (tabId: TabId): ReactNode => {
+    const tab = getTab(state, tabId)
+    const selected = tabId === pane.activeTabId
+    const closable = callbacks.canCloseTab(tabId)
+    // A pane's lone unclosable chip is a label, not a choice: there is
+    // no other tab to select against and nothing to do to it.
+    const quiet = !closable && pane.tabs.length === 1
+    const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+      if (event.target !== event.currentTarget) return
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+      const next = chipToFocus(event.key, pane.tabs, tabId)
+      if (next !== undefined) { event.preventDefault(); focusChip(next); return }
+      if (selects(event.key)) { event.preventDefault(); activate(tabId) }
+    }
+    return (
+      <div
+        role="tab"
+        aria-selected={selected}
+        tabIndex={selected ? 0 : -1}
+        className={clsx(
+          css.tab,
+          selected && css.tabActive,
+          quiet && css.tabQuiet,
+          callbacks.draggingTabId === tabId && css.tabDragging,
+        )}
+        data-dockkit-tab={tabId}
+        data-dockkit-tab-quiet={quiet || undefined}
+        ref={(element) => {
+          if (element === null) chips.delete(tabId)
+          else chips.set(tabId, element)
+        }}
+        // Focus lands on click, not on press: a state change between
+        // pointerdown and the first pointermove rebuilds this subtree,
+        // and Chromium cancels the pointer when the pressed element is
+        // replaced — which would abandon every drag. A drag that ends
+        // elsewhere fires no click, and its own operation carries focus.
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          callbacks.onTabPressed(tabId, event)
+        }}
+        onMouseDown={(event) => {
+          // Prevent middle-button autoscroll or selection paste before release.
+          if (event.button === 1) event.preventDefault()
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (closable && event.buttons === 0) callbacks.onCloseTab(tabId)
+        }}
+        onClick={(event) => {
+          event.stopPropagation()
+          activate(tabId)
+        }}
+        {...callbacks.getTabTriggerProps?.(tab, pane.id, { onKeyDown, tabIndex: selected ? 0 : -1 }) ?? {
+          onKeyDown,
+          onContextMenu: (event) => {
+            event.preventDefault(); event.stopPropagation()
+            const anchor = event.currentTarget
+            setMenu(current => current?.tabId === tabId ? undefined : { tabId, anchor })
+          },
+        }}
+      >
+        <TabTitle>{callbacks.renderTabTitle?.(tab) ?? tab.title}</TabTitle>
+        {closable && (
+          <Tooltip disabled={menu !== undefined || callbacks.tabMenuOpen === true} label={callbacks.labels.closeTab} shortcutKeys={callbacks.labels.closeTabKeys} side="bottom" delayMs={500}>
+            <button
+              type="button"
+              className={css.tabClose}
+              aria-label={callbacks.labels.closeTab}
+              aria-keyshortcuts={callbacks.labels.closeTabShortcut}
+              data-dockkit-tab-close={tabId}
+              // A nested control stops its own press: otherwise the press
+              // starts a drag, captures the pointer, and this click never lands.
+              onPointerDown={(event) => { event.stopPropagation() }}
+              onClick={(event) => {
+                event.stopPropagation()
+                callbacks.onCloseTab(tabId)
+              }}
+            >
+              <IconCloseFillRegular size={14} />
+            </button>
+          </Tooltip>
+        )}
+        {menu?.tabId === tabId && (
+          <TabContextMenu
+            tab={tab}
+            anchor={menu.anchor}
+            closable={closable}
+            callbacks={callbacks}
+            clearMenu={clearMenu}
+          />
+        )}
+      </div>
+    )
+  }
+
+  const scrollBox = (
+    <div ref={stripTabs} className={css.stripTabs} role="presentation" data-dockkit-strip-tabs={pane.id} data-window-drag-exclude>
+      {pane.tabs.slice(fixed).map((tabId, offset) => {
+        const index = fixed + offset
+        const boundaryInFixed = fixed > 0 && index === fixed
+        const showSlot = !boundaryInFixed && (index > 0 || stripIndex === index)
+        return (
+          <Fragment key={tabId}>
+            {showSlot && (
+              <div
+                className={clsx(css.slot, stripIndex === index && css.slotCaret)}
+                data-dockkit-caret={stripIndex === index ? index : undefined}
+              />
+            )}
+            {renderChip(tabId)}
+          </Fragment>
+        )
+      })}
+      {fixed < pane.tabs.length && stripIndex === pane.tabs.length && (
+        <div className={clsx(css.slot, css.slotCaret)} data-dockkit-caret={stripIndex} />
+      )}
+    </div>
+  )
+  const firstScrollActive = fixed < pane.tabs.length && pane.tabs[fixed] === pane.activeTabId
+
   return (
     // The window drag claim is withdrawn while any pane floats: a floating pane
     // renders among this surface's cells in tab-id order, so one sorted before this
     // row would sit earlier in the document, where this row's drag box overrides the
     // float's own subtraction and swallows the panel's header and controls.
-    <div className={css.tabStrip} role="tablist" data-dockkit-strip={pane.id}
+    <div ref={bar} className={css.tabStrip} role="tablist" data-dockkit-strip={pane.id}
       data-window-drag={state.floats.length === 0 ? true : undefined}>
-      <div ref={stripTabs} className={css.stripTabs} role="presentation" data-dockkit-strip-tabs={pane.id} data-window-drag-exclude>
-        {pane.tabs.map((tabId, index) => {
-          const tab = getTab(state, tabId)
-          const selected = tabId === pane.activeTabId
-          const closable = callbacks.canCloseTab(tabId)
-          // A pane's lone unclosable chip is a label, not a choice: there is
-          // no other tab to select against and nothing to do to it.
-          const quiet = !closable && pane.tabs.length === 1
-          const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-            if (event.target !== event.currentTarget) return
-            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
-            const next = chipToFocus(event.key, pane.tabs, tabId)
-            if (next !== undefined) { event.preventDefault(); focusChip(next); return }
-            if (selects(event.key)) { event.preventDefault(); activate(tabId) }
-          }
-          return (
-            <Fragment key={tabId}>
-              {(index > 0 || stripIndex === index) && (
+      {fixed > 0
+        ? (
+          <div className={css.stripArea} role="presentation">
+            <div className={css.stripFixed} role="presentation" data-dockkit-strip-fixed={pane.id} data-window-drag-exclude>
+              {pane.tabs.slice(0, fixed).map((tabId, index) => (
+                <Fragment key={tabId}>
+                  {index > 0 && <div className={css.slot} />}
+                  {renderChip(tabId)}
+                </Fragment>
+              ))}
+              {fixed < pane.tabs.length && (
                 <div
-                  className={clsx(css.slot, stripIndex === index && css.slotCaret)}
-                  data-dockkit-caret={stripIndex === index ? index : undefined}
+                  className={clsx(css.slot, stripIndex === fixed && css.slotCaret, firstScrollActive && css.slotQuiet)}
+                  data-dockkit-caret={stripIndex === fixed ? fixed : undefined}
                 />
               )}
-              <div
-                role="tab"
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                className={clsx(
-                  css.tab,
-                  selected && css.tabActive,
-                  quiet && css.tabQuiet,
-                  callbacks.draggingTabId === tabId && css.tabDragging,
-                )}
-                data-dockkit-tab={tabId}
-                data-dockkit-tab-quiet={quiet || undefined}
-                ref={(element) => {
-                  if (element === null) chips.delete(tabId)
-                  else chips.set(tabId, element)
-                }}
-                // Focus lands on click, not on press: a state change between
-                // pointerdown and the first pointermove rebuilds this subtree,
-                // and Chromium cancels the pointer when the pressed element is
-                // replaced — which would abandon every drag. A drag that ends
-                // elsewhere fires no click, and its own operation carries focus.
-                onPointerDown={(event) => {
-                  if (event.button !== 0) return
-                  callbacks.onTabPressed(tabId, event)
-                }}
-                onMouseDown={(event) => {
-                  // Prevent middle-button autoscroll or selection paste before release.
-                  if (event.button === 1) event.preventDefault()
-                }}
-                onAuxClick={(event) => {
-                  if (event.button !== 1) return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  if (closable && event.buttons === 0) callbacks.onCloseTab(tabId)
-                }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  activate(tabId)
-                }}
-                {...callbacks.getTabTriggerProps?.(tab, pane.id, { onKeyDown, tabIndex: selected ? 0 : -1 }) ?? {
-                  onKeyDown,
-                  onContextMenu: (event) => {
-                    event.preventDefault(); event.stopPropagation()
-                    const anchor = event.currentTarget
-                    setMenu(current => current?.tabId === tabId ? undefined : { tabId, anchor })
-                  },
-                }}
-              >
-                <TabTitle>{callbacks.renderTabTitle?.(tab) ?? tab.title}</TabTitle>
-                {closable && (
-                  <Tooltip disabled={menu !== undefined || callbacks.tabMenuOpen === true} label={callbacks.labels.closeTab} shortcutKeys={callbacks.labels.closeTabKeys} side="bottom" delayMs={500}>
-                    <button
-                      type="button"
-                      className={css.tabClose}
-                      aria-label={callbacks.labels.closeTab}
-                      aria-keyshortcuts={callbacks.labels.closeTabShortcut}
-                      data-dockkit-tab-close={tabId}
-                      // A nested control stops its own press: otherwise the press
-                      // starts a drag, captures the pointer, and this click never lands.
-                      onPointerDown={(event) => { event.stopPropagation() }}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        callbacks.onCloseTab(tabId)
-                      }}
-                    >
-                      <IconCloseFillRegular size={14} />
-                    </button>
-                  </Tooltip>
-                )}
-                {menu?.tabId === tabId && (
-                  <TabContextMenu
-                    tab={tab}
-                    anchor={menu.anchor}
-                    closable={closable}
-                    callbacks={callbacks}
-                    clearMenu={clearMenu}
-                  />
-                )}
-              </div>
-            </Fragment>
-          )
-        })}
-        {stripIndex === pane.tabs.length && <div className={clsx(css.slot, css.slotCaret)} data-dockkit-caret={stripIndex} />}
-      </div>
+            </div>
+            {scrollBox}
+          </div>
+        )
+        : scrollBox}
       {callbacks.canAddTab(pane.id) && (
         <Tooltip label={callbacks.labels.addTab} side="bottom" delayMs={500}>
           <button

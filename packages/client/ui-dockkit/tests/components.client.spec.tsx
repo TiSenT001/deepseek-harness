@@ -103,6 +103,7 @@ function layOut(panes: readonly PaneId[], paneWidth: number, splits: Readonly<Re
     const chips = [...pane.querySelectorAll('[data-dockkit-tab]')]
     if (this.hasAttribute('data-dockkit-strip')) return box(left + 1, 1, paneWidth - 2, 36)
     if (this.hasAttribute('data-dockkit-strip-tabs')) return box(left + 1, 1, chips.length * CHIP_WIDTH, 34)
+    if (this.hasAttribute('data-dockkit-strip-fixed')) return box(left + 1, 1, CHIP_WIDTH, 34)
     if (this.hasAttribute('data-dockkit-strip-fill')) {
       return box(left + 1 + chips.length * CHIP_WIDTH + 32, 1, Math.max(0, paneWidth - 2 - chips.length * CHIP_WIDTH - 104), 34)
     }
@@ -914,6 +915,53 @@ describe('DockSurface', () => {
 })
 
 describe('tab drags', () => {
+  it('keeps fixed chips outside the scrollable strip', () => {
+    const controller = seededController()
+    controller.setExpanded(true)
+    const paneId = getPane(controller.getSnapshot().state, controller.getSnapshot().state.rootId).id
+    controller.openContent({ contentId: 'file:a', title: 'a.txt', kind: 'file' })
+    controller.openContent({ contentId: 'file:b', title: 'b.txt', kind: 'file' })
+    layOut([paneId], 420)
+    const intents = spyIntents()
+    const fixed = renderSurface(controller, intents, true, undefined, { fixedTabCount: () => 1 })
+
+    const fixedBox = document.querySelector('[data-dockkit-strip-fixed]')
+    expect(fixedBox?.querySelectorAll('[data-dockkit-tab]')).toHaveLength(1)
+    expect(fixedBox?.querySelector('[data-dockkit-tab]')?.textContent).toContain('Start')
+    expect(document.querySelectorAll('[data-dockkit-strip-tabs] [data-dockkit-tab]')).toHaveLength(2)
+
+    fixed.unmount()
+    renderSurface(controller, spyIntents())
+    expect(document.querySelector('[data-dockkit-strip-fixed]')).toBeNull()
+    expect(document.querySelectorAll('[data-dockkit-strip-tabs] [data-dockkit-tab]')).toHaveLength(3)
+  })
+
+  it('scrolls an overflowing strip horizontally on a vertical wheel', () => {
+    const controller = seededController()
+    controller.setExpanded(true)
+    const paneId = getPane(controller.getSnapshot().state, controller.getSnapshot().state.rootId).id
+    controller.openContent({ contentId: 'file:a', title: 'a.txt', kind: 'file' })
+    controller.openContent({ contentId: 'file:b', title: 'b.txt', kind: 'file' })
+    layOut([paneId], 420)
+    renderSurface(controller, spyIntents(), true, undefined, { fixedTabCount: () => 1 })
+    const box = document.querySelector<HTMLElement>('[data-dockkit-strip-tabs]')
+    const bar = document.querySelector<HTMLElement>('[data-dockkit-strip]')
+    if (box === null || bar === null) throw new Error('expected the tab strip')
+    Object.defineProperty(box, 'clientWidth', { configurable: true, value: 100 })
+    Object.defineProperty(box, 'scrollWidth', { configurable: true, value: 400 })
+    box.scrollLeft = 0
+
+    const vertical = new WheelEvent('wheel', { deltaY: 80, deltaX: 0, bubbles: true, cancelable: true })
+    bar.dispatchEvent(vertical)
+    expect(vertical.defaultPrevented).toBe(true)
+    expect(box.scrollLeft).toBe(80)
+
+    const horizontal = new WheelEvent('wheel', { deltaY: 0, deltaX: 40, bubbles: true, cancelable: true })
+    bar.dispatchEvent(horizontal)
+    expect(horizontal.defaultPrevented).toBe(false)
+    expect(box.scrollLeft).toBe(80)
+  })
+
   it('keeps fixed leading chips from dragging and clamps other chips behind them', () => {
     const controller = seededController()
     controller.setExpanded(true)
