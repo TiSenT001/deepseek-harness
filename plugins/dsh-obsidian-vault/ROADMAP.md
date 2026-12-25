@@ -1,3 +1,10 @@
+## 第一百八十二轮：知识库固定在右侧栏第一位（2026-12-26）
+
+- **需求与根因**：右侧栏标签条同时容纳知识库标签与文件、文件树等标签；知识库在切换对话或从主面板返回时由自动钉住重新打开，`openTab` 把它追加到条尾，于是排在已打开的文件标签之后。用户要求知识库永远在第一个。
+- **DSH 核心**：`SidebarRightTabDefinition` 新增可选 `leading`；`SidebarRightTabRegistry` 保留定义，`ui-sidebar-right` 建 store 时传入 `kind => tabs.get(kind)?.leading === true`。`stores.ts` 新增 `planLeadingOrder`：在每个停靠窗格内稳定地把 leading 标签移到最前（保持 leading 之间相对顺序），`advance` 把修正与触发意图合为同一条可撤销历史，净效果为空的重排不写历史；恢复已保存布局时同样规范化。浮窗只含一个标签，没有条内顺序。插件右侧栏注册声明 `leading: true`，把知识库设为右侧栏的固定锚点。
+- **测试与文档**：`ui-sidebar-right` 新增 `leading-tabs.client.spec.ts` 8 条测试（打开置顶、多个 leading 相对顺序、非 leading 前移、拖动 leading 净空、分栏各自置顶、浮窗收回、恢复旧布局、未声明 leading 保持原序）；插件新增 `e2e-sidebar-leading`（mock 设置与工作区记忆）：知识库旁打开「文件」页 → 关闭知识库 → 切换真实会话再返回，自动重开的知识库仍排第一。`e2e-sidebar` 的关闭按钮限定为可见右侧栏内的知识库标签，避免后台会话残留 DOM 导致点到别的关闭按钮。`ui-sidebar-right` README 与 `docs/subsystems/sidebar-right`（中英）补充 `leading` 契约并重新记录 i18n 配对哈希；插件 README、使用手册同步说明知识库固定第一位。
+- **验证**：`ui-sidebar-right` 22 个测试文件 **345/345** 通过；插件单测 **919/919**；`tsc -b packages/client/ui-sidebar-right/tsconfig.json`、插件 tsc、oxlint（改动文件 0 error）、`verify-translation-pairing`、`verify-md-wrap` 通过；`ui-sidebar-right` 客户端包与插件主包/popout 重建；临时 host 3344 上七套 E2E 全过，`settings.json` 与 `view-memory.json` 哈希不变；其中一次 `e2e-link-drop` 因 Pinterest 抓取波动失败，单独重跑与最终完整重跑均通过。临时 host、夹具与孤儿资产已清理；3080 实时实例已提供新核心包（rev `69f0dd77801b`）与插件包（rev `e49ea1c143ec`），刷新页面即可生效。
+
 ## 第一百八十一轮：笔记图片进入子目录画布（2026-12-26）
 
 - **根因**：笔记里的 `![…](https://pur.studio/<画布>/<图名>)` 由 Host 按画布名定位图片，所以图片能正常显示；但客户端把点击链接硬编码成 `Pur画布/<画布>.PurStudio`。画布位于 `Pur画布/附件图库/` 等子目录时，点击会打开不存在的规范路径，Pur 显示空画布（实测「明暗-素描关系」进入后元素 0 · 图片 0，而真实画布为元素 320 · 图片 156）。

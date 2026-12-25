@@ -33,6 +33,7 @@
     "test:e2e:popout-sync": "node scripts/e2e-popout-sync.mjs",
     "test:e2e:link-drop": "node scripts/e2e-link-drop.mjs",
     "test:e2e:pur-note-link": "node scripts/e2e-pur-note-link.mjs",
+    "test:e2e:sidebar-leading": "node scripts/e2e-sidebar-leading.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "release:check": "node scripts/release-check.mjs"
   },

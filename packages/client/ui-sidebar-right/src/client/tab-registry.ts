@@ -87,6 +87,13 @@ export interface SidebarRightTabDefinition {
   /** Lazily keep a visited body mounted through hiding, Session changes and docking; default false. */
   readonly keepMounted?: boolean
   /**
+   * Keep tabs of this type ahead of every other tab in each docked strip. The
+   * order among leading tabs is preserved, and opening, restoring, or rearranging
+   * a layout moves them back to the front. Floating panels hold one tab and have
+   * no strip order.
+   */
+  readonly leading?: boolean
+  /**
    * Resource-address globs this type recognizes; omit for a page type, which is
    * opened by kind and recognizes no address.
    *

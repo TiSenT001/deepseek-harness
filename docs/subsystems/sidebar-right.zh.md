@@ -44,6 +44,7 @@ tab 身份是 `(kind, address)` 二元组：注册表的认领把地址原文用
 | `canOpen(address)` | 可选的同步否决，对 glob 命中生效；每次路由决策都会调用。 |
 | `title(address)` | chip 文本，在 tab 打开时捕获进布局记录，之后不再改写。 |
 | `keepMounted` | 可选的懒保活：已访问正文跨隐藏、Session 切换与停靠切换保留，由所属 View 持有 Session reference。 |
+| `leading` | 可选；让该类型的 tab 在每个停靠条内始终排在其它 tab 之前。打开、恢复或重排时把它们移到最前并保留 leading tab 之间的相对顺序；净效果为空的重排不写入历史。浮窗只含一个 tab，没有条内顺序。 |
 | `guide` | 可选的引导页入口框：`{ order, title(), description?(), icon? }`。点一框即把贡献它的类型作为页面打开；省略即不上引导页。 |
 
 完整地址模式匹配地址原文：picomatch 的 globstar（`**`）即使启用 `dot: true` 也排除独立的 `.` 和 `..` 段；该选项允许匹配 dotfile，不改变点段排除规则。地址由资源业务代码解析，文件读取仍受 Host 文件系统权限限制。

@@ -1,0 +1,179 @@
+/**
+ * Browser E2E for the knowledge-base tab anchoring the right Sidebar strip.
+ * A non-leading page opens beside it, the vault tab is closed, and switching
+ * Sessions lets the pin reopen it; after every step the vault chip must sit
+ * first. The suite creates no vault files and mocks view memory and the plugin
+ * settings, so it never touches user state.
+ *
+ * Usage:
+ *   DSH_E2E_URL='http://127.0.0.1:3080/?token=...' node scripts/e2e-sidebar-leading.mjs
+ *
+ * Writes `.artifacts/e2e/sidebar-leading.png` and skips when no URL is given.
+ * @module dsh-obsidian-vault/scripts/e2e-sidebar-leading
+ */
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chromium } from './playwright-env.mjs'
+
+const url = process.env.DSH_E2E_URL ?? process.argv[2]
+if (url === undefined || url.length === 0) {
+  console.log('e2e-sidebar-leading: skipped (set DSH_E2E_URL or pass the GUI URL)')
+  process.exit(0)
+}
+
+const outDir = join(process.cwd(), '.artifacts', 'e2e')
+await mkdir(outDir, { recursive: true })
+const browser = await chromium.launch({ headless: true })
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: 'dark' })
+const pageErrors = []
+page.on('pageerror', (error) => pageErrors.push(String(error.stack ?? error)))
+const shot = async (name) => page.screenshot({ path: join(outDir, `${name}.png`) })
+
+await page.route('**/obsidian/api/view-memory*', async (route) => {
+  if (route.request().method() === 'GET') {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"memory":null}' })
+    return
+  }
+  await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
+})
+let mockSettings
+await page.route('**/obsidian/api/pur/settings*', async (route) => {
+  if (route.request().method() === 'GET') {
+    if (mockSettings === undefined) {
+      const response = await route.fetch()
+      mockSettings = { ...(await response.json()), showInSidebar: true }
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockSettings) })
+    return
+  }
+  await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockSettings ?? {}) })
+})
+
+/** Session rows currently rendered in the DSH left sidebar. */
+async function sessionRows() {
+  return await page.locator('[role="treeitem"][data-row-key^="session:"]').evaluateAll(rows =>
+    rows.map(row => ({
+      key: row.getAttribute('data-row-key'),
+      text: (row.textContent ?? '').trim(),
+    })))
+}
+
+/** Select one Session row and wait until it is the selected row. */
+async function selectSession(rowKey) {
+  await page.locator(`[role="treeitem"][data-row-key="${rowKey}"]`).first().click({ force: true })
+  await page.waitForFunction(
+    (target) => document.querySelector(`[role="treeitem"][data-row-key="${target}"]`)?.getAttribute('aria-selected') === 'true',
+    rowKey,
+    { timeout: 10000 },
+  )
+  await page.waitForTimeout(1800)
+}
+
+/** The open right Sidebar of the Session currently on screen. */
+function visibleRightbar() {
+  return page.locator('[data-sidebar-right-session][data-sidebar-right-open]:visible').first()
+}
+
+/** Titles and vault identity of the visible right Sidebar strip, in strip order. */
+async function strip() {
+  return await page.evaluate(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .find(element => element.offsetParent !== null)
+    if (root === undefined) return undefined
+    return [...root.querySelectorAll('[data-dockkit-tab]')].map((tab) => ({
+      title: (tab.querySelector('[data-dockkit-tab-title]')?.textContent ?? '').trim(),
+      vault: tab.querySelector('[data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"]') !== null,
+      active: tab.getAttribute('aria-selected') === 'true',
+    }))
+  })
+}
+
+/** Wait until the visible strip shows exactly `count` tabs with the vault first. */
+async function expectVaultFirst(count, label) {
+  try {
+    await page.waitForFunction((expected) => {
+      const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+        .find(element => element.offsetParent !== null)
+      if (root === undefined) return false
+      const tabs = [...root.querySelectorAll('[data-dockkit-tab]')]
+      return tabs.length === expected
+        && tabs[0]?.querySelector('[data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"]') !== null
+    }, count, { timeout: 15000 })
+  } catch (error) {
+    const current = await strip()
+    throw new Error(`${label}: expected ${count} tabs with the vault first, got ${JSON.stringify(current)}: ${String(error)}`)
+  }
+  return await strip()
+}
+
+try {
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await page.waitForTimeout(3000)
+  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() === 0) {
+    const openSidebar = page.locator('[data-sidebar-toggle][aria-label="打开侧边栏"]:visible').first()
+    if (await openSidebar.count() > 0) {
+      await openSidebar.click({ force: true })
+      await page.waitForFunction(
+        () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
+        null,
+        { timeout: 5000 },
+      ).catch(() => undefined)
+    }
+  }
+  // Let the left Sidebar finish its slide before a Session row is clicked; a
+  // click that lands on a moving row only hovers it.
+  await page.waitForTimeout(1000)
+  const rows = await sessionRows()
+  // Skip the unsent "新会话" draft row, which DSH drops once it loses selection.
+  const persistent = rows.filter(row => row.key !== null && !/^(新会话|New session)/.test(row.text))
+  const stable = persistent.slice(0, 2)
+  assert.equal(stable.length, 2, `two persistent Session rows are required, found ${JSON.stringify(rows)}`)
+  const [firstKey, otherKey] = stable.map(row => row.key)
+  assert.ok(firstKey !== null && otherKey !== null, 'Session rows must have keys')
+
+  await selectSession(firstKey)
+  const initial = await expectVaultFirst(1, 'pinning the vault in the first Session')
+  assert.equal(initial[0]?.vault, true)
+
+  // Open a non-leading page through the strip's add control and the guide.
+  const rightbar = visibleRightbar()
+  await rightbar.locator('[data-dockkit-add-tab]').first().click({ force: true })
+  const filesEntry = rightbar.locator('[data-sidebar-right-guide-entry="files"]').first()
+  await filesEntry.waitFor({ state: 'visible', timeout: 5000 })
+  await filesEntry.click({ force: true })
+  const withFiles = await expectVaultFirst(2, 'opening Files beside the vault')
+  assert.equal(withFiles[1]?.vault, false, 'Files should be the non-leading tab after the vault')
+
+  // Close the vault tab, then return to this Session after a visit elsewhere:
+  // the pin reopens the page at the end of the strip, where only leading order
+  // moves it back in front of the remaining Files tab.
+  const vaultChip = rightbar.locator('[data-dockkit-tab]:has([data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"])').first()
+  await vaultChip.locator('[data-dockkit-tab-close]').first().click({ force: true })
+  await page.waitForFunction(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .find(element => element.offsetParent !== null)
+    return root !== undefined
+      && root.querySelector('[data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"]') === null
+      && root.querySelectorAll('[data-dockkit-tab]').length === 1
+  }, null, { timeout: 10000 })
+  const afterClose = await strip()
+  assert.equal(afterClose?.length, 1)
+  assert.equal(afterClose[0]?.vault, false, 'the Files tab should remain after closing the vault')
+
+  await selectSession(otherKey)
+  await expectVaultFirst(1, 'pinning the vault in the other Session')
+  await selectSession(firstKey)
+  const reopened = await expectVaultFirst(2, 'reopening the vault after returning')
+  assert.equal(reopened[0]?.active, true, 'the reopened vault tab should be active')
+  assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
+  await shot('sidebar-leading')
+  console.log(JSON.stringify({ ok: true, initial, withFiles, reopened, screenshot: join(outDir, 'sidebar-leading.png') }, null, 2))
+} catch (error) {
+  await shot('failure-sidebar-leading').catch(() => undefined)
+  console.error('e2e-sidebar-leading: FAILED')
+  console.error(error)
+  process.exitCode = 1
+} finally {
+  await browser.close()
+}
