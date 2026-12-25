@@ -13,7 +13,7 @@ import type { ReactNode, HTMLAttributes } from 'react'
 import type { DockIntents, DockLabels, TabMenuExtras, TabRenderer } from '../contract/adapter.ts'
 import type { LayoutState, PaneId, SplitId, TabId, TabRecord } from '../contract/types.ts'
 import { clampSizes, FLOAT_DEFAULT_SIZE, MIN_PANE_FRACTION } from '../engine/constraints.ts'
-import { getSplit, topRightPaneId } from '../engine/tree.ts'
+import { findTabPane, getSplit, topRightPaneId } from '../engine/tree.ts'
 import type { DropTarget, HalvesFit } from '../engine/geometry.ts'
 import {
   containsPoint, dividerSizes, floatRectAt, insertionIndex, passedThreshold, zoneInRect,
@@ -54,6 +54,13 @@ export interface DockSurfaceProps {
    * width either way. The menu still opens and carries the embedder's items.
    */
   readonly canCloseTab?: (tabId: TabId) => boolean
+  /**
+   * Number of leading chips in a docked pane that stay fixed. Those chips do
+   * not start a drag, and a strip placement clamps its insertion index to at
+   * least this count, so no other chip can be previewed or dropped ahead of
+   * them. Omit for no fixed prefix.
+   */
+  readonly fixedTabCount?: (paneId: PaneId) => number
   readonly intents: DockIntents
   readonly labels: DockLabels
   readonly renderTab: TabRenderer
@@ -126,6 +133,7 @@ function hitTest(
   canSplit: boolean,
   fits: ReadonlyMap<PaneId, HalvesFit>,
   dropZones: 'edges' | 'horizontal',
+  fixedTabCount: (paneId: PaneId) => number,
 ): DropTarget | undefined {
   for (const [paneId, pane] of paneElements(root)) {
     const rect = pane.getBoundingClientRect()
@@ -133,7 +141,8 @@ function hitTest(
     const strip = pane.querySelector<HTMLElement>('[data-dockkit-strip]')
     if (strip !== null && containsPoint(strip.getBoundingClientRect(), x, y)) {
       const tabs = [...strip.querySelectorAll<HTMLElement>('[data-dockkit-tab]')]
-      const index = insertionIndex(tabs.map(tab => tab.getBoundingClientRect()), x)
+      const fixed = Math.min(Math.max(0, Math.trunc(fixedTabCount(paneId))), tabs.length)
+      const index = Math.max(insertionIndex(tabs.map(tab => tab.getBoundingClientRect()), x), fixed)
       const sourceIndex = tabs.findIndex(tab => tab.dataset.dockkitTab === tabId)
       if (sourceIndex >= 0 && (index === sourceIndex || index === sourceIndex + 1)) return undefined
       return { kind: 'strip', paneId, index }
@@ -173,12 +182,13 @@ function sameSizes(a: readonly number[], b: readonly number[]): boolean {
 
 /** The split tree and the gestures over it. */
 function Surface({
-  state, canSplit, canAddTab, canCloseTab, intents, labels, renderTab, renderTabTitle, renderTabMenuItems,
+  state, canSplit, canAddTab, canCloseTab, fixedTabCount, intents, labels, renderTab, renderTabTitle, renderTabMenuItems,
   getTabTriggerProps, tabMenuOpen, chrome, onRoom,
   draw,
   dropZones = 'edges', minPaneFraction = MIN_PANE_FRACTION, hideSplitWhenBlocked = false,
 }: DockSurfaceProps & { readonly draw: (callbacks: PaneCallbacks, preview: SizePreview | undefined) => ReactNode }): ReactNode {
   const surface = useRef<HTMLDivElement | null>(null)
+  const fixedTabs = fixedTabCount ?? ((): number => 0)
   const [preview, setPreview] = useState<Preview>(NO_PREVIEW)
   const [fits, setFits] = useState(NO_FITS)
   const begin = useGesture(() => { setPreview(NO_PREVIEW) })
@@ -233,6 +243,9 @@ function Surface({
     // once the pointer has travelled the threshold. A release before that is a
     // click and reports nothing here.
     onTabPressed: (tabId, event) => {
+      const pane = findTabPane(state, tabId)
+      const fixed = Math.min(Math.max(0, Math.trunc(fixedTabs(pane.id))), pane.tabs.length)
+      if (pane.host === 'dock' && pane.tabs.indexOf(tabId) < fixed) return
       withSurface((root) => {
         const startX = event.clientX
         const startY = event.clientY
@@ -246,12 +259,12 @@ function Surface({
             setPreview({
               ...NO_PREVIEW,
               draggingTabId: tabId,
-              dropTarget: hitTest(root, moved.clientX, moved.clientY, tabId, canSplit, fits, dropZones),
+              dropTarget: hitTest(root, moved.clientX, moved.clientY, tabId, canSplit, fits, dropZones, fixedTabs),
             })
           },
           up: (released) => {
             if (!dragging) return
-            const target = hitTest(root, released.clientX, released.clientY, tabId, canSplit, fits, dropZones)
+            const target = hitTest(root, released.clientX, released.clientY, tabId, canSplit, fits, dropZones, fixedTabs)
             if (target === undefined) {
               if (containsPoint(root.getBoundingClientRect(), released.clientX, released.clientY)) return
               intents.floatTab(tabId, floatRectAt(released.clientX, released.clientY, FLOAT_DEFAULT_SIZE))

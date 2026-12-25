@@ -14,7 +14,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '../contract/slots.ts'
 import type { DockIntents, DockMode, DockSurfaceProps, FloatRect, TabId, TabRecord, TabRenderer } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import { canSplit, dockPaneIds, DockLayout, findPaneContentTab } from '@deepseek-ai/dsh-client-ui-dockkit/client'
+import { canSplit, dockPaneIds, DockLayout, findPaneContentTab, getPane } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { HalvesFit, LayoutState, PaneId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { GUIDE_KIND, isContentTab, pageAddress } from '../contract/seed.ts'
@@ -325,6 +325,18 @@ function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<H
   const canAddTab = useCallback((paneId: PaneId): boolean => guideIn(surface.layout, paneId) === undefined,
     [surface.layout])
   const canDockCloseTab = useCallback((tabId: TabId): boolean => canCloseTab(surface, tabId), [surface])
+  const leadingKinds = useMemo(() => new Set(types.filter(type => type.leading === true).map(type => type.kind)), [types])
+  const fixedTabCount = useCallback((paneId: PaneId): number => {
+    const pane = getPane(surface.layout, paneId)
+    if (pane.host !== 'dock') return 0
+    let count = 0
+    for (const tabId of pane.tabs) {
+      const kind = surface.layout.tabs[tabId]?.kind
+      if (kind === undefined || !leadingKinds.has(kind)) break
+      count += 1
+    }
+    return count
+  }, [surface.layout, leadingKinds])
   const keepTabMounted = useCallback((tab: TabRecord): boolean =>
     retainsBody(tab, types.find(type => type.kind === tab.kind)), [types])
   return (
@@ -351,6 +363,7 @@ function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<H
           minPaneFraction={0.2}
           canAddTab={canAddTab}
           canCloseTab={canDockCloseTab}
+          fixedTabCount={fixedTabCount}
           intents={intentsFor(sessionId, actions, openTab, panel.closeTab, panel.splitPane)}
           labels={dockLabels(t, panel.shortcuts.find(entry => entry.id === 'pane.split'), panel.shortcuts.find(entry => entry.id === 'page.close'))}
           renderTab={bodiesFor(panel)}

@@ -93,7 +93,7 @@ describe('leading tab kinds', () => {
     expect(h.kinds()).toEqual(['vault', 'files', 'guide'])
   })
 
-  it('drops a drag that would move a leading tab off the front', () => {
+  it('rejects a drag that would move a leading tab off the front', () => {
     const h = harness()
     h.expand()
     h.openPage('vault')
@@ -101,12 +101,33 @@ describe('leading tab kinds', () => {
     const before = h.surface()
     const recorded = h.entries()
 
-    // Caret after the last chip: the kit would move the vault to the end, then
-    // the leading order puts it back, so the intent nets to nothing.
+    // Caret after the last chip: the store refuses to move a leading tab, so
+    // nothing changes and no history entry is recorded.
     h.actions.placeTab(SESSION, h.tabId('vault'), h.home(), 3)
 
     expect(h.surface()).toBe(before)
     expect(h.entries()).toBe(recorded)
+  })
+
+  it('refuses to move, float, or drop a leading tab', () => {
+    const h = harness()
+    h.expand()
+    h.openPage('vault')
+    h.openPage('files')
+    h.actions.splitPane(SESSION)
+    const second = dockPaneIds(h.layout())[1]
+    if (second === undefined) throw new Error('expected a second pane')
+    const before = h.surface()
+    const recorded = h.entries()
+    const vault = h.tabId('vault')
+
+    h.actions.placeTab(SESSION, vault, second, 0)
+    h.actions.floatTab(SESSION, vault, { x: 20, y: 30, width: 480, height: 320 })
+    h.actions.dropTab(SESSION, vault, h.home(), 'right')
+
+    expect(h.surface()).toBe(before)
+    expect(h.entries()).toBe(recorded)
+    expect(h.kinds()).toEqual(['vault', 'guide', 'files'])
   })
 
   it('orders leading tabs first in each docked pane', () => {
@@ -124,11 +145,14 @@ describe('leading tab kinds', () => {
   it('puts a leading tab first when a floating panel docks back', () => {
     const h = harness()
     h.expand()
-    h.openPage('vault')
     h.openPage('files')
-    const vault = h.tabId('vault')
-    h.actions.floatTab(SESSION, vault, { x: 20, y: 30, width: 480, height: 320 })
+    h.actions.openContent(SESSION, {
+      kind: 'vault', contentId: pageAddress('vault'), title: 'vault', destination: 'float',
+    }, () => {})
     expect(h.kinds()).toEqual(['guide', 'files'])
+    const vault = Object.values(h.layout().tabs).find(tab => tab.kind === 'vault')?.id
+    if (vault === undefined) throw new Error('expected the floating vault tab')
+    expect(h.layout().floats).toHaveLength(1)
 
     h.actions.unfloatPane(SESSION, findTabPane(h.layout(), vault).id)
 

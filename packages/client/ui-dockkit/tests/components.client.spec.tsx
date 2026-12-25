@@ -56,7 +56,7 @@ function renderSurface(
   intents: DockIntents,
   canSplit = true,
   renderTabMenuItems?: TabMenuExtras,
-  options: Pick<DockSurfaceProps, 'dropZones' | 'minPaneFraction' | 'canCloseTab'> = {},
+  options: Pick<DockSurfaceProps, 'dropZones' | 'minPaneFraction' | 'canCloseTab' | 'fixedTabCount'> = {},
 ) {
   const snapshot = controller.getSnapshot()
   return render(
@@ -914,6 +914,37 @@ describe('DockSurface', () => {
 })
 
 describe('tab drags', () => {
+  it('keeps fixed leading chips from dragging and clamps other chips behind them', () => {
+    const controller = seededController()
+    controller.setExpanded(true)
+    const paneId = getPane(controller.getSnapshot().state, controller.getSnapshot().state.rootId).id
+    const fileA = controller.openContent({ contentId: 'file:a', title: 'a.txt', kind: 'file' })
+    const fileB = controller.openContent({ contentId: 'file:b', title: 'b.txt', kind: 'file' })
+    layOut([paneId], 420)
+    const intents = spyIntents()
+    renderSurface(controller, intents, true, undefined, { fixedTabCount: () => 1 })
+    const tabs = screen.getAllByRole('tab')
+
+    // A fixed chip never starts a drag gesture, even when pulled across the strip.
+    drag(tabs[0]!, [30, 18], [251, 18], false)
+    expect(document.querySelector('[data-dockkit-caret]')).toBeNull()
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 251, clientY: 18 })
+    expect(gestureIntents(intents)).toEqual([])
+
+    // Moving the next chip leftwards clamps to the fixed floor, where it sits already.
+    drag(tabs[1]!, FILE_CHIP, [30, 18], false)
+    expect(document.querySelector('[data-dockkit-caret]')).toBeNull()
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 30, clientY: 18 })
+    expect(gestureIntents(intents)).toEqual([])
+
+    // A later chip previews slot 1 instead of slot 0, the only legal place before it.
+    drag(tabs[2]!, [251, 18], [30, 18], false)
+    expect(document.querySelector('[data-dockkit-caret]')?.getAttribute('data-dockkit-caret')).toBe('1')
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 30, clientY: 18 })
+    expect(intents.placeTab).toHaveBeenCalledExactlyOnceWith(fileB, paneId, 1)
+    expect(intents.placeTab).not.toHaveBeenCalledWith(fileA, paneId, 0)
+  })
+
   it('keeps a dragged tab when the middle button is released while the primary button stays down', () => {
     const controller = seededController()
     const tabId = controller.openContent({ contentId: 'file:a', title: 'a.txt', kind: 'file' })

@@ -40,6 +40,27 @@ export interface SidebarRightState {
 type SurfacePlan = (state: LayoutState, mint: Mint, makeTab: (id: TabId) => TabRecord) => readonly LayoutOp[]
 
 /**
+ * How many leading tabs stand at the front of one docked pane. Those tabs are
+ * fixed there: another tab placed below this floor is clamped to it, and a
+ * leading tab itself is never moved by a drag.
+ * @param state - layout to inspect.
+ * @param paneId - pane whose prefix is read.
+ * @param isLeading - whether a tab kind is declared leading.
+ * @returns the leading prefix length; zero for a floating pane.
+ */
+function leadingPrefixLength(state: LayoutState, paneId: PaneId, isLeading: (kind: string) => boolean): number {
+  const pane = getPane(state, paneId)
+  if (pane.host !== 'dock') return 0
+  let count = 0
+  for (const tabId of pane.tabs) {
+    const kind = state.tabs[tabId]?.kind
+    if (kind === undefined || !isLeading(kind)) break
+    count += 1
+  }
+  return count
+}
+
+/**
  * Decide whether an explicit close may remove a tab.
  * @param surface - current surface.
  * @param tabId - tab requested for closing.
@@ -512,14 +533,20 @@ export function createSidebarRightStore(
         d.bySession = seat(d, sessionId, s => run(s, state => planFocusPane(state, paneId)))
       },
       placeTab: (d, sessionId: string, tabId: TabId, toPaneId: PaneId, index: number) => {
-        d.bySession = seat(d, sessionId, s =>
-          run(s, state => arriving(state, tabId, toPaneId, () => planPlaceTab(state, tabId, toPaneId, index))))
+        d.bySession = seat(d, sessionId, s => run(s, (state) => {
+          const dragged = state.tabs[tabId]
+          if (dragged === undefined || isLeading(dragged.kind)) return []
+          const floor = leadingPrefixLength(state, toPaneId, isLeading)
+          return arriving(state, tabId, toPaneId, () => planPlaceTab(state, tabId, toPaneId, Math.max(index, floor)))
+        }))
       },
       // Only a centre release lands in the target pane; an edge release makes a
       // new pane, where nothing can already be — and when the release drags a
       // pane's only tab to that pane's own edge, the default page backfills it.
       dropTab: (d, sessionId: string, tabId: TabId, paneId: PaneId, zone: DockZone) => {
         d.bySession = seat(d, sessionId, s => run(s, (state, mint, makeTab) => {
+          const dragged = state.tabs[tabId]
+          if (dragged !== undefined && isLeading(dragged.kind)) return []
           if (zone === 'top' || zone === 'bottom') return []
           if (zone !== 'center' && dockPaneIds(state).length >= 2) return []
           const plan = (): readonly LayoutOp[] => planDropTab(state, mint, tabId, paneId, zone, makeTab)
@@ -527,8 +554,11 @@ export function createSidebarRightStore(
         }))
       },
       floatTab: (d, sessionId: string, tabId: TabId, rect?: FloatRect) => {
-        d.bySession = seat(d, sessionId, s =>
-          run(s, (state, mint) => planFloatTab(state, mint, tabId, rect).ops))
+        d.bySession = seat(d, sessionId, s => run(s, (state, mint) => {
+          const dragged = state.tabs[tabId]
+          if (dragged !== undefined && isLeading(dragged.kind)) return []
+          return planFloatTab(state, mint, tabId, rect).ops
+        }))
       },
       // A floating pane holds one tab; docking it back expands the column and
       // lands in the active docked pane, and only a page is subject to the
