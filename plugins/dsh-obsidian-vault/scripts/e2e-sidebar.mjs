@@ -316,7 +316,15 @@ try {
   await expectVaultPinned('switching to the first Conversation')
 
   // Closing the tab manually must not reopen it inside the same Session visit.
-  const closeButton = page.locator('[data-dockkit-tab-close]:visible').first()
+  // Background Session seats keep their own dock strips in the DOM, so target
+  // the vault chip inside the on-screen Sidebar rather than the first close
+  // control anywhere on the page.
+  const closeButton = page.locator([
+    '[data-sidebar-right-session][data-sidebar-right-open]:visible',
+    '[data-dockkit-tab]:has([data-plugin="dsh-obsidian-vault"][data-slot="sidebar.right.pane.tab.title"])',
+    '[data-dockkit-tab-close]',
+  ].join(' ')).first()
+  await closeButton.waitFor({ state: 'visible', timeout: 5000 })
   await closeButton.click({ force: true })
   await page.waitForFunction(
     () => document.querySelectorAll('[data-sidebar-right-session]:not([hidden]) .ov-root').length === 0,

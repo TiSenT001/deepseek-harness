@@ -34,6 +34,7 @@ interface SidebarRightTabDefinition {
   readonly id: string
   readonly kind: string
   readonly title: (address: string) => string
+  readonly leading?: boolean
   readonly guide?: readonly { readonly id: string; readonly order: number; readonly title: () => string }[]
 }
 
@@ -196,6 +197,9 @@ function registerRightSidebar(ctx: ClientContext, page: () => JSX.Element): void
               id: RIGHT_TAB_ID,
               kind: RIGHT_KIND,
               title: label,
+              // The vault is the stable anchor of the right Sidebar strip: keep
+              // it ahead of file and tool tabs that open, restore, or are dragged.
+              leading: true,
               guide: [{ id: RIGHT_KIND, order: 30, title: label }],
             })
           }
