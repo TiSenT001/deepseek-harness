@@ -296,6 +296,22 @@
   to { --dsh-dockkit-strip-fade-end: 0px; }
 }
 
+/* A fixed prefix and the scrollable remainder share one row; only the
+   remainder scrolls, so pinned chips stay clickable however far it travels. */
+.stripArea {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.stripFixed {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+}
+
 .stripTabs {
   /* The band a hidden side fades its chips out over, the distance the fades
      ramp over, and the widest clearance `scroll-padding-inline` keeps for a
@@ -389,6 +405,12 @@
   width: 0.5px;
   height: 14px;
   background: var(--dsw-alias-border-l4);
+}
+
+/* The boundary slot ahead of the first scrolling chip reads quiet while that
+   chip is active, matching the slots beside a fixed active chip. */
+.slotQuiet::before {
+  background: transparent;
 }
 
 /* The active chip is a filled tab and needs no rule against it: the two

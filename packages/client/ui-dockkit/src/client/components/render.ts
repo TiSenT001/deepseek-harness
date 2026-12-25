@@ -29,6 +29,8 @@ export interface PaneCallbacks {
   readonly canAddTab: (paneId: PaneId) => boolean
   /** Whether a tab may close via its close control, menu item, or middle click. */
   readonly canCloseTab: (tabId: TabId) => boolean
+  /** How many leading chips in a pane are fixed at the strip's front; omitted means none. */
+  readonly fixedTabCount?: (paneId: PaneId) => number
   /** Live drop preview, or `undefined` while nothing is being dragged. */
   readonly dropTarget: DropTarget | undefined
   /** Show both horizontal landing regions while a body split is being targeted. */

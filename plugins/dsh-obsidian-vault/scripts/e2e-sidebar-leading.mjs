@@ -2,8 +2,11 @@
  * Browser E2E for the knowledge-base tab fixed at the front of the right
  * Sidebar strip. A non-leading page opens beside it, drags neither lift the
  * vault chip nor preview a slot ahead of it, and closing the vault tab then
- * switching Sessions reopens it first. The suite creates no vault files and
- * mocks view memory and the plugin settings, so it never touches user state.
+ * switching Sessions reopens it first. In a crowded strip the fixed vault chip
+ * stays visible and clickable while the rest scrolls, including on a plain
+ * vertical wheel. The suite creates no vault files, seeds a layout only in this
+ * browser context's localStorage, and mocks view memory and the plugin
+ * settings, so it never touches user files or settings.
  *
  * Usage:
  *   DSH_E2E_URL='http://127.0.0.1:3080/?token=...' node scripts/e2e-sidebar-leading.mjs
@@ -70,6 +73,19 @@ async function selectSession(rowKey) {
   await page.waitForTimeout(1800)
 }
 
+/** Open the DSH left Sidebar and wait for its Session rows. */
+async function ensureVisibleSessionRows() {
+  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() > 0) return
+  const openSidebar = page.locator('[data-sidebar-toggle][aria-label="打开侧边栏"]:visible').first()
+  if (await openSidebar.count() === 0) return
+  await openSidebar.click({ force: true })
+  await page.waitForFunction(
+    () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
+    null,
+    { timeout: 10000 },
+  ).catch(() => undefined)
+}
+
 /** The open right Sidebar of the Session currently on screen. */
 function visibleRightbar() {
   return page.locator('[data-sidebar-right-session][data-sidebar-right-open]:visible').first()
@@ -107,20 +123,38 @@ async function expectVaultFirst(count, label) {
   return await strip()
 }
 
+/** Geometry and hit target of the visible fixed vault chip and its scrolling strip. */
+async function crowdedStrip() {
+  return await page.evaluate(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .filter(element => element.offsetParent !== null)
+      .at(-1)
+    if (root === undefined) return undefined
+    const fixed = root.querySelector('[data-dockkit-strip-fixed]')
+    const box = root.querySelector('[data-dockkit-strip-tabs]')
+    const active = root.querySelector('[data-dockkit-strip] [data-dockkit-tab][aria-selected="true"]')
+    const vault = fixed?.querySelector('[data-dockkit-tab]')
+    const rect = vault?.getBoundingClientRect()
+    const hit = rect === undefined ? null : document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return {
+      fixedTitles: [...(fixed?.querySelectorAll('[data-dockkit-tab]') ?? [])]
+        .map(tab => (tab.querySelector('[data-dockkit-tab-title]')?.textContent ?? '').trim()),
+      tabCount: root.querySelectorAll('[data-dockkit-tab]').length,
+      active: (active?.querySelector('[data-dockkit-tab-title]')?.textContent ?? '').trim() || null,
+      activeInFixed: active !== null && active.closest('[data-dockkit-strip-fixed]') !== null,
+      scrollLeft: box === null ? 0 : Math.round(box.scrollLeft),
+      clientWidth: box?.clientWidth ?? 0,
+      scrollWidth: box?.scrollWidth ?? 0,
+      vaultVisible: rect === undefined ? false : rect.x >= 0 && rect.x + rect.width <= window.innerWidth,
+      vaultHit: rect !== undefined && hit?.closest('[data-dockkit-tab]') === vault,
+    }
+  })
+}
+
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(3000)
-  if (await page.locator('[role="treeitem"][data-row-key^="session:"]').count() === 0) {
-    const openSidebar = page.locator('[data-sidebar-toggle][aria-label="打开侧边栏"]:visible').first()
-    if (await openSidebar.count() > 0) {
-      await openSidebar.click({ force: true })
-      await page.waitForFunction(
-        () => document.querySelectorAll('[role="treeitem"][data-row-key^="session:"]').length > 0,
-        null,
-        { timeout: 5000 },
-      ).catch(() => undefined)
-    }
-  }
+  await ensureVisibleSessionRows()
   // Let the left Sidebar finish its slide before a Session row is clicked; a
   // click that lands on a moving row only hovers it.
   await page.waitForTimeout(1000)
@@ -194,9 +228,134 @@ try {
   await selectSession(firstKey)
   const reopened = await expectVaultFirst(2, 'reopening the vault after returning')
   assert.equal(reopened[0]?.active, true, 'the reopened vault tab should be active')
+
+  // A crowded strip: seed twelve tabs for this Session in this browser
+  // context, reload so the store restores them, and select the Session again.
+  const scope = firstKey.replace(/^session:/, '')
+  const seededTabs = {
+    tab1: { id: 'tab1', kind: 'obsidian-vault', contentId: 'sidebar://obsidian-vault', title: '知识库' },
+  }
+  const seededOrder = ['tab1']
+  for (let index = 2; index <= 12; index += 1) {
+    const id = `tab${index}`
+    seededTabs[id] = {
+      id,
+      kind: 'guide',
+      contentId: `sidebar://guide/${index}`,
+      title: `标签 ${String(index - 1).padStart(2, '0')} 一个比较长的标题`,
+    }
+    seededOrder.push(id)
+  }
+  const crowdedLayout = {
+    nodes: { pane1: { kind: 'pane', id: 'pane1', host: 'dock', tabs: seededOrder, activeTabId: 'tab12' } },
+    tabs: seededTabs,
+    rootId: 'pane1',
+    floats: [],
+    activePaneId: 'pane1',
+    expanded: true,
+    mode: 'push',
+  }
+  await page.evaluate(({ storageScope, layout }) => {
+    window.localStorage.setItem(
+      `dsh.sidebar-right.v1.${storageScope}`,
+      JSON.stringify({ bySession: { [storageScope]: { layout, minted: 12 } } }),
+    )
+  }, { storageScope: scope, layout: crowdedLayout })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForTimeout(3500)
+  await ensureVisibleSessionRows()
+  await page.waitForTimeout(800)
+  await selectSession(firstKey)
+  await page.waitForFunction(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .find(element => element.offsetParent !== null)
+    return root !== undefined
+      && root.querySelector('[data-dockkit-strip-fixed]') !== null
+      && root.querySelectorAll('[data-dockkit-tab]').length === 12
+  }, null, { timeout: 15000 })
+
+  const crowded = await crowdedStrip()
+  assert.equal(crowded?.tabCount, 12, `expected a crowded strip, got ${JSON.stringify(crowded)}`)
+  assert.deepEqual(crowded?.fixedTitles, ['知识库'], 'only the vault chip should be fixed')
+  assert.ok((crowded?.scrollWidth ?? 0) > (crowded?.clientWidth ?? 0), `the strip should overflow: ${JSON.stringify(crowded)}`)
+  assert.equal(crowded?.vaultVisible, true, 'the fixed vault chip should start visible')
+
+  // Scroll the chip box to its far end: the fixed chip stays on screen and is
+  // still the element under its own centre.
+  const scrollBox = visibleRightbar().locator('[data-dockkit-strip-tabs]').first()
+  await page.evaluate(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .find(element => element.offsetParent !== null)
+    const box = root?.querySelector('[data-dockkit-strip-tabs]')
+    if (box) box.scrollLeft = box.scrollWidth
+  })
+  await page.waitForTimeout(400)
+  const atEnd = await crowdedStrip()
+  assert.ok((atEnd?.scrollLeft ?? 0) > 0, `the strip did not scroll: ${JSON.stringify(atEnd)}`)
+  assert.equal(atEnd?.vaultVisible, true, 'the fixed vault chip scrolled out of view')
+  assert.equal(atEnd?.vaultHit, true, 'the fixed vault chip is covered while the strip is scrolled')
+  const fixedChip = visibleRightbar().locator('[data-dockkit-strip-fixed] [data-dockkit-tab]').first()
+
+  // A plain vertical wheel scrolls the strip horizontally instead of the page.
+  await page.evaluate(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .find(element => element.offsetParent !== null)
+    const box = root?.querySelector('[data-dockkit-strip-tabs]')
+    if (box) box.scrollLeft = 0
+  })
+  await page.waitForTimeout(300)
+  const wheelStart = await crowdedStrip()
+  assert.equal(wheelStart?.scrollLeft, 0, `the strip should be at its left edge before the wheel: ${JSON.stringify(wheelStart)}`)
+  const wheelBox = await scrollBox.boundingBox()
+  assert.ok(wheelBox !== null, 'the scrolling strip is not visible')
+  await page.mouse.move(wheelBox.x + Math.min(80, wheelBox.width / 2), wheelBox.y + wheelBox.height / 2)
+  const pageScrollBefore = await page.evaluate(() => window.scrollY)
+  await page.mouse.wheel(0, 240)
+  await page.waitForTimeout(400)
+  const wheeledDown = await crowdedStrip()
+  assert.ok((wheeledDown?.scrollLeft ?? 0) > 0, `a vertical wheel did not scroll the strip: ${JSON.stringify(wheeledDown)}`)
+  assert.equal(await page.evaluate(() => window.scrollY), pageScrollBefore, 'a wheel over the strip scrolled the page')
+  assert.equal(wheeledDown?.vaultHit, true, 'the fixed vault chip lost its hit target after a wheel scroll')
+  await page.mouse.wheel(0, -120)
+  await page.waitForTimeout(400)
+  const wheeledUp = await crowdedStrip()
+  assert.ok((wheeledUp?.scrollLeft ?? 0) < (wheeledDown?.scrollLeft ?? 0), 'an upward wheel did not scroll the strip back')
+
+  // Select the last scrolling chip, then click the fixed vault chip from the
+  // scrolled end; both work and the fixed chip is active again.
+  await page.evaluate(() => {
+    const root = [...document.querySelectorAll('[data-sidebar-right-session][data-sidebar-right-open]')]
+      .find(element => element.offsetParent !== null)
+    const box = root?.querySelector('[data-dockkit-strip-tabs]')
+    if (box) box.scrollLeft = box.scrollWidth
+  })
+  await page.waitForTimeout(300)
+  await scrollBox.locator('[data-dockkit-tab]').last().click()
+  await page.waitForTimeout(500)
+  const afterLastChip = await crowdedStrip()
+  assert.notEqual(afterLastChip?.active, '知识库', 'the last scrolling chip did not activate')
+  assert.equal(afterLastChip?.activeInFixed, false)
+  assert.equal(afterLastChip?.vaultHit, true, 'the fixed vault chip is covered after selecting the last chip')
+  await fixedChip.click()
+  await page.waitForTimeout(500)
+  const afterFixedClick = await crowdedStrip()
+  assert.equal(afterFixedClick?.active, '知识库', 'clicking the fixed vault chip did not activate it')
+  assert.equal(afterFixedClick?.activeInFixed, true)
+  assert.equal(afterFixedClick?.vaultVisible, true)
+
   assert.equal(pageErrors.length, 0, `page errors: ${pageErrors.join(' | ')}`)
   await shot('sidebar-leading')
-  console.log(JSON.stringify({ ok: true, initial, withFiles, afterDrags, reopened, screenshot: join(outDir, 'sidebar-leading.png') }, null, 2))
+  console.log(JSON.stringify({
+    ok: true,
+    initial,
+    withFiles,
+    afterDrags,
+    reopened,
+    crowded,
+    wheeledDown,
+    afterFixedClick,
+    screenshot: join(outDir, 'sidebar-leading.png'),
+  }, null, 2))
 } catch (error) {
   await shot('failure-sidebar-leading').catch(() => undefined)
   console.error('e2e-sidebar-leading: FAILED')
