@@ -36,6 +36,7 @@ import { usePurClientSettings } from './pane-settings.ts'
 import { usePurScheduledSave } from './pane-save.ts'
 import { createPurSink } from './sink.ts'
 import { usePurInspectionBridge } from './inspection.ts'
+import { copyPurImagesToClipboard, purClipboardImageSources } from '../ui/kit/pur-clipboard.ts'
 import { PurDocumentSync } from './sync.ts'
 import type { PurRemoteSaved, PurRemoteState } from './sync.ts'
 
@@ -171,6 +172,19 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current)
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3000)
   }, [])
+
+  /**
+   * Mirror the internal clipboard's images into the system clipboard. The
+   * canvas keeps its own element clipboard for in-canvas paste; this extra
+   * write is what lets Ctrl+C/右键复制 paste into chat, notes, and other apps.
+   */
+  const copySelectedImages = useCallback((controller: PurController): void => {
+    const sources = purClipboardImageSources(controller.state.clipboard)
+    if (sources.length === 0) return
+    void copyPurImagesToClipboard(sources).then((result) => {
+      showNotice(result.copied > 0 ? t('pur.copiedImage') : t('pur.copyImageFailed'))
+    })
+  }, [showNotice, t])
 
   /**
    * Record one completed local write: announce the version now on disk so
@@ -764,6 +778,9 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
           if (!result.handled) return
           event.preventDefault()
           run(result.effects)
+          const accel = event.ctrlKey || event.metaKey
+          const key = event.key.toLowerCase()
+          if (accel && (key === 'c' || key === 'x')) copySelectedImages(controller)
         }}
         onContextMenu={(event) => event.preventDefault()}
       />
@@ -801,6 +818,11 @@ export function PurStudioPane({ t, path, onOpenPath }: PurStudioPaneProps): JSX.
         controller={() => controllerRef.current}
         menuHost={menuHost}
         run={run}
+        onMenuActionDone={(id) => {
+          if (id !== 'copy' && id !== 'cut') return
+          const active = controllerRef.current
+          if (active !== null) copySelectedImages(active)
+        }}
         closeMenu={() => {
           // Dismissing the drop menu without a choice cancels the pending connection.
           const active = controllerRef.current

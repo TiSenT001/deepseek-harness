@@ -280,6 +280,8 @@ export const PUR_ZH = {
   'pur.groupLinked': '群组已关联',
   'pur.embeddedTo': '已嵌入',
   'pur.copied': '已复制',
+  'pur.copiedImage': '图片已复制，可粘贴到其他应用或对话',
+  'pur.copyImageFailed': '图片未能写入系统剪贴板，画布内仍可复制',
   'pur.cantDeleteLastPin': '不能删除最后一个引脚',
   'pur.canvasNamePrompt': '画布名称',
   'pur.urlPromptPlaceholder': '粘贴链接或文本…',

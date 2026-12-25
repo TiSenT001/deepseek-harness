@@ -27,8 +27,6 @@ export interface RailPurProps {
   readonly onClosePreview: () => void
   /** Open a target in the rail preview. */
   readonly onOpenRight: (target: string) => void
-  /** Open the preview target in the main area. */
-  readonly onOpenInMain: (target: string) => void
 }
 
 /** Props for {@link RailColumn}. */
@@ -113,7 +111,6 @@ export function RailColumn(props: RailColumnProps): JSX.Element {
             preview={purRail.preview}
             onClosePreview={purRail.onClosePreview}
             onOpenRight={purRail.onOpenRight}
-            onOpenInMain={purRail.onOpenInMain}
             className={panelClass}
           />
         )}

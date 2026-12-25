@@ -175,13 +175,14 @@ export interface PurRailPreviewBinding {
   readonly preview: PurRailPreview | undefined
   readonly onClosePreview: () => void
   readonly onOpenRight: (target: string) => void
-  readonly onOpenInMain: (target: string) => void
 }
 
-/** Focus command the canvas pane registers for the rail. */
+/** Commands the canvas pane registers for the rail. */
 export interface PurInspectionHost {
   /** Select and center one element; the pane republishes after it runs. */
   readonly focusElement: (elementId: string) => void
+  /** Rename one image card; an empty title restores its default name. */
+  readonly renameElement: (elementId: string, title: string) => void
 }
 
 /**
@@ -286,6 +287,8 @@ function imageFilename(element: PurImageElement): string {
 
 /** Display label for an image card: file name, asset id, or empty for inline-only cards. */
 function imageLabel(element: PurImageElement): string {
+  const title = collapse(element.title ?? '')
+  if (title !== '') return cap(title, PUR_RAIL_LABEL_LIMIT)
   if (element.original.startsWith('pur-asset:')) return element.original.slice('pur-asset:'.length)
   return cap(imageFilename(element), PUR_RAIL_LABEL_LIMIT)
 }
@@ -587,6 +590,7 @@ function fingerprintPurState(elements: readonly PurElement[], selectedIds: reado
       pushField(structure, element.type)
       switch (element.type) {
         case 'image':
+          pushField(structure, element.title)
           pushField(structure, element.original)
           pushField(structure, element.thumb)
           pushField(structure, element.link)
@@ -747,6 +751,20 @@ export class PurInspectionStore {
     return true
   }
 
+  /**
+   * Ask the owning pane to rename one image card.
+   * @param path - vault path of the canvas document.
+   * @param elementId - image element to rename.
+   * @param title - new display name; empty restores the default name.
+   * @returns false when no pane currently registered a host for the path.
+   */
+  rename(path: string, elementId: string, title: string): boolean {
+    const host = this.hosts.get(path)
+    if (host === undefined) return false
+    host.renameElement(elementId, title)
+    return true
+  }
+
   /** Drop every snapshot, host registration and listener. */
   reset(): void {
     this.entries.clear()
@@ -836,6 +854,17 @@ export function setPurInspectionHost(path: string, host: PurInspectionHost): () 
  */
 export function focusPurElement(path: string, elementId: string): boolean {
   return getPurInspectionStore().focus(path, elementId)
+}
+
+/**
+ * Ask the owning pane to rename one image card.
+ * @param path - vault path of the canvas document.
+ * @param elementId - image element to rename.
+ * @param title - new display name; empty restores the default name.
+ * @returns false when no pane currently registered a host for the path.
+ */
+export function renamePurElement(path: string, elementId: string, title: string): boolean {
+  return getPurInspectionStore().rename(path, elementId, title)
 }
 
 /** Drop every snapshot, host registration and listener. */

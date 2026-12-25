@@ -60,6 +60,12 @@ async function openVault() {
   await page.waitForTimeout(2500)
   await page.locator('button[aria-label="知识库"]').first().click({ force: true })
   await page.waitForTimeout(1500)
+  // The fixture may have been installed after the host indexed the vault.
+  const refresh = page.locator('button[aria-label="刷新索引"]:visible').first()
+  if (await refresh.count() > 0) {
+    await refresh.click({ force: true })
+    await page.waitForTimeout(900)
+  }
 }
 
 /** Open the full graph through the command palette. */
@@ -214,19 +220,24 @@ try {
   await page.waitForTimeout(300)
   await shot('05-settings-dialog')
 
-  let existingCanvas = page.locator('[title$=".PurStudio"]').first()
+  // Use the fixture canvas: user canvases may have content covering every
+  // corner, while the fixture keeps its top-left corner blank for the import
+  // menu check.
+  const fixture = page.locator('.ov-explorer [title="Pur画布/zz-e2e-探针.PurStudio"]').first()
+  let existingCanvas = fixture
   if (await existingCanvas.count() === 0) {
-    const purFolder = page.locator('[title="Pur画布"]').first()
+    const purFolder = page.locator('.ov-explorer [title="Pur画布"]').first()
     if (await purFolder.count() > 0) {
       await purFolder.click({ force: true })
       await page.waitForTimeout(500)
-      existingCanvas = page.locator('[title$=".PurStudio"]').first()
+      existingCanvas = fixture
     }
   }
   const purAvailable = await existingCanvas.count() > 0
   if (purAvailable) {
     await existingCanvas.click()
     await page.locator('button[aria-label="文件"]').first().click({ force: true })
+    await page.locator('.ov-main-column canvas[role="application"]').first().waitFor({ state: 'visible', timeout: 10000 })
   }
   await page.waitForTimeout(3000)
   assert.equal(chunkRequests.length, purAvailable ? 1 : 0, `expected one Pūr chunk request, got ${chunkRequests.length}`)

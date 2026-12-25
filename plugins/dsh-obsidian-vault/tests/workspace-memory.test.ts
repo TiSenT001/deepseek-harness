@@ -63,12 +63,19 @@ test('a workspace survives the view-memory JSON round-trip', () => {
     root: 'G:\\个人知识库',
     view: 'graph',
     rail: 'backlinks',
+    explorerOpen: false,
+    railOpen: true,
     workspace: savedFromPanes(state),
   })
   const parsed = parseViewMemory(raw)
   assert.equal(parsed?.root, 'G:\\个人知识库')
   assert.equal(parsed?.view, 'graph')
+  assert.equal(parsed?.explorerOpen, false)
+  assert.equal(parsed?.railOpen, true)
   assert.equal(parsed?.workspace?.panes[0]?.tabs[0]?.path, '笔记.md')
+  const cleaned = parseViewMemory(JSON.stringify({ root: 'x', explorerOpen: 'false', railOpen: 0 }))
+  assert.equal(cleaned?.explorerOpen, undefined)
+  assert.equal(cleaned?.railOpen, undefined)
 })
 
 test('the recent list survives the JSON round-trip', () => {

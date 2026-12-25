@@ -35,6 +35,10 @@ export interface ViewMemory {
   readonly view?: RememberedView
   /** Right-rail panel. */
   readonly rail?: string
+  /** Whether the explorer column is open, when the record was written while docked. */
+  readonly explorerOpen?: boolean
+  /** Whether the right rail column is open, when the record was written while docked. */
+  readonly railOpen?: boolean
   /** Every pane and tab, so a restart keeps the whole workspace. */
   readonly workspace?: SavedWorkspace
   /** Most recently opened documents, newest first. */
@@ -144,7 +148,7 @@ export function sanitizeLayouts(value: unknown): readonly WorkspaceLayout[] | un
 export function parseViewMemory(raw: string | null): ViewMemory | undefined {
   if (raw === null) return undefined
   try {
-    const parsed = JSON.parse(raw) as { readonly root?: unknown; readonly path?: unknown; readonly view?: unknown; readonly rail?: unknown; readonly workspace?: unknown; readonly recent?: unknown; readonly layouts?: unknown }
+    const parsed = JSON.parse(raw) as { readonly root?: unknown; readonly path?: unknown; readonly view?: unknown; readonly rail?: unknown; readonly explorerOpen?: unknown; readonly railOpen?: unknown; readonly workspace?: unknown; readonly recent?: unknown; readonly layouts?: unknown }
     const workspace = sanitizeWorkspace(parsed.workspace)
     const recent = sanitizeRecent(parsed.recent)
     const layouts = sanitizeLayouts(parsed.layouts)
@@ -153,6 +157,8 @@ export function parseViewMemory(raw: string | null): ViewMemory | undefined {
       ...(typeof parsed.path === 'string' && parsed.path.length > 0 ? { path: parsed.path } : {}),
       ...(parsed.view === 'graph' || parsed.view === 'note' ? { view: parsed.view } : {}),
       ...(typeof parsed.rail === 'string' ? { rail: parsed.rail } : {}),
+      ...(typeof parsed.explorerOpen === 'boolean' ? { explorerOpen: parsed.explorerOpen } : {}),
+      ...(typeof parsed.railOpen === 'boolean' ? { railOpen: parsed.railOpen } : {}),
       ...(workspace === undefined ? {} : { workspace }),
       ...(recent === undefined ? {} : { recent }),
       ...(layouts === undefined ? {} : { layouts }),
@@ -175,6 +181,8 @@ export function serializeViewMemory(memory: ViewMemory): string {
     ...(memory.path === undefined ? {} : { path: memory.path }),
     ...(memory.view === undefined ? {} : { view: memory.view }),
     ...(memory.rail === undefined ? {} : { rail: memory.rail }),
+    ...(memory.explorerOpen === undefined ? {} : { explorerOpen: memory.explorerOpen }),
+    ...(memory.railOpen === undefined ? {} : { railOpen: memory.railOpen }),
     ...(memory.workspace === undefined ? {} : { workspace: memory.workspace }),
     ...(memory.recent === undefined ? {} : { recent: memory.recent }),
     ...(memory.layouts === undefined ? {} : { layouts: memory.layouts }),

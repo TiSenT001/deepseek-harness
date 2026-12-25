@@ -17,18 +17,45 @@ export interface NoteBundle {
 
 const EMPTY: NoteBundle = { note: undefined, backlinks: [], unlinked: [] }
 
+/** Most recently read note bundles, keyed by vault root and path. */
+const noteCache = new Map<string, NoteBundle>()
+const NOTE_CACHE_LIMIT = 24
+
+/**
+ * Drop the shared note bundles. Tests call this between cases.
+ */
+export function clearNoteBundleCache(): void {
+  noteCache.clear()
+}
+
+/** Cache key for one vault/path pair; the root keeps two vaults apart. */
+function bundleKey(root: string | undefined, path: string): string {
+  return `${root ?? ''}\u0000${path}`
+}
+
+/** Remember one successful bundle, evicting the oldest entry past the cap. */
+function rememberBundle(key: string, bundle: NoteBundle): void {
+  noteCache.set(key, bundle)
+  if (noteCache.size <= NOTE_CACHE_LIMIT) return
+  const oldest = noteCache.keys().next().value
+  if (oldest !== undefined) noteCache.delete(oldest)
+}
+
 /**
  * Load one path's note bundle and keep it fresh across index versions.
  * @param path - vault-relative path, or undefined for no fetch.
  * @param version - index version; a bump refetches.
  * @param onError - fetch failure sink; omit to swallow errors (inactive panes).
+ * @param root - vault root separating cached bundles across vaults.
  */
 export function useNoteBundle(
   path: string | undefined,
   version: number | undefined,
   onError?: (message: string | undefined) => void,
+  root?: string,
 ): NoteBundle {
-  const [bundle, setBundle] = useState<NoteBundle>(EMPTY)
+  const cacheKey = path !== undefined && fileTypeOf(path).kind === 'markdown' ? bundleKey(root, path) : undefined
+  const [bundle, setBundle] = useState<NoteBundle>(() => (cacheKey === undefined ? EMPTY : noteCache.get(cacheKey) ?? EMPTY))
 
   useEffect(() => {
     if (path === undefined || fileTypeOf(path).kind !== 'markdown') {
@@ -36,11 +63,16 @@ export function useNoteBundle(
       onError?.(undefined)
       return
     }
+    const key = bundleKey(root, path)
+    const cached = noteCache.get(key)
+    if (cached !== undefined && cached.note?.path === path) setBundle(cached)
     let cancelled = false
     void Promise.all([fetchNote(path), fetchBacklinks(path), fetchUnlinked(path)])
       .then(([note, backlinks, unlinked]) => {
         if (cancelled) return
-        setBundle({ note, backlinks, unlinked })
+        const next = { note, backlinks, unlinked }
+        rememberBundle(key, next)
+        setBundle(next)
         onError?.(undefined)
       })
       .catch((cause: unknown) => {
@@ -49,7 +81,7 @@ export function useNoteBundle(
     return () => {
       cancelled = true
     }
-  }, [path, version, onError])
+  }, [path, version, onError, root])
 
   return path !== undefined && fileTypeOf(path).kind === 'markdown' ? bundle : EMPTY
 }

@@ -1,3 +1,13 @@
+## 第一百七十八轮：画布检查器重命名、图片复制、工作区收起记忆与切换加速（2026-12-25）
+
+- **图片重命名**：`PurImageElement` 新增可选 `title`；右栏「选中」检查器的「重命名」内联编辑，保存时 trim 后写入，空名删除并恢复默认文件名/素材 id；检查器、图片列表、大纲优先显示自定义名称，画布卡片上方绘制标题 pill，随 `.PurStudio` 保存。`fingerprintPurState` 纳入 `title`，改名立即发布；新增 `pur-image-title` 单测并扩充 `pur-rail` 用例。
+- **移除「在主区域打开」**：删除右栏预览的按钮、`onOpenInMain`/`openPurPreviewInMain` 及对应 i18n；预览只保留返回、缩放与只读笔记。E2E 断言该按钮不存在，并验证返回后主区域 pane 数不变。
+- **图片复制到系统剪贴板**：新增 `pur-clipboard.ts`，递归收集选中图片（含群组子元素），解析 `pur-asset:`、data URL、http(s) 与 vault 路径；PNG 原样写出，其他格式经 `createImageBitmap` + canvas 转 PNG，写入 `navigator.clipboard`，多图写入失败回退首图。检查器「复制图片」、画布 `Ctrl+C`/`Ctrl+X` 与右键「复制」都镜像到系统剪贴板；画布内部元素剪贴板保留供 `Ctrl+V`，失败时提示并保留画布内复制。新增 `pur-clipboard` 单测；E2E 覆盖检查器、快捷键、右键三条路径，剪贴板均读到 184 bytes PNG。
+- **收起状态记忆**：工作区记录新增 `explorerOpen`/`railOpen`；`useResponsivePanes` 首次测量使用记忆值（窄屏抽屉仍默认关闭），`VaultPage` 恢复/写入并在切库时重置。折叠左侧笔记树和右侧栏后，切换对话或重新进入知识库保持收起；E2E 覆盖主面板路径，并在 2560 宽 pinned 右侧栏实测切换会话后仍保持收起。DSH 最外层右侧栏仍按上一轮的自动钉住策略在切换对话时展开，本轮记忆的是知识库工作区自己的左右栏。
+- **切换对话加载优化**：`useVaultData` 增加窗口级 status/tree/tags 缓存（按 root 匹配防串库），`useNoteBundle` 增加 root+path 的 24 条 LRU 笔记缓存；重新挂载时先用缓存首屏、后台并行刷新，轮询状态同步更新缓存。临时 host 真实自动钉住、空工作区首屏实测三次切换：DSH 会话切换 318–486ms，`.ov-root` 出现 +2–66ms，`.ov-top` +16–35ms，`loading=0`，树与标签立即显示。
+- **画布闪烁**：headless 帧采样未复现持续闪烁（dpr1/dpr2、选中图片、hover、DSH 右栏内像素稳定）；定位到打开右栏第一帧 canvas backing 仍为旧宽 861 而 CSS 宽度已变为 567，旧画布内容被压缩一帧后恢复。`pane-paint.ts` 的 `ResizeObserver` 回调改为在浏览器绘制新布局前完成 backing store 重设与重绘，rAF 保留兜底；后注册 RO 采样确认两宽度下 backing 均等于 `clientWidth × dpr`。若用户看到的不是这一帧压缩，还需现象或录屏继续定位。
+- **测试与验证**：905/905 单测、typecheck 0、boundaries 通过、主包与 popout 构建通过；`e2e-sidebar`、`e2e-vault`、`e2e-pur-rail`、`e2e-popout-sync`、`e2e-link-drop` 全通过（`e2e-vault` 画布段改用 fixture，避免用户画布内容挡住空白角落造成误报；相关脚本补「刷新索引」；E2E 前后 `settings.json` 与 `view-memory.json` 哈希不变）；3080 实时刷新验证检查器新增按钮、重命名落盘、系统剪贴板 PNG、预览无主区域按钮且 `pageErrors=0`，截图在 `plugins/dsh-obsidian-vault/.artifacts/e2e/live-feedback-*.png`。本轮只改客户端/kernel 与测试脚本，Host 未改，刷新页面即可生效。
+
 ## 第一百七十七轮：侧边栏自动钉住、Pur 画布右栏、实时同步与代理抓图（2026-12-25）
 
 - **自动钉住**：打开「在侧边栏显示」后不再需要点指南：打开/切换对话时自动打开并展开右侧栏的完整知识库；同一对话内手动关闭或折叠不会立刻弹回，切走再回来才恢复。侧栏只保留当前对话的活动实例（切到左侧「知识库」主面板时隐藏实例关闭，返回对话按共享工作区记忆重建），避免多个隐藏 VaultPage 与主面板状态分叉、抢快捷键；`sidebar-pin.ts` 用有界重试覆盖 DSH session store adopt 时序，`closeIn` 缺失时降级。

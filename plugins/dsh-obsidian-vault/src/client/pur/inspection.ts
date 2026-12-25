@@ -63,6 +63,12 @@ export function usePurInspectionBridge({ path, controller, ready, run }: PurInsp
         runRef.current(current.focusElement(elementId))
         publish()
       },
+      renameElement: (elementId, title) => {
+        const current = live()
+        if (current === null) return
+        runRef.current(current.updateElement(elementId, { title }))
+        publish()
+      },
     })
     // Fallback while the controller exposes no change event: republishing is a
     // single fingerprint walk and returns the cached snapshot when nothing

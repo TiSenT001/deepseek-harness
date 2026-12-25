@@ -105,7 +105,13 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const paneHandlers = useRef<Map<number, PaneHandlers>>(new Map())
 
   const { lang, variant, setVariant } = useVaultAppearance(rootRef)
-  const { railNarrow, treeNarrow, treeOpen, railOpen, setTreeOpen, setRailOpen } = useResponsivePanes(rootRef)
+  // Stable initial open state from the workspace record; `useResponsivePanes`
+  // reads it on first measure so restored docked columns keep their width.
+  const paneMemory = useMemo(
+    () => ({ treeOpen: remembered.current?.explorerOpen, railOpen: remembered.current?.railOpen }),
+    [],
+  )
+  const { railNarrow, treeNarrow, treeOpen, railOpen, setTreeOpen, setRailOpen } = useResponsivePanes(rootRef, paneMemory)
   const widths = usePaneWidths()
   const tabsApi = useVaultTabs(restoredWorkspace === undefined ? undefined : panesFromSaved(restoredWorkspace))
   const {
@@ -118,7 +124,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const kind = path === undefined ? undefined : fileTypeOf(path).kind
   const isMarkdown = kind === 'markdown'
   const isCanvas = path !== undefined && isPurCanvasPath(path)
-  const { status, tree, tags, note, backlinks, unlinked, error, setError, reload } = useVaultData(path)
+  const { status, tree, tags, note, backlinks, unlinked, error, setError, reload } = useVaultData(path, remembered.current?.root)
   const t = useMemo(() => createT(lang), [lang])
   // A stale bundle must not render under a newly selected path.
   const activeNote = note !== undefined && note.path === path ? note : undefined
@@ -147,6 +153,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       resetTabs()
       setView('note')
       setRail('outline')
+      if (!treeNarrow) setTreeOpen(true)
+      if (!railNarrow) setRailOpen(true)
       setLayouts([])
       viewRestored.current = true
       return
@@ -156,6 +164,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       if (withTabs && memory.workspace !== undefined) restoreTabs(panesFromSaved(memory.workspace))
       if (memory.view !== undefined) setView(memory.view)
       if (memory.rail !== undefined) setRail(railOf(memory.rail))
+      if (memory.explorerOpen !== undefined && !treeNarrow) setTreeOpen(memory.explorerOpen)
+      if (memory.railOpen !== undefined && !railNarrow) setRailOpen(memory.railOpen)
       if (memory.recent !== undefined) setRecent(memory.recent)
       if (memory.layouts !== undefined) setLayouts(memory.layouts)
       // A legacy record has no workspace and only remembers the active path.
@@ -177,7 +187,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     return () => {
       cancelled = true
     }
-  }, [openPath, resetTabs, restoreTabs, status])
+  }, [openPath, railNarrow, resetTabs, restoreTabs, setRailOpen, setTreeOpen, status, treeNarrow])
 
   // Every visited document joins the recent list; reopening one moves it back
   // to the front instead of duplicating the entry.
@@ -199,13 +209,19 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       ...(lastPathRef.current === undefined ? {} : { path: lastPathRef.current }),
       view,
       rail,
+      ...(treeNarrow
+        ? (paneMemory.treeOpen === undefined ? {} : { explorerOpen: paneMemory.treeOpen })
+        : { explorerOpen: treeOpen }),
+      ...(railNarrow
+        ? (paneMemory.railOpen === undefined ? {} : { railOpen: paneMemory.railOpen })
+        : { railOpen }),
       workspace: savedFromPanes({ panes, active: activePane, direction, nextId: panes.length }),
       ...(recent.length === 0 ? {} : { recent }),
       ...(layouts.length === 0 ? {} : { layouts }),
     }
     writeViewMemory(memory)
     writeHostViewMemory(status.root, memory)
-  }, [activePane, direction, layouts, panes, path, rail, recent, status, view])
+  }, [activePane, direction, layouts, paneMemory, panes, path, rail, railNarrow, railOpen, recent, status, treeNarrow, treeOpen, view])
 
   // A deleted file can linger in the local workspace record; drop those tabs
   // and their recent entries once the vault tree is known, so a removed canvas
@@ -249,11 +265,6 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const closePurPreview = useCallback(() => {
     setPurPreview(undefined)
   }, [])
-  /** Open the current preview target in the main area and clear the preview. */
-  const openPurPreviewInMain = useCallback((target: string) => {
-    setPurPreview(undefined)
-    openPath(target)
-  }, [openPath])
   const openNewTab = useCallback(() => {
     addEmptyTab()
   }, [addEmptyTab])
@@ -336,6 +347,8 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     setFilter('')
     setView('note')
     setPurPreview(undefined)
+    if (!treeNarrow) setTreeOpen(true)
+    if (!railNarrow) setRailOpen(true)
     setActiveHeading(undefined)
     setSourceMode(false)
     setLayouts([])
@@ -343,7 +356,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     setTagDialogOpen(false)
     clearScroll()
     void reload()
-  }, [clearScroll, reload, resetTabs])
+  }, [clearScroll, railNarrow, reload, resetTabs, setRailOpen, setTreeOpen, treeNarrow])
 
   useEffect(() => {
     setSourceMode(false)
@@ -587,7 +600,6 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
               preview: purRailPreview,
               onClosePreview: closePurPreview,
               onOpenRight: openPurPreview,
-              onOpenInMain: openPurPreviewInMain,
             },
           }
           : {})}

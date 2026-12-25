@@ -98,6 +98,16 @@ export function startPurPaintLoop(container: HTMLElement, canvas: HTMLCanvasElem
   }
   const observer = new ResizeObserver(() => {
     deps.dirtyRef.current = true
+    // Resize and redraw in the observer callback, before the browser paints the
+    // new layout. Without this the first frame after the rail opens shows the
+    // old backing store squeezed into the narrower column, which reads as the
+    // canvas images flickering. The rAF loop keeps the dirty flag as a fallback.
+    const controller = deps.controller()
+    if (controller !== null && container.clientWidth > 0 && container.clientHeight > 0) {
+      deps.dirtyRef.current = false
+      lastPaint = performance.now()
+      paint()
+    }
   })
   observer.observe(container)
   frame = requestAnimationFrame(tick)

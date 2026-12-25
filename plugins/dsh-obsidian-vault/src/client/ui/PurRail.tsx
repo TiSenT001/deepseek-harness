@@ -21,6 +21,7 @@ import {
   isExternalPurTarget,
   purPreviewOpenPath,
   purSelectionGroupLabel,
+  renamePurElement,
   subscribePurInspection,
   visiblePurOutline,
   type PurInspectionImage,
@@ -30,6 +31,7 @@ import {
   type PurRailPreview,
   type PurSelectionInfoCopy,
 } from './kit/pur-inspection.ts'
+import { copyPurImagesToClipboard } from './kit/pur-clipboard.ts'
 
 /** Rail sections the canvas rail can show. */
 export type PurRailSection = 'selection' | 'outline' | 'images'
@@ -47,8 +49,6 @@ export interface PurRailProps {
   readonly onClosePreview: () => void
   /** Open one target in the rail preview (the canvas "open on right" route). */
   readonly onOpenRight: (target: string) => void
-  /** Open one preview target in the main area and leave preview mode. */
-  readonly onOpenInMain: (target: string) => void
   /** Extra classes, used by the narrow-screen drawer state. */
   readonly className?: string
 }
@@ -246,6 +246,9 @@ function PurSelectionCard({
   const kindLabel = kindLabels[selection.kind]
   const title = selection.label !== '' ? selection.label : firstLineOf(selection.summary) || defaultLabel(t, selection.kind)
   const summary = selection.summary !== '' && selection.summary !== title ? selection.summary : ''
+  const [renaming, setRenaming] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [copyImageState, setCopyImageState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const sourceUrl = purImageSourceUrl(selection.imageSource ?? selection.imageDataURL)
   const resolution = useImageResolution(selection.kind === 'image' ? sourceUrl : undefined)
   const group = purSelectionGroupLabel(selection, { topLevel: t('purRailTopLevel'), unnamedGroup: t('purRailUntitledGroup') })
@@ -262,7 +265,45 @@ function PurSelectionCard({
         <span className="ov-pur-rail-kind">{kindLabel}</span>
         {selection.locked ? <span className="ov-pur-rail-lock">{t('purRailLocked')}</span> : null}
       </div>
-      <div className="ov-pur-rail-title" data-ov-pur-selection-title="true">{title}</div>
+      {renaming
+        ? (
+          <form
+            className="ov-pur-rail-rename"
+            onSubmit={(event) => {
+              event.preventDefault()
+              renamePurElement(path, selection.id, draft.trim())
+              setRenaming(false)
+            }}
+          >
+            <input
+              className="ov-pur-rail-rename-input"
+              data-ov-pur-rename-input="true"
+              value={draft}
+              aria-label={t('rename')}
+              autoFocus
+              onChange={(event) => { setDraft(event.target.value) }}
+              onKeyDown={(event) => {
+                event.stopPropagation()
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  setRenaming(false)
+                }
+              }}
+            />
+            <button type="submit" className="ov-pur-rail-action ov-pur-rail-action-primary" data-ov-pur-rename-save="true">
+              {t('save')}
+            </button>
+            <button
+              type="button"
+              className="ov-pur-rail-action"
+              data-ov-pur-rename-cancel="true"
+              onClick={() => { setRenaming(false) }}
+            >
+              {t('cancel')}
+            </button>
+          </form>
+        )
+        : <div className="ov-pur-rail-title" data-ov-pur-selection-title="true">{title}</div>}
       {summary === '' ? null : <div className="ov-pur-rail-summary" data-ov-pur-selection-summary="true">{summary}</div>}
       <dl className="ov-pur-rail-meta">
         {selection.kind === 'line' ? null : <MetaRow label={t('purRailFieldSize')} value={`${selection.w} × ${selection.h}`} />}
@@ -311,6 +352,42 @@ function PurSelectionCard({
         >
           {copied ? t('purRailActionCopied') : t('purRailActionCopyInfo')}
         </button>
+        {selection.kind === 'image' && !renaming
+          ? (
+            <button
+              type="button"
+              className="ov-pur-rail-action"
+              data-ov-pur-action="rename"
+              onClick={() => {
+                setDraft(title === defaultLabel(t, selection.kind) ? '' : title)
+                setRenaming(true)
+              }}
+            >
+              {t('rename')}
+            </button>
+          )
+          : null}
+        {selection.kind === 'image'
+          ? (
+            <button
+              type="button"
+              className="ov-pur-rail-action"
+              data-ov-pur-action="copy-image"
+              onClick={() => {
+                void copyPurImagesToClipboard([{
+                  ...(selection.imageSource === undefined ? {} : { original: selection.imageSource }),
+                  ...(selection.imageDataURL === undefined ? {} : { dataURL: selection.imageDataURL }),
+                }]).then((result) => {
+                  setCopyImageState(result.copied > 0 ? 'copied' : 'failed')
+                })
+              }}
+            >
+              {copyImageState === 'copied'
+                ? t('purRailActionCopyImageDone')
+                : copyImageState === 'failed' ? t('purRailActionCopyImageFailed') : t('purRailActionCopyImage')}
+            </button>
+          )
+          : null}
         {openRight === undefined ? null : external ? (
           <button
             type="button"
@@ -685,7 +762,7 @@ function PurPreviewNote({
 
 /** The rail preview area: back button, target title and open-in-main action. */
 function PurPreviewView({
-  t, labels, path, preview, snapshot, onClosePreview, onOpenInMain,
+  t, labels, path, preview, snapshot, onClosePreview,
 }: {
   readonly t: Translate
   readonly labels: MarkdownLabels
@@ -693,7 +770,6 @@ function PurPreviewView({
   readonly preview: PurRailPreview
   readonly snapshot: PurInspectionSnapshot | undefined
   readonly onClosePreview: () => void
-  readonly onOpenInMain: (target: string) => void
 }): JSX.Element {
   const openPath = purPreviewOpenPath(preview.target)
   const image = preview.kind === 'image'
@@ -727,14 +803,6 @@ function PurPreviewView({
           ← {t('purRailPreviewBack')}
         </button>
         <span className="ov-pur-rail-preview-title" data-ov-pur-preview-title="true" title={preview.target}>{title}</span>
-        <button
-          type="button"
-          className={css.button}
-          data-ov-pur-preview-open-main="true"
-          onClick={() => { onOpenInMain(openPath) }}
-        >
-          {t('purRailPreviewOpenInMain')}
-        </button>
       </div>
       {locateId === undefined
         ? null
@@ -775,7 +843,7 @@ function PurPreviewView({
  * @param props - translator, labels, canvas path, preview binding and drawer class.
  */
 export function PurRail({
-  t, labels, path, preview, onClosePreview, onOpenRight, onOpenInMain, className,
+  t, labels, path, preview, onClosePreview, onOpenRight, className,
 }: PurRailProps): JSX.Element {
   const [section, setSection] = useState<PurRailSection>('selection')
   // The outline and image tabs filter independently; a query typed for one
@@ -862,11 +930,10 @@ export function PurRail({
           t={t}
           labels={labels}
           path={path}
-          preview={preview}
-          snapshot={snapshot}
-          onClosePreview={onClosePreview}
-          onOpenInMain={onOpenInMain}
-        />
+        preview={preview}
+        snapshot={snapshot}
+        onClosePreview={onClosePreview}
+      />
       )}
     </aside>
   )

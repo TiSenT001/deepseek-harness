@@ -278,6 +278,8 @@ export const PUR_EN: Record<keyof typeof PUR_ZH, string> = {
   'pur.groupLinked': 'Group linked',
   'pur.embeddedTo': 'Embedded',
   'pur.copied': 'Copied',
+  'pur.copiedImage': 'Image copied; paste it into other apps or the chat',
+  'pur.copyImageFailed': 'Could not copy the image to the system clipboard; the canvas clipboard still works',
   'pur.cantDeleteLastPin': 'Cannot delete last pin',
   'pur.canvasNamePrompt': 'Canvas name',
   'pur.urlPromptPlaceholder': 'Paste a link or text…',

@@ -10,6 +10,28 @@ import { useNoteBundle } from './useNoteBundle.ts'
 
 const POLL_MS = 8000
 
+/**
+ * Last complete vault snapshot, shared across workspace mounts in this window.
+ * Toggling the main panel, switching conversations (which remounts the Sidebar
+ * workspace), or opening a second workspace can paint the known tree, tags and
+ * status immediately while the background reload checks the Host.
+ */
+interface VaultDataCache {
+  readonly status: StatusDto
+  readonly tree: readonly TreeNodeDto[]
+  readonly tags: readonly TagCountDto[]
+}
+
+let vaultDataCache: VaultDataCache | undefined
+
+/**
+ * Drop the shared vault snapshot. Tests call this between cases; production
+ * keeps it for the window lifetime so remounts stay fast.
+ */
+export function clearVaultDataCache(): void {
+  vaultDataCache = undefined
+}
+
 /** Everything the page reads from the vault. */
 export interface VaultData {
   readonly status: StatusDto | undefined
@@ -26,19 +48,26 @@ export interface VaultData {
 /**
  * Load and keep the vault data fresh.
  * @param path - active note path, or undefined when no tab is open.
+ * @param expectedRoot - vault root from the workspace record; a cached snapshot
+ *   from another vault is not painted while switching vaults.
  */
-export function useVaultData(path: string | undefined): VaultData {
-  const [status, setStatus] = useState<StatusDto | undefined>()
-  const [tree, setTree] = useState<readonly TreeNodeDto[]>([])
-  const [tags, setTags] = useState<readonly TagCountDto[]>([])
+export function useVaultData(path: string | undefined, expectedRoot?: string): VaultData {
+  const initial = vaultDataCache !== undefined
+    && (expectedRoot === undefined || vaultDataCache.status.root === expectedRoot)
+    ? vaultDataCache
+    : undefined
+  const [status, setStatus] = useState<StatusDto | undefined>(initial?.status)
+  const [tree, setTree] = useState<readonly TreeNodeDto[]>(initial?.tree ?? [])
+  const [tags, setTags] = useState<readonly TagCountDto[]>(initial?.tags ?? [])
   const [error, setError] = useState<string | undefined>()
-  const versionRef = useRef<number | undefined>(undefined)
-  const { note, backlinks, unlinked } = useNoteBundle(path, status?.version, setError)
+  const versionRef = useRef<number | undefined>(initial?.status.version)
+  const { note, backlinks, unlinked } = useNoteBundle(path, status?.version, setError, status?.root)
 
   const reload = useCallback(async () => {
     try {
       const [nextStatus, nextTree, nextTags] = await Promise.all([fetchStatus(), fetchTree(), fetchTags()])
       versionRef.current = nextStatus.version
+      vaultDataCache = { status: nextStatus, tree: nextTree, tags: nextTags }
       setStatus(nextStatus)
       setTree(nextTree)
       setTags(nextTags)
@@ -63,6 +92,9 @@ export function useVaultData(path: string | undefined): VaultData {
           if (versionRef.current !== undefined && versionRef.current !== next.version) void reload()
           else {
             versionRef.current = next.version
+            if (vaultDataCache !== undefined && vaultDataCache.status.root === next.root) {
+              vaultDataCache = { ...vaultDataCache, status: next }
+            }
             setStatus(next)
           }
         })
