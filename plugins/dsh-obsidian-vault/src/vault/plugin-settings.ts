@@ -44,6 +44,8 @@ export interface SettingsPatch {
   snapEnabled?: boolean
   /** Whether alignment guides are drawn. */
   showGuides?: boolean
+  /** Whether the knowledge base appears in the DSH right Sidebar. */
+  showInSidebar?: boolean
   /** Whether edits are written automatically. */
   autoSaveEnabled?: boolean
   /** Minutes between automatic writes. */
@@ -57,7 +59,7 @@ export interface SettingsPatch {
 }
 
 /** Keys a patch may carry. */
-const PATCH_KEYS = ['vault', 'ignore', 'maxFileBytes', 'maxIndexBytes', 'maxDepth', 'runTimeoutMs', 'allowCodeExecution', 'saveDelayMs', 'largeCanvasHintMb', 'showGrid', 'exportScale', 'exportTransparent', 'exportJpgQuality', 'gridOpacity', 'snapEnabled', 'showGuides', 'autoSaveEnabled', 'autoSaveMinutes', 'snapDistance', 'autoPanMaxSpeed', 'lineHitTolerance'] as const
+const PATCH_KEYS = ['vault', 'ignore', 'maxFileBytes', 'maxIndexBytes', 'maxDepth', 'runTimeoutMs', 'allowCodeExecution', 'saveDelayMs', 'largeCanvasHintMb', 'showGrid', 'exportScale', 'exportTransparent', 'exportJpgQuality', 'gridOpacity', 'snapEnabled', 'showGuides', 'showInSidebar', 'autoSaveEnabled', 'autoSaveMinutes', 'snapDistance', 'autoPanMaxSpeed', 'lineHitTolerance'] as const
 
 /**
  * Keep only the keys the dialog owns, dropping anything else the file may hold.
@@ -70,7 +72,7 @@ export function settingsPatchOf(value: unknown): SettingsPatch {
   const patch: SettingsPatch = {}
   for (const key of PATCH_KEYS) {
     const entry = source[key]
-    if (key === 'allowCodeExecution' || key === 'showGrid' || key === 'exportTransparent' || key === 'snapEnabled' || key === 'showGuides' || key === 'autoSaveEnabled') {
+    if (key === 'allowCodeExecution' || key === 'showGrid' || key === 'exportTransparent' || key === 'snapEnabled' || key === 'showGuides' || key === 'showInSidebar' || key === 'autoSaveEnabled') {
       if (typeof entry === 'boolean') patch[key] = entry
       continue
     }
@@ -169,6 +171,7 @@ export function settingsDialogOf(settings: Settings): SettingsDialog {
     gridOpacity: settings.gridOpacity,
     snapEnabled: settings.snapEnabled,
     showGuides: settings.showGuides,
+    showInSidebar: settings.showInSidebar,
     autoSaveEnabled: settings.autoSaveEnabled,
     autoSaveMinutes: settings.autoSaveMinutes,
     snapDistance: settings.snapDistance,
@@ -191,6 +194,7 @@ export function settingsDialogOf(settings: Settings): SettingsDialog {
       gridOpacity: DEFAULT_SETTINGS.gridOpacity,
       snapEnabled: DEFAULT_SETTINGS.snapEnabled,
       showGuides: DEFAULT_SETTINGS.showGuides,
+      showInSidebar: DEFAULT_SETTINGS.showInSidebar,
       autoSaveEnabled: DEFAULT_SETTINGS.autoSaveEnabled,
       autoSaveMinutes: DEFAULT_SETTINGS.autoSaveMinutes,
       snapDistance: DEFAULT_SETTINGS.snapDistance,

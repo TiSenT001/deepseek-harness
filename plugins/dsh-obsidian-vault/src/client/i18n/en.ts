@@ -358,6 +358,8 @@ export const EN: Dict = {
   settingJpgQuality: "JPEG quality",
   settingJpgQualityHint: "0.4 to 1, step 0.05",
   settingsGroupInteraction: "Canvas interaction",
+  settingShowInSidebar: "Show vault in right sidebar",
+  settingShowInSidebarHint: "Adds the vault guide entry and the open-in-sidebar button",
   settingShowGuides: "Show alignment guides",
   settingShowGuidesHint: "Draw edge and centre guides while snapping",
   settingAutoSave: "Autosave",

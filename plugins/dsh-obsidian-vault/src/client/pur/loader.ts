@@ -30,6 +30,20 @@ export interface PurNoteSummary {
 /** Modification time each canvas had when this pane loaded or last saved it. */
 const studioVersions = new Map<string, number>()
 
+/** Canvas paths whose last load found no backing file. */
+const missingStudioDocuments = new Set<string>()
+
+/**
+ * Whether the last load of a canvas found no backing file and no successful
+ * save has happened since. Autosave must not recreate such a canvas without
+ * an explicit edit.
+ * @param path - vault-relative document path.
+ * @returns true when the backing file is known to be absent.
+ */
+export function isStudioDocumentMissing(path: string): boolean {
+  return missingStudioDocuments.has(path)
+}
+
 /** A native Obsidian canvas, edited through the same Pur engine. */
 function isJsonCanvas(path: string): boolean {
   return /\.canvas$/i.test(path)
@@ -134,15 +148,25 @@ export async function loadStudioDocument(path: string): Promise<PurStudioDocumen
       const cached = studioDocuments.get(path, info)
       if (cached !== undefined) {
         studioVersions.set(path, info.mtime)
+        missingStudioDocuments.delete(path)
         return cached
       }
     }
   }
-  const read = await bridgeReadTextVersion(path)
+  const empty: PurStudioDocument = { elements: [], viewState: { offsetX: 0, offsetY: 0, scale: 1 } }
+  let read: Awaited<ReturnType<typeof bridgeReadTextVersion>>
+  try {
+    read = await bridgeReadTextVersion(path)
+  } catch {
+    // A restored tab can point at a canvas that was deleted or not yet saved;
+    // show an empty document instead of leaving an unhandled rejection.
+    missingStudioDocuments.add(path)
+    return empty
+  }
+  missingStudioDocuments.delete(path)
   const mtime = read.mtime
   if (mtime !== undefined) studioVersions.set(path, mtime)
   const text = read.content
-  const empty: PurStudioDocument = { elements: [], viewState: { offsetX: 0, offsetY: 0, scale: 1 } }
   let document = empty
   if (text.trim() !== '') {
     if (isJsonCanvas(path)) {
@@ -181,6 +205,7 @@ export async function saveStudioDocument(path: string, document: PurStudioDocume
     ? JSON.stringify(elementsToJsonCanvas(document.elements), null, 2)
     : serializeStudioDocument(document)
   await bridgeWriteText(path, content, expected)
+  missingStudioDocuments.delete(path)
   // The pane now knows exactly what the file holds, so the cache is refreshed with
   // the version this write produced instead of being dropped: switching tabs would
   // otherwise re-read and re-parse the whole document on every return. The stamp is

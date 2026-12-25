@@ -34,6 +34,7 @@ interface CanvasSettingsDraft {
   gridOpacity: string
   snapEnabled: boolean
   showGuides: boolean
+  showInSidebar: boolean
   autoSaveEnabled: boolean
   autoSaveMinutes: string
   snapDistance: string
@@ -59,6 +60,7 @@ function draftOf(dto: PurClientSettingsDto): CanvasSettingsDraft {
     gridOpacity: dto.gridOpacity === undefined ? '1' : String(dto.gridOpacity),
     snapEnabled: dto.snapEnabled ?? true,
     showGuides: dto.showGuides ?? true,
+    showInSidebar: dto.showInSidebar ?? false,
     autoSaveEnabled: dto.autoSaveEnabled ?? false,
     autoSaveMinutes: dto.autoSaveMinutes === undefined ? '1' : String(dto.autoSaveMinutes),
     snapDistance: dto.snapDistance === undefined ? '8' : String(dto.snapDistance),
@@ -85,6 +87,7 @@ function patchOf(draft: CanvasSettingsDraft): PurSettingsPatch {
     gridOpacity: Number(draft.gridOpacity),
     snapEnabled: draft.snapEnabled,
     showGuides: draft.showGuides,
+    showInSidebar: draft.showInSidebar,
     autoSaveEnabled: draft.autoSaveEnabled,
     autoSaveMinutes: Number(draft.autoSaveMinutes),
     snapDistance: Number(draft.snapDistance),
@@ -290,6 +293,9 @@ function CanvasSettingsSection({ t }: { readonly t: Translate }): JSX.Element | 
       <div className={css.settingsGroup}>{t('settingsGroupInteraction')}</div>
       <SettingsRow label={t('settingSnap')} hint={t('settingSnapHint')}>
         <Toggle checked={draft.snapEnabled} label="" ariaLabel={t('settingSnap')} onChange={(snapEnabled) => setDraft({ ...draft, snapEnabled })} />
+      </SettingsRow>
+      <SettingsRow label={t('settingShowInSidebar')} hint={t('settingShowInSidebarHint')}>
+        <Toggle checked={draft.showInSidebar} label="" ariaLabel={t('settingShowInSidebar')} onChange={(showInSidebar) => setDraft({ ...draft, showInSidebar })} />
       </SettingsRow>
       <SettingsRow label={t('settingShowGuides')} hint={t('settingShowGuidesHint')}>
         <Toggle checked={draft.showGuides} label="" ariaLabel={t('settingShowGuides')} onChange={(showGuides) => setDraft({ ...draft, showGuides })} />
