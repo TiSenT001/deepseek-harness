@@ -1,10 +1,10 @@
 /**
  * Reader for the SQLite database that PureRef embeds in a native `.pur` file.
  *
- * The database is rotated: page one sits at the end of the file and pages two and
- * later sit in the middle, so it has to be reassembled before the b-trees can be
- * walked. Column blobs are stored as Latin-1 expanded text, which is undone while
- * reading so the geometry bytes survive.
+ * The database is displaced: the file begins with the PureRef header, the database
+ * continues after it, and the displaced prefix is appended at the end. The header
+ * length need not align to a page. Column blobs are stored as Latin-1 expanded
+ * text, which is undone while reading so the geometry bytes survive.
  * @module dsh-obsidian-vault/vault/pur-sqlite
  */
 
@@ -59,14 +59,28 @@ export interface PurSceneData {
   readonly applicationVersion: string
 }
 
-/** Reassembled database plus the page size it uses. */
+/** Reassembled database plus the page sizes it uses. */
 interface SceneDatabase {
   readonly bytes: Buffer
   readonly pageSize: number
+  /** Bytes per page usable for b-tree records, after SQLite's reserved area. */
+  readonly usable: number
 }
 
 /** Marker every SQLite file starts with. */
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\u0000', 'latin1')
+
+/**
+ * Length of the PureRef header preceding the displaced SQLite database. The
+ * header carries the application thumbnail, so its length varies per document
+ * and is not necessarily page aligned.
+ * @param bytes - the raw `.pur` file.
+ * @returns the header length in bytes, or 0 when the file holds no database.
+ */
+export function sceneHeaderLength(bytes: Buffer): number {
+  const marker = bytes.indexOf(SQLITE_MAGIC)
+  return marker < 0 ? 0 : bytes.length - marker
+}
 
 /**
  * Read a SQLite varint.
@@ -121,7 +135,10 @@ export function unescapeTextBytes(raw: Buffer): Buffer {
 }
 
 /**
- * Reassemble the rotated database out of a document.
+ * Reassemble the displaced database out of a document. The file starts with a
+ * PureRef header, continues with the database, and appends the displaced prefix;
+ * the SQLite header marks the database length, so the prefix length is what
+ * remains after it. The header length need not align to a page.
  * @param bytes - the raw `.pur` file.
  * @returns the database, or undefined when the file holds none.
  */
@@ -131,40 +148,32 @@ export function openSceneDatabase(bytes: Buffer): SceneDatabase | undefined {
   const pageSize = bytes.readUInt16BE(marker + 16)
   const pageCount = bytes.readUInt32BE(marker + 28)
   if (pageSize < 512 || pageSize > 65536 || pageCount === 0) return undefined
-  const first = bytes.subarray(marker, marker + pageSize)
-  const rest = bytes.subarray(pageSize, marker)
-  const assembled = Buffer.concat([first, rest])
+  // The SQLite header sits at the database length; everything after it is the
+  // displaced prefix, which follows the header block and completes the database.
+  const headerLength = bytes.length - marker
+  if (headerLength <= 0 || headerLength > marker) return undefined
+  const assembled = Buffer.concat([bytes.subarray(marker), bytes.subarray(headerLength, marker)])
   // A document can be saved while the database is still shorter than its declared
   // page count; read the pages that are actually present.
   const available = Math.floor(assembled.length / pageSize) * pageSize
   const size = Math.min(pageSize * pageCount, available)
   if (size < pageSize * 2) return undefined
-  return { bytes: assembled.subarray(0, size), pageSize }
+  const reserved = assembled[20] ?? 0
+  const usable = pageSize - reserved
+  if (usable < 480) return undefined
+  return { bytes: assembled.subarray(0, size), pageSize, usable }
 }
 
 /**
- * Every candidate assembly of the rotated database. The header in front of the
- * pages differs per document and more than one offset can look plausible, so all
- * of them are returned and the caller picks the one that decodes into real values.
+ * Database assemblies that may describe a scene. The displaced prefix fixes the
+ * assembly of a valid document; the array keeps the scoring caller's candidate
+ * loop in place for future fallback assemblies.
  * @param bytes - the raw `.pur` file.
- * @returns the candidates, in file order.
+ * @returns the candidate database, when the file holds one.
  */
 export function sceneDatabaseCandidates(bytes: Buffer): SceneDatabase[] {
-  const marker = bytes.indexOf(SQLITE_MAGIC)
-  if (marker < 0) return []
-  const pageSize = bytes.readUInt16BE(marker + 16)
-  const pageCount = bytes.readUInt32BE(marker + 28)
-  if (pageSize < 512 || pageSize > 65536 || pageCount === 0) return []
-  const first = bytes.subarray(marker, marker + pageSize)
-  const restLength = (pageCount - 1) * pageSize
-  const limit = Math.min(marker, pageSize * 32)
-  const candidates: SceneDatabase[] = []
-  for (let shift = 0; shift <= limit; shift += pageSize) {
-    const rest = bytes.subarray(shift, shift + restLength)
-    if (rest.length < restLength) continue
-    candidates.push({ bytes: Buffer.concat([first, rest]), pageSize })
-  }
-  return candidates
+  const database = openSceneDatabase(bytes)
+  return database === undefined ? [] : [database]
 }
 /**
  * Decode one record from a table leaf cell.
@@ -228,7 +237,7 @@ export function readTable(database: SceneDatabase, rootPage: number): SceneRow[]
   const rows: SceneRow[] = []
   const pending = [rootPage]
   const visited = new Set<number>()
-  const usable = database.pageSize
+  const usable = database.usable
   const maxLocal = usable - 35
   const minLocal = Math.floor((usable - 12) * 32 / 255) - 23
 
@@ -243,7 +252,8 @@ export function readTable(database: SceneDatabase, rootPage: number): SceneRow[]
   const payloadAt = (cell: number, payloadSize: number, headerLength: number): Buffer => {
     if (payloadSize <= maxLocal) return Buffer.from(database.bytes.subarray(cell + headerLength, cell + headerLength + payloadSize))
     if (cell + headerLength + maxLocal + 4 > database.bytes.length) throw new RangeError('record outside assembled pages')
-    const local = minLocal + ((payloadSize - minLocal) % (usable - 4))
+    const candidate = minLocal + ((payloadSize - minLocal) % (usable - 4))
+    const local = candidate <= maxLocal ? candidate : minLocal
     const head = Buffer.from(database.bytes.subarray(cell + headerLength, cell + headerLength + local))
     const parts = [head]
     let next = database.bytes.readUInt32BE(cell + headerLength + local)
@@ -382,9 +392,10 @@ const PICTURE_MAGIC = [
 ]
 
 /**
- * Recover image rows directly from page-aligned leaves when the images b-tree
- * cannot be walked. Pages are not stored in logical order, so every aligned offset
- * is tried and a row is kept only when its data column holds a real picture.
+ * Recover image rows directly from page-aligned leaves of the reassembled
+ * database when the images b-tree cannot be walked. Pages are not stored in
+ * logical order, so every page of the reassembled database is tried and a row is
+ * kept only when its data column holds a real picture.
  * @param bytes - the raw `.pur` file.
  * @param wanted - image ids to keep, or undefined to keep every plausible row.
  * @returns the recovered image records.
@@ -393,17 +404,16 @@ export function salvageImages(
   bytes: Buffer,
   wanted?: ReadonlySet<number>,
 ): PurSceneData['images'] {
-  const marker = bytes.indexOf(SQLITE_MAGIC)
-  if (marker < 0) return []
-  const pageSize = bytes.readUInt16BE(marker + 16)
-  if (pageSize < 512 || pageSize > 65536) return []
+  const database = openSceneDatabase(bytes)
+  if (database === undefined) return []
+  const { pageSize } = database
   const recovered: PurSceneData['images'][number][] = []
   const seen = new Set<number>()
-  for (let offset = 0; offset + pageSize <= bytes.length; offset += pageSize) {
-    if (bytes[offset] !== 0x0d) continue
+  for (let offset = pageSize; offset + pageSize <= database.bytes.length; offset += pageSize) {
+    if (database.bytes[offset] !== 0x0d) continue
     let rows: SceneRow[]
     try {
-      rows = readLeafPage(bytes, offset, pageSize)
+      rows = readLeafPage(database.bytes, offset, pageSize, database.usable)
     } catch {
       continue
     }
@@ -441,10 +451,9 @@ export function salvageImages(
  * @param pageSize - page size in bytes.
  * @returns the rows.
  */
-function readLeafPage(bytes: Buffer, offset: number, pageSize: number): SceneRow[] {
+function readLeafPage(bytes: Buffer, offset: number, pageSize: number, usable: number): SceneRow[] {
   const rows: SceneRow[] = []
   const cellCount = bytes.readUInt16BE(offset + 3)
-  const usable = pageSize
   const maxLocal = usable - 35
   const minLocal = Math.floor((usable - 12) * 32 / 255) - 23
   for (let index = 0; index < cellCount; index++) {
@@ -457,7 +466,8 @@ function readLeafPage(bytes: Buffer, offset: number, pageSize: number): SceneRow
     if (payload.value <= maxLocal) {
       body = Buffer.from(bytes.subarray(cell + header, cell + header + payload.value))
     } else {
-      const local = minLocal + ((payload.value - minLocal) % (usable - 4))
+      const candidate = minLocal + ((payload.value - minLocal) % (usable - 4))
+      const local = candidate <= maxLocal ? candidate : minLocal
       const parts = [Buffer.from(bytes.subarray(cell + header, cell + header + local))]
       let next = bytes.readUInt32BE(cell + header + local)
       let remaining = payload.value - local

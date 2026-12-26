@@ -1,13 +1,17 @@
 /**
  * PureRef `.pur` import. Three containers exist in the wild: a ZIP holding
- * `contents.xml` plus image entries, PureRef's native SQLite form, and a
- * qCompress-wrapped variant (`.purz`) that is inflated before parsing.
+ * `contents.xml` plus image entries, PureRef's native SQLite form, and the legacy
+ * QDataStream 1.10 item list; a qCompress-wrapped variant (`.purz`) is inflated
+ * before parsing. Placed imports are scaled by one factor so the board's longest
+ * side fits the canvas at a workable size.
  * @module dsh-obsidian-vault/vault/pur-import
  */
 import { inflateRawSync, inflateSync } from 'node:zlib'
 
 /** One imported element, in canvas world coordinates. */
-import { readPurScene, richTextToPlain, salvageImages } from './pur-sqlite.ts'
+import { importLegacyPur } from './pur-legacy.ts'
+import { readPurScene, richTextToPlain, salvageImages, sceneHeaderLength } from './pur-sqlite.ts'
+import { measureNoteBox } from './pur-text-box.ts'
 
 export type ImportedElement = ImportedImage | ImportedText | ImportedGroup
 
@@ -279,17 +283,17 @@ export function jpegLengthAt(bytes: Uint8Array, start: number): number | undefin
  * with other records, so a span taken from the next end marker decodes as broken
  * data and is refused here rather than imported.
  * @param bytes - native `.pur` contents.
- * @returns each found picture, in file order.
+ * @returns each found picture, in file order, with its offset in the document.
  */
-export function extractEmbeddedPictures(bytes: Uint8Array): readonly { name: string; bytes: Uint8Array }[] {
-  const found: { name: string; bytes: Uint8Array }[] = []
+export function extractEmbeddedPictures(bytes: Uint8Array): readonly { name: string; bytes: Uint8Array; offset: number }[] {
+  const found: { name: string; bytes: Uint8Array; offset: number }[] = []
   let offset = 0
   while (offset + 3 < bytes.byteLength) {
     // JPEG: start of image, then walk the segment chain to the end of image.
     if (bytes[offset] === 0xff && bytes[offset + 1] === 0xd8 && bytes[offset + 2] === 0xff) {
       const length = jpegLengthAt(bytes, offset)
       if (length !== undefined && length >= 128) {
-        found.push({ name: `embedded-${found.length}.jpg`, bytes: bytes.subarray(offset, offset + length) })
+        found.push({ name: `embedded-${found.length}.jpg`, bytes: bytes.subarray(offset, offset + length), offset })
         offset += length
         continue
       }
@@ -299,7 +303,7 @@ export function extractEmbeddedPictures(bytes: Uint8Array): readonly { name: str
       // rejects a header that happens to sit inside unrelated bytes.
       const length = pngLengthAt(bytes, offset)
       if (length !== undefined && length >= 64) {
-        found.push({ name: `embedded-${found.length}.png`, bytes: bytes.subarray(offset, offset + length) })
+        found.push({ name: `embedded-${found.length}.png`, bytes: bytes.subarray(offset, offset + length), offset })
         offset += length
         continue
       }
@@ -431,6 +435,58 @@ export function maybeInflate(bytes: Buffer): Buffer {
     return bytes
   }
 }
+
+/** Longest side a placed import is scaled down to, in canvas world units. */
+const IMPORT_MAX_SPAN = 8000
+
+/**
+ * Keep a placed import at a workable canvas scale. Large PureRef boards span tens
+ * of thousands of world units, so the whole scene — positions, image dimensions
+ * and note fonts — is multiplied by one factor and moved to the origin. Small
+ * boards keep their coordinates. Groups keep their children relative.
+ * @param elements - placed elements in source world coordinates.
+ * @returns elements scaled to at most {@link IMPORT_MAX_SPAN} on their longest side.
+ */
+function normalizeImportedElements(elements: readonly ImportedElement[]): readonly ImportedElement[] {
+  if (elements.length === 0) return elements
+  let minX = Number.POSITIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+  for (const element of elements) {
+    minX = Math.min(minX, element.x)
+    minY = Math.min(minY, element.y)
+    maxX = Math.max(maxX, element.x + element.w)
+    maxY = Math.max(maxY, element.y + element.h)
+  }
+  const span = Math.max(maxX - minX, maxY - minY)
+  if (!(span > IMPORT_MAX_SPAN)) return elements
+  const factor = IMPORT_MAX_SPAN / span
+  const scale = (list: readonly ImportedElement[], originX: number, originY: number): readonly ImportedElement[] => list.map((element) => {
+    const x = (element.x - originX) * factor
+    const y = (element.y - originY) * factor
+    if (element.type === 'group') {
+      return { ...element, x, y, w: element.w * factor, h: element.h * factor, children: scale(element.children, 0, 0) }
+    }
+    if (element.type === 'text') {
+      const fontSize = (element.fontSize ?? 14) * factor
+      // The text card keeps a fixed world-space padding, which a plain scale
+      // would shrink below what the renderer needs for a huge source board.
+      const box = measureNoteBox(element.text, fontSize)
+      return {
+        ...element,
+        x,
+        y,
+        w: Math.max(element.w * factor, box.width),
+        h: Math.max(element.h * factor, box.height),
+        fontSize,
+      }
+    }
+    return { ...element, x, y, w: element.w * factor, h: element.h * factor }
+  })
+  return scale(elements, minX, minY)
+}
+
 export async function importNativePur(
   bytes: Uint8Array,
   store: (name: string, data: Uint8Array) => Promise<string | undefined>,
@@ -440,9 +496,15 @@ export async function importNativePur(
   // The scene database carries the real placement, so it wins whenever it parses;
   // the embedded pictures remain the fallback for documents it cannot read.
   const placed = await importPlacedScene(document, store)
-  if (placed !== undefined) return { ...placed, placed: true }
+  if (placed !== undefined) {
+    return { elements: normalizeImportedElements(placed.elements), skipped: placed.skipped, placed: true }
+  }
 
   const pictures = extractEmbeddedPictures(document)
+  const legacy = await importLegacyPur(document, pictures, store)
+  if (legacy !== undefined) {
+    return { elements: normalizeImportedElements(legacy.elements), skipped: legacy.skipped, placed: true }
+  }
   const columns = Math.max(1, Math.ceil(Math.sqrt(pictures.length)))
   const elements: ImportedElement[] = []
   // landscape references still reads correctly even on an approximate layout.
@@ -514,7 +576,11 @@ async function importPlacedScene(
   if (missing.size > 0) {
     for (const image of salvageImages(bytes, missing)) byId.set(image.id, image)
   }
-  const pictures = extractEmbeddedPictures(bytes)
+  // The 2.x header embeds a JPEG thumbnail; it is not one of the scene's pictures.
+  // Embedded copies are only a fallback for resources, so ignore anything inside
+  // the displaced database header.
+  const headerLength = sceneHeaderLength(bytes)
+  const pictures = extractEmbeddedPictures(bytes).filter((picture) => picture.offset >= headerLength)
   const itemsById = new Map(scene.items.map((item) => [item.id, item]))
   const childrenOf = new Map<number, number[]>()
   const isGroupItem = (id: number): boolean => itemsById.get(id)?.group === true
@@ -533,10 +599,6 @@ async function importPlacedScene(
   }
   let skipped = 0
   let fallbackIndex = 0
-  // Pictures no item claims, used to fill an item whose own row was lost.
-  const unused = [...byId.values()].filter((image) => !scene.items.some((item) => item.image === image.id))
-  let unusedIndex = 0
-
   /**
    * Read the placement PureRef stored for one item.
    * @param item - the item row.
@@ -598,13 +660,7 @@ async function importPlacedScene(
       }
     }
     if (item.image !== undefined) {
-      let image = byId.get(item.image)
-      if (image === undefined && unusedIndex < unused.length) {
-        // The images table can lose a row while the picture itself survives on some
-        // page, so a recovered picture stands in for the missing one.
-        image = unused[unusedIndex]
-        unusedIndex += 1
-      }
+      const image = byId.get(item.image)
       let payload: Uint8Array | undefined = image?.bytes
       if (payload === undefined || payload.length === 0) {
         // The picture bytes live in pages this reader cannot place yet; fall back to
@@ -623,8 +679,8 @@ async function importPlacedScene(
         skipped += 1
         return undefined
       }
-      const scaleX = Math.abs(item.transform[0] ?? 1)
-      const scaleY = Math.abs(item.transform[4] ?? 1)
+      const scaleX = Math.hypot(item.transform[0] ?? 1, item.transform[1] ?? 0)
+      const scaleY = Math.hypot(item.transform[3] ?? 0, item.transform[4] ?? 1)
       // The scene columns hold the original picture size, which is authoritative;
       // the header is only a fallback for rows whose columns were lost.
       const size = pictureSize(payload)
@@ -632,13 +688,17 @@ async function importPlacedScene(
       const columnHeight = image?.height ?? 0
       const naturalWidth = columnWidth > 0 ? columnWidth : (size?.width ?? 320)
       const naturalHeight = columnHeight > 0 ? columnHeight : (size?.height ?? 240)
+      const width = Math.max(MIN_PLACED_SIZE, naturalWidth * scaleX)
+      const height = Math.max(MIN_PLACED_SIZE, naturalHeight * scaleY)
       return {
         type: 'image',
         ...base,
-        x: base.x,
-        y: base.y,
-        w: Math.max(MIN_PLACED_SIZE, naturalWidth * scaleX),
-        h: Math.max(MIN_PLACED_SIZE, naturalHeight * scaleY),
+        // The stored transform places the image's centre; the canvas stores the
+        // top-left corner of its box.
+        x: base.x - width / 2,
+        y: base.y - height / 2,
+        w: width,
+        h: height,
         ref,
       }
     }

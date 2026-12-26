@@ -57,6 +57,18 @@ test('the scene reader keeps parents, rotation and note styling', () => {
   assert.equal(scene.items.find((item) => item.id === 4)?.parent, 3)
 })
 
+test('the scene reader rebuilds a database whose displaced header is not page aligned', () => {
+  const file = buildPurFixture(SPEC)
+  const marker = file.indexOf(Buffer.from('SQLite format 3\u0000', 'latin1'))
+  assert.ok(marker > 0)
+  assert.notEqual((file.length - marker) % 4096, 0, 'the fixture header should cross page boundaries')
+  const scene = readPurScene(file)
+  assert.ok(scene !== undefined)
+  assert.equal(scene.images.length, 2)
+  assert.equal(scene.items.length, 5)
+  assert.equal(scene.items.filter((item) => item.transform.length >= 9).length, 5)
+})
+
 test('the importer rebuilds the group tree with relative members', async () => {
   const result = await importNativePur(buildPurFixture(SPEC), async (name) => `pur-asset:${name}`)
   assert.equal(result.skipped, 0)
@@ -77,6 +89,8 @@ test('the importer keeps rotation, size and note styling', async () => {
   assert.ok(tilted !== undefined, 'rotated picture missing')
   const first = result.elements.find((element) => element.type === 'image' && element.w === 320)
   assert.ok(first !== undefined, 'scaled picture should be 640*0.5 wide')
+  // PureRef stores an image item's centre, while the canvas stores its top-left.
+  assert.deepEqual([first.x, first.y], [-60, 80])
   const note = result.elements.find((element) => element.type === 'text')
   assert.ok(note !== undefined && note.type === 'text')
   assert.equal(note.w, 260)
@@ -84,6 +98,27 @@ test('the importer keeps rotation, size and note styling', async () => {
   assert.equal(note.text, 'hello world')
   assert.equal(note.textColor, '#ff0000')
   assert.equal(note.bgColor, 'rgba(10,10,10,0.5)')
+})
+
+test('a large image row whose local payload exceeds the leaf limit is still read', async () => {
+  const large = Buffer.alloc(147594, 0x5a)
+  const file = buildPurFixture({
+    images: [
+      { id: 0, width: 640, height: 480, bytes: PNG },
+      { id: 1, width: 904, height: 1966, bytes: large },
+    ],
+    items: [
+      { id: 0, x: 100, y: 200, image: 0 },
+      { id: 1, x: 900, y: 300, image: 1 },
+    ],
+  })
+  const scene = readPurScene(file)
+  assert.ok(scene !== undefined)
+  assert.equal(scene.images.length, 2)
+  assert.equal(scene.images.find((image) => image.id === 1)?.bytes.length, large.length)
+  const result = await importNativePur(file, async (name) => `pur-asset:${name}`)
+  assert.equal(result.skipped, 0)
+  assert.equal(result.elements.filter((element) => element.type === 'image').length, 2)
 })
 
 test('a qCompress-wrapped document imports like the plain one', async () => {
