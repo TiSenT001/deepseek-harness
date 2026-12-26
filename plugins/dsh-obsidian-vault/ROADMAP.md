@@ -1,3 +1,9 @@
+## 第一百九十轮：文档编辑器标题下拉统一为 kit Select（2026-12-27）
+
+- **反馈**：用户截图指出文档编辑器工具条的标题下拉仍是原生 `<select>`，展开列表为系统样式（蓝色高亮），与知识库其它下拉不统一。
+- **修复**：`DocumentToolbar` 改用 `kit/select.tsx` 的 `Select`（`.ov-select-trigger`/`.ov-select-menu`/`.ov-select-option`），标题选项为正文/H1–H6，展开列表与知识库其它下拉同 token、同选中勾选样式；工具条拆为固定的 `.ov-lp-tool-heading` 与可横向滚动的 `.ov-lp-tool-scroll`（避免旧 `.ov-lp-toolbar` 的 `overflow` 裁掉自定义菜单）；移除 `.ov-lp-tool-select` 原生样式，新增紧凑标题触发器和菜单最小宽度；`aria-label="标题"` 保留在触发按钮上。
+- **验证**：`scripts/e2e-document-editor.mjs` 改为断言工具条无原生 `<select>`、标题触发器存在、展开 7 个选项（含正文与 H6）、`Esc` 可关闭，并改测格式按钮区 `.ov-lp-tool-scroll` 的横向滚动；重新构建 `lib/client.js` 后在 3080 只读打开真实笔记验证下拉外观与关闭行为；单测/tsc/oxlint/boundaries 通过。截图 `.artifacts/e2e/document-00-heading-menu.png`。
+
 ## 第一百八十九轮：Live Preview 文档编辑器（2026-12-27）
 
 - **需求**：P3 文档编辑器。Markdown 笔记三态（阅读 / 文档 / 源码）；文档模式用 CodeMirror 6 做 Obsidian 式 Live Preview：光标所在行显示 Markdown 标记，其它位置隐藏/弱化标记并排版；覆盖核心 Markdown + Obsidian 语法、格式工具条、自动保存/冲突条、查找替换、图片三选一插入、选段右键「添加到对话」；**保留阅读视图「源码」按钮旧语义与 `.ov-note button[title="源码"]`、`.ov-editor-view`、`.ov-editor-area`、`note.editor-conflict-bar` 等既有 E2E/审计断言**；不改 DSH `packages/`、不写用户 vault、不合并。

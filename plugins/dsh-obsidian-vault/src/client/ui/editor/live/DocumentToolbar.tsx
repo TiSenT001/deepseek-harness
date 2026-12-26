@@ -6,6 +6,7 @@ import type { JSX } from 'react'
  * @module dsh-obsidian-vault/client/ui/editor/live/DocumentToolbar
  */
 import type { Translate } from '../../../i18n.ts'
+import { Select } from '../../kit/select.tsx'
 import type { FormatAction, HeadingLevel } from './markdown-commands.ts'
 
 /** Props for {@link DocumentToolbar}. */
@@ -35,6 +36,15 @@ interface ToolButton {
 export function DocumentToolbar({
   t, headingLevel, canUndo, canRedo, onAction, onHeading, onUndo, onRedo, onImage,
 }: DocumentToolbarProps): JSX.Element {
+  const headingOptions = [
+    { value: '0', label: t('editorParagraph') },
+    { value: '1', label: 'H1' },
+    { value: '2', label: 'H2' },
+    { value: '3', label: 'H3' },
+    { value: '4', label: 'H4' },
+    { value: '5', label: 'H5' },
+    { value: '6', label: 'H6' },
+  ]
   const groups: readonly (readonly ToolButton[])[] = [
     [
       { key: 'bold', label: t('editorBold'), run: () => onAction('bold') },
@@ -63,39 +73,37 @@ export function DocumentToolbar({
 
   return (
     <div className="ov-lp-toolbar" role="toolbar" aria-label={t('editorToolbar')}>
-      <select
-        className="ov-lp-tool-select"
-        value={headingLevel}
-        aria-label={t('editorHeading')}
-        title={t('editorHeading')}
-        onChange={(event) => onHeading(Number(event.currentTarget.value) as HeadingLevel)}
-      >
-        <option value={0}>{t('editorParagraph')}</option>
-        <option value={1}>H1</option>
-        <option value={2}>H2</option>
-        <option value={3}>H3</option>
-        <option value={4}>H4</option>
-        <option value={5}>H5</option>
-        <option value={6}>H6</option>
-      </select>
-      {groups.map((group, index) => (
-        <span key={`g${index}`} className="ov-lp-tool-group">
-          {index > 0 ? <span className="ov-lp-tool-sep" aria-hidden="true" /> : null}
-          {group.map(button => (
-            <button
-              key={button.key}
-              type="button"
-              className="ov-lp-tool"
-              title={button.label}
-              aria-label={button.label}
-              disabled={button.disabled === true}
-              onClick={button.run}
-            >
-              {button.label}
-            </button>
-          ))}
-        </span>
-      ))}
+      <div className="ov-lp-tool-heading">
+        <Select
+          value={String(headingLevel)}
+          options={headingOptions}
+          ariaLabel={t('editorHeading')}
+          className="ov-lp-heading-select"
+          onChange={(value) => onHeading(Number(value) as HeadingLevel)}
+        />
+      </div>
+      {/* The scroll region is separate so the themed heading listbox is never
+          clipped by the toolbar's horizontal scroll container. */}
+      <div className="ov-lp-tool-scroll">
+        {groups.map((group, index) => (
+          <span key={`g${index}`} className="ov-lp-tool-group">
+            {index > 0 ? <span className="ov-lp-tool-sep" aria-hidden="true" /> : null}
+            {group.map(button => (
+              <button
+                key={button.key}
+                type="button"
+                className="ov-lp-tool"
+                title={button.label}
+                aria-label={button.label}
+                disabled={button.disabled === true}
+                onClick={button.run}
+              >
+                {button.label}
+              </button>
+            ))}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }

@@ -221,9 +221,22 @@ try {
     for (const label of ['加粗', '斜体', '删除线', '行内代码', '链接', '双链', '无序列表', '有序列表', '任务列表', '引用', '代码块', '表格', '图片', '撤销', '重做']) {
       assert.equal(await page.locator(`.ov-lp-toolbar button[aria-label="${label}"]`).count(), 1, `toolbar button missing: ${label}`)
     }
-    assert.equal(await page.locator('.ov-lp-toolbar select[aria-label="标题"]').count(), 1, 'heading select missing')
+    // The heading picker uses the shared kit Select, not a native OS-drawn select.
+    assert.equal(await page.locator('.ov-lp-toolbar select').count(), 0, 'native heading select survived in the toolbar')
+    const headingTrigger = page.locator('.ov-lp-toolbar .ov-select-trigger[aria-label="标题"]')
+    assert.equal(await headingTrigger.count(), 1, 'heading trigger missing')
+    await headingTrigger.click()
+    const headingMenu = page.locator('.ov-lp-toolbar .ov-select-menu[aria-label="标题"]')
+    await headingMenu.waitFor({ state: 'visible', timeout: 5000 })
+    const headingLabels = await headingMenu.locator('.ov-select-option').allInnerTexts()
+    assert.equal(headingLabels.length, 7, `heading options: ${JSON.stringify(headingLabels)}`)
+    assert.ok(headingLabels.some(text => text.includes('正文')), 'heading menu missing 正文')
+    assert.ok(headingLabels.some(text => text.includes('H6')), 'heading menu missing H6')
+    await shot('document-00-heading-menu')
+    await page.keyboard.press('Escape')
+    await headingMenu.waitFor({ state: 'hidden', timeout: 5000 })
     const toolbarFit = await page.evaluate(() => {
-      const toolbar = document.querySelector('.ov-lp-toolbar')
+      const toolbar = document.querySelector('.ov-lp-tool-scroll')
       return {
         toolbarClient: toolbar?.clientWidth ?? 0,
         toolbarScroll: toolbar?.scrollWidth ?? 0,
@@ -232,7 +245,7 @@ try {
         viewportWidth: window.innerWidth,
       }
     })
-    assert.equal(toolbarFit.overflowX, 'auto', `toolbar should scroll horizontally instead of clipping: ${JSON.stringify(toolbarFit)}`)
+    assert.equal(toolbarFit.overflowX, 'auto', `toolbar format buttons should scroll horizontally: ${JSON.stringify(toolbarFit)}`)
     assert.ok(toolbarFit.pageScroll <= toolbarFit.viewportWidth, `document mode overflowed the page horizontally: ${JSON.stringify(toolbarFit)}`)
 
     // Preview: move out of frontmatter so the property widget collapses.

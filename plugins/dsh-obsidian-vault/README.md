@@ -195,7 +195,7 @@ Markdown 笔记有**阅读 / 文档 / 源码**三态。阅读是现有 `NoteView
 - 块级：ATX 标题 H1–H6、段落、无序/有序/任务列表（任务复选框可点击切换 `[ ]`/`[x]`）、块引用、Callout（`> [!type] 标题`，按类型着色并显示标题块）、围栏代码块（语言标签 + 等宽块，点击进入源码）、分隔线、GFM 表格（渲染对齐与点击进入对齐源码）、图片（`![alt](url)` 与 `![[图片]]`，支持 vault 资源、`pur.studio`、`data:`、`http(s)`）、frontmatter（非光标时折叠为属性列表，光标进入即显示可编辑 YAML 源码）。
 - 行内：加粗、斜体、删除线、`==高亮==`、行内代码、链接、`[[目标|别名]]` 与 `[[目标#标题]]`/`[[#标题]]`、`![[图片]]` 与 `%%注释%%`、`#标签`、转义字符。
 - 光标所在行显示原始 Markdown 标记，其它行隐藏标记并应用上述排版；多行选区覆盖到的行全部显示源码。
-- 工具条：标题下拉（正文/H1–H6）、加粗、斜体、删除线、行内代码、链接、双链、无序列表、有序列表、任务列表、引用、代码块、表格、图片、撤销、重做；每个按钮有 `title` 与 `aria-label`。工具条在窄主栏/窄屏横向滚动，不遮挡内容、不产生页面横向溢出。
+- 工具条：标题下拉（正文/H1–H6，使用与知识库其它面板一致的 `kit` 自定义下拉而非系统原生列表）、加粗、斜体、删除线、行内代码、链接、双链、无序列表、有序列表、任务列表、引用、代码块、表格、图片、撤销、重做；每个按钮有 `title` 与 `aria-label`。标题下拉固定在左侧，格式按钮区在窄主栏/窄屏横向滚动，不遮挡内容、不产生页面横向溢出。
 - 查找替换使用 CodeMirror 搜索面板（中文/英文文案跟随界面语言）；`Ctrl/Cmd+F` 只在编辑器内打开，`Esc` 关闭，不触发页面全文搜索。
 - 图片插入复用源码编辑器的三选一对话框：粘贴/拖入图片或点工具条「图片」→ 普通附件/新建画布/已有画布；附件写入 `writeAsset` 后插入 `![[…]]`，画布方式插入 `![alt](https://pur.studio/…)`。
 - 构建：新增 `lib/client.editor.js` chunk（`tsdown.config.ts` 的 `chunkBundle`）；主包 `editor/live/lazy.tsx` 通过 `__OV_REQUIRE__.async('./client.editor.js')` 懒加载，主包不静态引入 CodeMirror。依赖在插件 `package.json`/`pnpm-lock.yaml`（`@codemirror/commands`、`lang-markdown`、`language`、`search`、`state`、`view`，版本区间与 `packages/client/ui-code-viewer` 对齐）。
@@ -373,7 +373,7 @@ DSH_E2E_INSERT=1 DSH_E2E_URL='http://127.0.0.1:3345/?token=...' npm run test:e2e
 
 `test:e2e:markdown-import`（`scripts/e2e-markdown-import.mjs`）mock 文件树与 `create`/`note`/`delete` 写路由：验证工具条、文件夹右键与命令面板三个入口、默认目标文件夹、重名改名与 `create` 被拒后重试、BOM/GBK/CRLF 归一、保存失败清理空文件与部分失败保留弹窗；不写用户知识库。
 
-`test:e2e:document-editor`（`scripts/e2e-document-editor.mjs`）面向隔离测试 Host：通过 API 临时创建唯一 `zz-e2e-document-editor-*.md` 并在 `finally` 删除且校验文件已消失（不触碰已有笔记与真实 vault）。覆盖：阅读视图「编辑」「源码」入口与源码编辑器「文档」入口、`client.editor.js` 只请求一次、工具条 15 项与标题下拉、文档预览（标题/粗体/行内代码/任务复选框/表格/代码块/分隔线/注释/frontmatter 属性块/内联与 vault 图片/未解析双链）、选段右键菜单含「将选段添加到对话…」、任务切换写回 `[x]`、表格点击进入源码再恢复、工具条加粗 + `Ctrl+S` 写盘与读回、查找替换与 `Esc`、文档 `Ctrl+E` 回阅读、阅读 `Ctrl+E` 进文档、文档↔源码↔文档往返且源码未保存草稿先刷写、源码「文档」按钮、命令面板「文档」与旧「编辑」命令、文档模式外部改写后 `Ctrl+S` 出现 409 冲突条并经「覆盖保存」保留本地草稿、截断文件（mock `file` 路由 `truncated: true`）回退只读预览并显示提示而不进入文档模式、窄主栏工具条横向滚动与页面无横向溢出；截图输出 `.artifacts/e2e/document-*.png`。
+`test:e2e:document-editor`（`scripts/e2e-document-editor.mjs`）面向隔离测试 Host：通过 API 临时创建唯一 `zz-e2e-document-editor-*.md` 并在 `finally` 删除且校验文件已消失（不触碰已有笔记与真实 vault）。覆盖：阅读视图「编辑」「源码」入口与源码编辑器「文档」入口、`client.editor.js` 只请求一次、工具条 15 项与自定义标题下拉（无原生 `<select>`；展开 7 项并可用 `Esc` 关闭）、文档预览（标题/粗体/行内代码/任务复选框/表格/代码块/分隔线/注释/frontmatter 属性块/内联与 vault 图片/未解析双链）、选段右键菜单含「将选段添加到对话…」、任务切换写回 `[x]`、表格点击进入源码再恢复、工具条加粗 + `Ctrl+S` 写盘与读回、查找替换与 `Esc`、文档 `Ctrl+E` 回阅读、阅读 `Ctrl+E` 进文档、文档↔源码↔文档往返且源码未保存草稿先刷写、源码「文档」按钮、命令面板「文档」与旧「编辑」命令、文档模式外部改写后 `Ctrl+S` 出现 409 冲突条并经「覆盖保存」保留本地草稿、截断文件（mock `file` 路由 `truncated: true`）回退只读预览并显示提示而不进入文档模式、窄主栏格式按钮区横向滚动与页面无横向溢出；截图输出 `.artifacts/e2e/document-*.png`。
 
 没有 `DSH_E2E_URL` 时 E2E 打印 skip 并退出 0。截图输出到 `.artifacts/e2e/`。
 

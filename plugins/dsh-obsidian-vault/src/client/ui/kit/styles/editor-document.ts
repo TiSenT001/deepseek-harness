@@ -50,20 +50,46 @@ export const EDITOR_DOCUMENT_STYLE = `/* Document editor: toolbar + CodeMirror s
 }
 .ov-lp-surface .cm-selectionBackground { background: transparent; }
 
-/* Toolbar: scrolls horizontally on narrow panes instead of wrapping or hiding controls. */
+/* Toolbar: the heading select stays fixed while format buttons scroll horizontally
+   on narrow panes; the select's themed listbox must not be clipped by the scroller. */
 .ov-lp-toolbar {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
   border-bottom: 1px solid var(--dsw-alias-border-l1, #2a2a30);
   background: var(--dsw-alias-bg-layer-1, #1d1d22);
   white-space: nowrap;
+  min-width: 0;
+}
+.ov-lp-tool-heading { display: inline-flex; flex: 0 0 auto; align-items: center; }
+.ov-lp-tool-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
+.ov-lp-heading-select { flex: 0 0 auto; }
+.ov-lp-heading-select .ov-select-trigger {
+  min-width: 68px;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--dsw-alias-bg-layer-2, #24242a);
+  border-color: var(--dsw-alias-border-l1, #2a2a30);
+  color: var(--dsw-alias-label-primary, #e8e8ea);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ov-lp-heading-select .ov-select-trigger:hover {
+  border-color: var(--dsw-alias-border-l2, #3a3a42);
+}
+.ov-lp-heading-select .ov-select-menu { min-width: 96px; z-index: 80; }
 .ov-lp-tool-group { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; }
 .ov-lp-tool-sep {
   display: inline-block;
@@ -72,8 +98,7 @@ export const EDITOR_DOCUMENT_STYLE = `/* Document editor: toolbar + CodeMirror s
   margin: 0 4px;
   background: var(--dsw-alias-border-l1, #2a2a30);
 }
-.ov-lp-tool,
-.ov-lp-tool-select {
+.ov-lp-tool {
   flex: 0 0 auto;
   padding: 3px 8px;
   border: 1px solid transparent;
@@ -85,18 +110,12 @@ export const EDITOR_DOCUMENT_STYLE = `/* Document editor: toolbar + CodeMirror s
   line-height: 1.5;
   cursor: pointer;
 }
-.ov-lp-tool-select {
-  border-color: var(--dsw-alias-border-l1, #2a2a30);
-  background: var(--dsw-alias-bg-layer-2, #24242a);
-  color: var(--dsw-alias-label-primary, #e8e8ea);
-}
 .ov-lp-tool:hover:not(:disabled) {
   background: var(--dsw-alias-bg-layer-2, #24242a);
   color: var(--dsw-alias-label-primary, #e8e8ea);
 }
 .ov-lp-tool:disabled { opacity: .45; cursor: default; }
-.ov-lp-tool:focus-visible,
-.ov-lp-tool-select:focus-visible {
+.ov-lp-tool:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-brand-primary, #4d6bfe);
   outline-offset: 1px;
 }
