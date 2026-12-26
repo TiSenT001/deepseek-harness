@@ -6,6 +6,7 @@
  * @module dsh-obsidian-vault/tests/helpers/pur-fixture
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -56,6 +57,41 @@ export interface FixtureSpec {
 
 /** Page size every fixture uses. */
 const PAGE = 4096
+
+/**
+ * Encode a string as the Qt QString a PureRef header carries.
+ * @param value - ASCII header text.
+ * @returns its four byte length prefix and UTF-16BE bytes.
+ */
+function headerString(value: string): Buffer {
+  const text = Buffer.from(value, 'utf16le')
+  text.swap16()
+  const prefix = Buffer.alloc(4)
+  prefix.writeUInt32BE(text.length, 0)
+  return Buffer.concat([prefix, text])
+}
+
+/**
+ * Encode one big-endian 32-bit header field.
+ * @param value - numeric field.
+ * @returns four bytes.
+ */
+function headerUInt32(value: number): Buffer {
+  const bytes = Buffer.alloc(4)
+  bytes.writeUInt32BE(value, 0)
+  return bytes
+}
+
+/**
+ * Encode one big-endian 64-bit header field.
+ * @param value - numeric field.
+ * @returns eight bytes.
+ */
+function headerUInt64(value: number): Buffer {
+  const bytes = Buffer.alloc(8)
+  bytes.writeBigUInt64BE(BigInt(value), 0)
+  return bytes
+}
 
 /**
  * Expand bytes the way PureRef stores them in a text column: each byte becomes
@@ -152,8 +188,23 @@ export function buildPurFixture(spec: FixtureSpec): Buffer {
   const raw = readFileSync(file)
   rmSync(folder, { recursive: true, force: true })
   const pageCount = Math.floor(raw.length / PAGE)
-  const page1 = raw.subarray(0, PAGE)
-  const rest = raw.subarray(PAGE, pageCount * PAGE)
-  // Layout the reader expects: a header block, then pages two and later, then page one.
-  return Buffer.concat([Buffer.alloc(PAGE, 0), rest, page1])
+  const database = raw.subarray(0, pageCount * PAGE)
+  // A realistic PureRef 2.1 envelope: the header length is determined by the
+  // embedded thumbnail, so it is not page aligned and may span several pages.
+  const thumbnail = Buffer.alloc(5000, 0xcc)
+  const headerLength = 108 + thumbnail.length
+  const databaseLength = database.length
+  const thumbnailLength = headerUInt32(thumbnail.length)
+  const tail = Buffer.concat([thumbnailLength, thumbnail, database.subarray(headerLength), database.subarray(0, headerLength)])
+  const checksum = createHash('md5').update(tail).digest('hex')
+  const header = Buffer.concat([
+    headerString('2.1'),
+    headerUInt32(0),
+    headerUInt64(databaseLength),
+    headerString('2.1.1'),
+    headerString(checksum),
+    thumbnailLength,
+    thumbnail,
+  ])
+  return Buffer.concat([header, database.subarray(headerLength), database.subarray(0, headerLength)])
 }
