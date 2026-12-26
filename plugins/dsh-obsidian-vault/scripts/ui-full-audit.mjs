@@ -2646,11 +2646,18 @@ try {
   })
 
   await check('ui.ribbon-pur-icon', async () => {
-    // Bridging is gone: the rail entry writes a real canvas file and opens it.
-    const entry = page.locator('.ov-ribbon button[aria-label="打开 Pur Studio"]')
+    // The rail entry opens the shared chooser; its new-canvas mode writes a real
+    // canvas file and opens it.
+    const entry = page.locator('.ov-ribbon button[aria-label="Pur 画布"]')
     assert((await entry.count()) === 1, `Pur Studio ribbon entry: ${await entry.count()}`)
     assert((await entry.getAttribute('aria-pressed')) === 'false', 'Pur Studio entry is an action, never pressed')
     await entry.click()
+    await sleep(800)
+    const chooser = page.locator('[role="dialog"][aria-label="Pur 画布"]')
+    assert(await chooser.isVisible(), 'ribbon click did not open the Pur canvas chooser')
+    await chooser.locator('.ov-pur-canvas-mode').nth(1).click()
+    await sleep(200)
+    await chooser.locator('.ov-dialog-button-primary').click()
     await sleep(1500)
     const tab = page.locator('.ov-doctab', { hasText: '新画布' }).first()
     assert((await tab.count()) === 1, 'ribbon click did not open a canvas tab')

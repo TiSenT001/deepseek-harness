@@ -8,6 +8,7 @@ import type { JSX } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createNote, fetchNote, readObsidianConfig, saveNote } from '../api.ts'
 import { createPurCanvas } from './newCanvas.ts'
+import { importPurAsCanvas } from './canvas-import.ts'
 import { createT } from '../i18n.ts'
 import { fileTypeOf } from '../../filetypes.ts'
 import { useVaultData } from './useVaultData.ts'
@@ -41,6 +42,7 @@ import { MergeNotesDialog } from './MergeNotesDialog.tsx'
 import { SplitNoteDialog } from './SplitNoteDialog.tsx'
 import { markdownPaths } from './note-merge.ts'
 import { TagRenameDialog } from './TagRenameDialog.tsx'
+import { PurCanvasDialog } from './PurCanvasDialog.tsx'
 import { applyTemplate, parseTemplateFolder, templateNotes, templateTargetPath } from './templates.ts'
 import { type VaultEmptyAction } from './VaultEmptyState.tsx'
 import { VaultWorkspace } from './VaultWorkspace.tsx'
@@ -96,6 +98,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const [mergeOpen, setMergeOpen] = useState(false)
   const [splitOpen, setSplitOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const [canvasDialogOpen, setCanvasDialogOpen] = useState(false)
   /** Template folder from .obsidian/templates.json, or the 模板 convention. */
   const [templateFolder, setTemplateFolder] = useState('模板')
   // Reading and source are two views of the same Markdown file; attachments
@@ -262,11 +265,18 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const openEdit = useCallback(() => setSourceMode(true), [])
   const openReading = useCallback(() => setSourceMode(false), [])
   const openPurStudio = useCallback(() => {
-    void ask.askText(t('purNewCanvas'), t('purNewCanvas')).then((name) => {
-      if (name === null || name.trim() === '') return
-      return createPurCanvas(name, openPath).then(() => setView('note'))
-    })
-  }, [ask, openPath, t])
+    setCanvasDialogOpen(true)
+  }, [])
+  const openCanvasFromDialog = useCallback((target: string) => {
+    setView('note')
+    openPath(target)
+  }, [openPath])
+  const createCanvasFromDialog = useCallback(async (name: string) => {
+    await createPurCanvas(name, openCanvasFromDialog)
+  }, [openCanvasFromDialog])
+  const importPurFromDialog = useCallback(async (file: File, name: string) => {
+    await importPurAsCanvas(file, name, openCanvasFromDialog)
+  }, [openCanvasFromDialog])
   /** Route a canvas "open on right" target into the rail preview and expand the rail. */
   const openPurPreview = useCallback((target: string) => {
     if (path === undefined) return
@@ -391,7 +401,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
       return
     }
     if (id === 'plugin') {
-      // Action: write a fresh canvas file and open it in the reading area.
+      // Action: open the shared canvas chooser (new, existing, or PureRef).
       openPurStudio()
       return
     }
@@ -692,6 +702,17 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
             onApply={applyLayout}
             onDelete={deleteLayout}
             onClose={() => setLayoutsOpen(false)}
+          />
+        )
+        : null}
+      {canvasDialogOpen
+        ? (
+          <PurCanvasDialog
+            t={t}
+            onClose={() => setCanvasDialogOpen(false)}
+            onOpenCanvas={openCanvasFromDialog}
+            onCreateCanvas={createCanvasFromDialog}
+            onImportPur={importPurFromDialog}
           />
         )
         : null}

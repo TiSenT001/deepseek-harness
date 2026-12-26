@@ -7,7 +7,7 @@
 import type { PurController, PurElement } from '../../pur-kernel/index.ts'
 import { assetUrl, purAssetUrl } from '../api.ts'
 import { storeImage } from '../api.ts'
-import { thumbnailOf } from './loader.ts'
+import { thumbnailOf } from '../ui/kit/image-utils.ts'
 
 /** How one backfill pass ended. */
 export interface ThumbBackfillResult {

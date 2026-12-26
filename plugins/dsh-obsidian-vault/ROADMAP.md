@@ -1,3 +1,10 @@
+## 第一百八十六轮：首页与竖轨共用「Pur 画布」弹窗（2026-12-27）
+
+- **反馈**：用户希望左侧竖轨画布图标与首页「新画布」卡片都能打开弹窗，提供「新建画布 / 打开已有画布 / 打开 PureRef 画布」；确认「打开已有画布」直接在弹窗里列出并支持搜索。
+- **弹窗**：新增 `PurCanvasDialog`，默认落在「打开已有画布」：搜索框自动聚焦，列出库内所有 `.PurStudio`，每行显示画布名与所在目录（根目录显示「知识库根目录」），支持按名称/路径不区分大小写搜索，点一行或回车即打开；「新建画布」内联名称输入（默认「新画布」）；「打开 PureRef 画布」可选 `.pur`/`.purz`，按文件名预填画布名，失败显示「导入失败」且可重试；Esc/遮罩关闭，忙碌时禁用关闭与切换。两个入口与命令面板 `openPurStudio` 均打开同一弹窗，首页卡片与左侧 tooltip/命令面板文案统一为「Pur 画布」。
+- **动作**：`newCanvas.ts` 抽出 `cleanCanvasName`（去 `.PurStudio`、替换路径/非法字符、空名回退、80 字上限）与 `writePurCanvasDocument`，新建与 PureRef 导入共用 `Pur画布/<名称>.PurStudio` 命名与 `_N` 去重；新增 `canvas-import.ts` 走 `importPurFile` → 转画布元素 → 缩略图 → `frameImportedScene` → 写新画布，全部落 `Pur画布/`。共享转换/缩略图/framing/base64 移到 `client/ui/kit/pur-import-document.ts`，浏览器图片量测/缩略图移到 `client/ui/kit/image-utils.ts`，画布菜单与首页弹窗共用；workspace 不直接引用 canvas 私有模块，边界检查通过。
+- **测试与验证**：新增 `pur-canvas-dialog` 单测 4 条（名称/目录搜索、目录拆分、PureRef 文件名去后缀、画布名清理）；新增浏览器 E2E `e2e-canvas-dialog.mjs`（mock 画布列表/写入/PureRef 导入，不写用户库），在 3080 实测：首页卡片、竖轨与命令面板入口均打开弹窗、搜索「附件图库」命中嵌套画布、无匹配提示、Esc 关闭、点行打开已有画布、新建画布写入空文档、PureRef 首次失败显示「导入失败」后重试成功并写入转换文档；另用真实桥接创建并删除临时画布验证写入/打开；暗色 1440×900 与亮色 900×700 截图核对。插件单测 **931/931**、`tsc` 0、oxlint 0、boundaries 通过、主包与 popout 构建通过；未留下用户画布改动。`ui-full-audit` 的 `ui.ribbon-pur-icon` 检查同步改为走新弹窗（直连 API 鉴权限制，未整跑审计）。README、使用手册、关键词索引同步。
+
 ## 第一百八十五轮：PureRef 导入按真实布局还原（2026-12-26）
 
 - **反馈**：用户导入 PureRef 画布后，图片只有网格近似、文字备注全丢，且 `独立游戏.pur` 有多张图缺失或变成预览小图；要求位置、大小、文字按比例进入画布。
