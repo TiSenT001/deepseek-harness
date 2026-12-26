@@ -5,10 +5,16 @@
  */
 import type { Dict } from '../i18n.ts'
 import { PUR_EN } from './pur-en.ts'
+import { CONVERSATION_EN } from './conversation-en.ts'
+import { EDITOR_EN } from './editor-en.ts'
+import { IMPORT_EN } from './import-en.ts'
 
 /** English UI copy. */
 export const EN: Dict = {
   ...PUR_EN,
+  ...CONVERSATION_EN,
+  ...IMPORT_EN,
+  ...EDITOR_EN,
   panel: 'Vault',
   vault: 'Vault',
   notes: 'notes',

@@ -1,35 +1,55 @@
 import type { JSX } from 'react'
 /**
  * File view: routes one vault path to the image, PDF, code, or download card
- * its extension registry entry names, keeps Markdown source mode here so the
- * reading view stays unaware of it, and hands `.PurStudio` documents to the
- * Pur canvas pane. Every read-only surface offers the file menu on right-click.
+ * its extension registry entry names, keeps Markdown editing surfaces here
+ * (Live Preview document and source) so the reading view stays unaware of
+ * them, and hands `.PurStudio` documents to the Pur canvas pane. Every
+ * read-only surface offers the file menu on right-click.
  * @module dsh-obsidian-vault/client/ui/files/FileView
  */
 import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import type { FileDto } from '../../../protocol.ts'
+import type { FileDto, NoteLinkDto } from '../../../protocol.ts'
 import type { Translate } from '../../i18n.ts'
 import { assetUrl, fetchFile } from '../../api.ts'
 import { ErrorState, LoadingState } from '../kit/index.ts'
 import type { MenuScene } from '../menu/registry.ts'
 import { css } from '../theme.ts'
-import { PurStudioLazy } from '../../pur/integration.ts'
+import { PurStudioLazy, type PurConversationAccess } from '../../pur/integration.ts'
 import { AssetView } from './AssetView.tsx'
 import { CodeView, formatBytes } from './CodeView.tsx'
+import { DocumentEditorLazy } from '../editor/live/lazy.tsx'
 import { SourceEditor } from '../editor/SourceEditor.tsx'
 
 /** Props for {@link FileView}. */
 export interface FileViewProps {
   readonly t: Translate
   readonly path: string
-  /** Present when the file is Markdown shown as source; returns to reading. */
+  /** Markdown editing surface; absent for read-only file kinds. */
+  readonly mode?: 'document' | 'source'
+  /** Note index links used by document mode for wikilink/image resolution. */
+  readonly links?: readonly NoteLinkDto[]
+  /** Note title passed into document-mode selection quotes. */
+  readonly noteTitle?: string
+  /** Present when the file is Markdown; returns to reading. */
   readonly onReading?: () => void
+  /** Present when the file is Markdown; switches to the Live Preview document view. */
+  readonly onDocument?: () => void
+  /** Present when the file is Markdown; switches to the source view. */
+  readonly onSource?: () => void
   /** Called after the Markdown editor writes the file. */
   readonly onSaved?: () => void
   /** Open another vault path; the Pur pane navigates to freshly saved canvases. */
   readonly onOpenPath?: (path: string, destination?: 'current' | 'new-tab' | 'right') => void
+  /** Open a note link resolved inside the document editor. */
+  readonly onOpen?: (path: string, anchor?: string) => void
+  /** Create an unresolved wikilink target from the document editor. */
+  readonly onCreate?: (target: string) => void
+  /** Filter by a tag clicked in the document editor. */
+  readonly onTag?: (tag: string) => void
   /** Open the explorer's file menu; the read-only views show the file they render. */
   readonly onMenu?: (scene: MenuScene, x: number, y: number) => void
+  /** DSH conversation capability handed to a Pur canvas pane; absent in a popout. */
+  readonly purConversation?: PurConversationAccess
 }
 
 type State =
@@ -60,7 +80,10 @@ function fileContextMenu(
  * Render one non-note file.
  * @param props - the path and the language dictionary.
  */
-export function FileView({ t, path, onReading, onSaved, onOpenPath, onMenu }: FileViewProps): JSX.Element {
+export function FileView({
+  t, path, mode, links, noteTitle,
+  onReading, onDocument, onSource, onSaved, onOpenPath, onOpen, onCreate, onTag, onMenu, purConversation,
+}: FileViewProps): JSX.Element {
   const isPur = /\.(purstudio|canvas)$/i.test(path)
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -79,12 +102,21 @@ export function FileView({ t, path, onReading, onSaved, onOpenPath, onMenu }: Fi
     return () => {
       cancelled = true
     }
-  }, [path, attempt, isPur])
+  }, [path, attempt, isPur, mode])
 
   const retry = useCallback(() => setAttempt(value => value + 1), [])
   const contextMenu = fileContextMenu(path, onMenu)
 
-  if (isPur) return <PurStudioLazy t={t} path={path} {...(onOpenPath === undefined ? {} : { onOpenPath })} />
+  if (isPur) {
+    return (
+      <PurStudioLazy
+        t={t}
+        path={path}
+        {...(onOpenPath === undefined ? {} : { onOpenPath })}
+        {...(purConversation === undefined ? {} : { conversation: purConversation })}
+      />
+    )
+  }
   // A plugin asset is not a vault file: it has its own preview pane.
   if (path.startsWith('pur-asset:')) return <AssetView t={t} path={path} {...(onMenu === undefined ? {} : { onMenu })} />
   if (state.status === 'loading') return <LoadingState label={t('loadingFile')} />
@@ -153,7 +185,32 @@ export function FileView({ t, path, onReading, onSaved, onOpenPath, onMenu }: Fi
     )
   }
 
-  if (file.kind === 'markdown' && onReading !== undefined && !file.truncated) {
+  if (file.kind === 'markdown' && mode === 'document') {
+    // A truncated body cannot be edited safely; fall through to the read-only
+    // code view with an explicit notice instead of opening a partial document.
+    if (!file.truncated && onReading !== undefined && onSource !== undefined) {
+      return (
+        <DocumentEditorLazy
+          key={file.path}
+          t={t}
+          path={file.path}
+          text={file.text ?? ''}
+          mtime={file.mtime}
+          onReading={onReading}
+          onSource={onSource}
+          {...(onSaved === undefined ? {} : { onSaved })}
+          {...(onMenu === undefined ? {} : { onMenu })}
+          {...(onOpen === undefined ? {} : { onOpen })}
+          {...(onCreate === undefined ? {} : { onCreate })}
+          {...(onTag === undefined ? {} : { onTag })}
+          {...(links === undefined ? {} : { links })}
+          {...(noteTitle === undefined ? {} : { noteTitle })}
+        />
+      )
+    }
+  }
+
+  if (file.kind === 'markdown' && mode !== 'document' && onReading !== undefined && !file.truncated) {
     return (
       <SourceEditor
         key={file.path}
@@ -162,13 +219,18 @@ export function FileView({ t, path, onReading, onSaved, onOpenPath, onMenu }: Fi
         text={file.text ?? ''}
         mtime={file.mtime}
         onReading={onReading}
+        {...(onDocument === undefined ? {} : { onDocument })}
         {...(onSaved === undefined ? {} : { onSaved })}
       />
     )
   }
 
+  const truncatedDocument = mode === 'document' && file.kind === 'markdown' && file.truncated
   return (
     <div className={css.fileView} onContextMenu={contextMenu}>
+      {truncatedDocument
+        ? <div className={css.codeNotice} role="status">{t('editorDocumentTruncated')}</div>
+        : null}
       <CodeView
         t={t}
         text={file.text ?? ''}

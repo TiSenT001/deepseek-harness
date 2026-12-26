@@ -5,6 +5,7 @@
  */
 import type { Translate } from '../i18n.ts'
 import type { PurPaneHandlers } from '../pur/integration.ts'
+import { folderOf } from './explorer/model.ts'
 import type { MenuActions } from './menu/types.ts'
 
 /** One runnable palette command. */
@@ -22,6 +23,8 @@ export interface CommandContext {
   readonly actions: MenuActions
   /** Open the palette in full-text search mode. */
   readonly openSearch: () => void
+  /** Show the Live Preview document editor for the active Markdown note. */
+  readonly openDocument?: () => void
   /** Show the source editor for the active Markdown note. */
   readonly openEdit: () => void
   /** Leave the editor for the reading view. */
@@ -83,13 +86,16 @@ export function buildPurPaneCommands(t: Translate, handlers: PurPaneHandlers | u
  */
 export function buildCommands(context: CommandContext): readonly CommandEntry[] {
   const {
-    t, actions, openSearch, openEdit, openReading, openSettings, openVaults, openPurStudio,
+    t, actions, openSearch, openDocument, openEdit, openReading, openSettings, openVaults, openPurStudio,
     closeCurrentTab, openBookmarks,
     notePath, bookmarked, toggleBookmark, editable, extra,
   } = context
   const view: readonly CommandEntry[] = editable
     ? [
-      { id: 'view.edit', label: t('modeEdit'), hint: 'Ctrl+E', run: openEdit },
+      { id: 'view.document', label: t('modeDocument'), hint: 'Ctrl+E', run: openDocument ?? openEdit },
+      // `view.edit` is the legacy source-editor command: the reading view's
+      // 源码 button and existing shortcuts/tests keep this id and label.
+      { id: 'view.edit', label: t('modeEdit'), run: openEdit },
       { id: 'view.reading', label: t('reading'), run: openReading },
     ]
     : []
@@ -103,6 +109,7 @@ export function buildCommands(context: CommandContext): readonly CommandEntry[] 
   return [
     { id: 'note.new', label: t('newNote'), run: () => actions.createNote('') },
     { id: 'folder.new', label: t('newFolder'), run: () => actions.createFolder('') },
+    { id: 'markdown.import', label: t('markdownImportMenu'), run: () => actions.importMarkdown(folderOf(notePath)) },
     ...extra,
     { id: 'file.quick', label: t('quickSwitch'), hint: 'Ctrl+O', run: actions.quickSwitch },
     { id: 'search.full', label: t('search'), hint: 'Ctrl+F', run: openSearch },

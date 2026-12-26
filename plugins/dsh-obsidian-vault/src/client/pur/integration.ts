@@ -6,6 +6,7 @@
  */
 export { PurStudioLazy } from './lazy.tsx'
 export type { PurStudioPaneProps } from './PurStudioPane.tsx'
+export type { PurConversationAccess } from './conversation.ts'
 export {
   createPurPaneHandlers,
   getPurPaneHandlers,

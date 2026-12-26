@@ -80,13 +80,14 @@ export interface VaultWorkspaceProps {
   readonly activeNote: MainProps['activeNote']
   readonly activeBacklinks: MainProps['activeBacklinks']
   readonly activeUnlinked: RailProps['unlinked']
-  readonly sourceMode: MainProps['sourceMode']
+  readonly mode: MainProps['mode']
   readonly error: MainProps['error']
   readonly onActiveHeading: MainProps['onActiveHeading']
   readonly onNewTab: MainProps['onNewTab']
   /** Index reload; the main column wraps it for Retry and Saved. */
   readonly reload: () => Promise<void>
   readonly onReading: MainProps['onReading']
+  readonly onDocument: MainProps['onDocument']
   readonly onSource: MainProps['onSource']
   /** Switch the main column back from the graph to the note view. */
   readonly onShowNoteView: () => void
@@ -99,6 +100,8 @@ export interface VaultWorkspaceProps {
   readonly onShiftHeading: RailProps['onShiftHeading']
   /** Canvas rail binding; set while the active tab is a Pur canvas. */
   readonly purRail?: Omit<NonNullable<RailProps['purRail']>, 'labels'>
+  /** DSH conversation capability handed to a Pur canvas pane. */
+  readonly purConversation?: MainProps['purConversation']
   /** Close both drawer panes; the narrow-layout scrim calls it. */
   readonly onClosePanes: () => void
   readonly onQuickCommand: OverlayProps['onQuickCommand']
@@ -119,11 +122,11 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
     view, rail, showRail, overlayOpen, railOpen, treeOpen, treeNarrow, railNarrow, widths,
     openMenu, onSelectRibbon, tree, tags, path, filter, onFilter,
     onTagSearch, actions, collapseRef, paneHandlers, activeNote, activeBacklinks, activeUnlinked,
-    sourceMode, error, onActiveHeading, onNewTab, reload, onReading, onSource, onShowNoteView,
+    mode, error, onActiveHeading, onNewTab, reload, onReading, onDocument, onSource, onShowNoteView,
     onOpenWithAnchor, onCreateNote, onOpenPath, activeHeading, onRail,
     onHeading, onShiftHeading, onClosePanes, onQuickCommand, onQuickReplaced, onVaultSwitched, variant, onVariant,
     emptyActions, onEmptySearch, recentPaths, onOpenRecent,
-    purRail,
+    purRail, purConversation,
   } = props
   const history = activeTab(tabs.tabs)?.history ?? { items: [], index: -1 }
   const labels = useMemo<MainProps['labels']>(() => ({
@@ -193,7 +196,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
             activeNote={activeNote}
             activeBacklinks={activeBacklinks}
             anchor={tabs.anchor}
-            sourceMode={sourceMode}
+            mode={mode}
             error={error}
             onActivatePane={tabs.activatePane}
             onActiveHeading={onActiveHeading}
@@ -209,6 +212,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
               void reload()
             }}
             onReading={onReading}
+            onDocument={onDocument}
             onSwitchToReading={onShowNoteView}
             onSource={onSource}
             onSaved={() => {
@@ -230,6 +234,7 @@ export function VaultWorkspace(props: VaultWorkspaceProps): JSX.Element {
             onCenter={onOpenPath}
             onCloseGraph={onShowNoteView}
             onOpenSettings={overlays.openSettings}
+            purConversation={purConversation}
           />
           {showRail
             ? (

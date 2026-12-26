@@ -8,8 +8,10 @@ import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import {
   createFolder as apiCreateFolder, createNote as apiCreateNote, deleteEntry, moveEntry, renameEntry,
 } from '../api.ts'
+import type { ConversationContentRequest } from '../dsh/types.ts'
 import type { Translate } from '../i18n.ts'
 import type { RailId } from './kit/index.ts'
+import { requestMarkdownImport } from './markdown-import.ts'
 import type { MenuActions } from './menu/types.ts'
 import type { SplitDirection } from './panes.ts'
 import { remapPath, removePath, type TabsState } from './tabs.ts'
@@ -53,6 +55,12 @@ export interface VaultActionInput {
   readonly askText: (title: string, initial?: string) => Promise<string | null>
   /** In-app confirmation, for the same reason. */
   readonly askConfirm: (message: string) => Promise<boolean>
+  /** Put content into the conversation draft through the primary entry's behaviour. */
+  readonly addToConversation: (request: ConversationContentRequest) => void
+  /** Put content into a conversation chosen from the target chooser. */
+  readonly addToOtherConversation: (request: ConversationContentRequest) => void
+  /** DSH conversation availability facts for the context-menu entries. */
+  readonly conversationMenu?: { readonly direct: boolean; readonly hasCurrent: boolean }
 }
 
 const failMessage = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause)
@@ -68,7 +76,10 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
     splitPane, closePane,
     setView, setTreeOpen, setRailOpen, setRail, setFilter, openQuickSwitcher, newTabPending, collapseRef,
     toggleBookmark, askText, askConfirm, addEmptyTab, openHistory, openMerge, openSplit,
+    addToConversation, addToOtherConversation, conversationMenu,
   } = input
+  const conversationDirect = conversationMenu?.direct
+  const conversationHasCurrent = conversationMenu?.hasCurrent
 
   return useMemo<MenuActions>(() => {
     const run = (work: Promise<unknown>): void => {
@@ -159,6 +170,11 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
       createNote,
       createFolder,
       createTarget,
+      importMarkdown: (folder) => {
+        // The explorer mounted in this workspace owns the dialog and subscribes
+        // to the request bus, so menus and palette commands need no page state.
+        requestMarkdownImport(folder)
+      },
       rename,
       remove,
       move,
@@ -185,11 +201,17 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
       openHistory,
       openMerge,
       openSplit,
+      addToConversation,
+      addToOtherConversation,
+      ...(conversationDirect === undefined
+        ? {}
+        : { conversation: { direct: conversationDirect, hasCurrent: conversationHasCurrent === true } }),
     }
   }, [
     addEmptyTab, collapseRef, closeAllTabs, closeOthers, closeTab, createTarget, mapTabs, newTabPending, openPath,
     openQuickSwitcher, pinTab, reload, setError, setFilter, setRail, setRailOpen,
     setTreeOpen, setView, splitPane, closePane, t, toggleBookmark,
+    addToConversation, addToOtherConversation, conversationDirect, conversationHasCurrent,
   ])
 }
 

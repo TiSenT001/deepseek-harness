@@ -125,6 +125,7 @@ export function hostOf(): { host: PurMenuHost; calls: string[] } {
       editGroup: (id) => calls.push(`editGroup:${id}`),
       editLine: (id) => calls.push(`editLine:${id}`),
       editNoteLink: (id) => calls.push(`editNoteLink:${id}`),
+      addImagesToConversation: (images, mode) => calls.push(`addImagesToConversation:${mode}:${images.map((image) => image.id).join(',')}`),
     },
   }
 }

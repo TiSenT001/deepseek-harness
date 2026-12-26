@@ -9,7 +9,7 @@ import { findElement } from './geometry.ts'
 import { pushHistory } from './history.ts'
 import { PUR_CODE_PRESETS } from './presets.ts'
 import type { PurControllerEffect } from './controller-types.ts'
-import type { PurElement } from './types.ts'
+import type { PurElement, PurImageElement } from './types.ts'
 import type { PurMenuAction, PurMenuHost } from './adapter-types.ts'
 
 /** Entries that only open a submenu and never dispatch. */
@@ -164,6 +164,10 @@ export function runMenuAction(controller: PurController, host: PurMenuHost, acti
     case 'mod-link-note':
       host.promptElementLink(requireElement(controller, action), 'modify')
       return []
+    case 'add-to-conversation':
+    case 'add-to-other-conversation':
+      host.addImagesToConversation(selectedImages(controller), id === 'add-to-conversation' ? 'primary' : 'other')
+      return []
     case 'new-canvas':
       host.newCanvas()
       return []
@@ -245,6 +249,19 @@ function openTarget(element: PurElement): string | null {
   }
   if (element.type === 'group') return element.link ?? null
   return null
+}
+
+/** Selected image elements in document order, including nested group children. */
+function selectedImages(controller: PurController): readonly PurImageElement[] {
+  const images: PurImageElement[] = []
+  const visit = (elements: readonly PurElement[]): void => {
+    for (const element of elements) {
+      if (controller.state.selectedIds.has(element.id) && element.type === 'image') images.push(element)
+      if (element.type === 'group') visit(element.children)
+    }
+  }
+  visit(controller.state.elements)
+  return images
 }
 
 /** Detach an image or group from its note, the upstream unlink behaviour. */

@@ -6,6 +6,15 @@
 import type { RailId } from '../kit/index.ts'
 import type { IconName } from '../Icon.tsx'
 import type { SplitDirection } from '../panes.ts'
+import type { ConversationContentRequest } from '../../dsh/types.ts'
+
+/** Host facts that decide how the add-to-conversation entries read. */
+export interface ConversationMenuFacts {
+  /** Whether the primary entry inserts directly into the visible current conversation. */
+  readonly direct: boolean
+  /** Whether a visible current conversation exists; a secondary entry picks another. */
+  readonly hasCurrent: boolean
+}
 
 /** One command in a context menu. Items with `children` open a submenu. */
 export interface MenuItem {
@@ -31,6 +40,8 @@ export interface MenuActions {
   readonly openGraph: (path: string) => void
   readonly createNote: (folder: string) => void
   readonly createFolder: (folder: string) => void
+  /** Open the Markdown import dialog targeting one folder; `''` is the vault root. */
+  readonly importMarkdown: (folder: string) => void
   readonly createTarget: (target: string) => void
   readonly rename: (path: string) => void
   readonly remove: (paths: readonly string[]) => void
@@ -62,4 +73,14 @@ export interface MenuActions {
   readonly openMerge: () => void
   /** Open the split-note dialog for the current note. */
   readonly openSplit: () => void
+  /**
+   * Put content into a DSH conversation draft using the primary entry's
+   * behaviour: directly into the current conversation when the knowledge base
+   * sits in the right Sidebar, otherwise through the target chooser.
+   */
+  readonly addToConversation: (request: ConversationContentRequest) => void
+  /** Put content into a conversation chosen from the target chooser. */
+  readonly addToOtherConversation: (request: ConversationContentRequest) => void
+  /** DSH conversation availability facts; absent hides the conversation entries. */
+  readonly conversation?: ConversationMenuFacts
 }

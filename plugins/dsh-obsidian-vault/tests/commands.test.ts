@@ -12,6 +12,7 @@ function actions(log: string[]): MenuActions {
     openGraph: noop,
     createNote: folder => log.push(`createNote:${folder}`),
     createFolder: folder => log.push(`createFolder:${folder}`),
+    importMarkdown: folder => log.push(`importMarkdown:${folder}`),
     createTarget: noop,
     rename: noop,
     remove: noop,
@@ -37,6 +38,8 @@ function actions(log: string[]): MenuActions {
     openHistory: noop,
     openMerge: noop,
     openSplit: noop,
+    addToConversation: noop,
+    addToOtherConversation: noop,
   }
 }
 

@@ -7,7 +7,9 @@
  */
 import { fetchFile, fetchSearch } from '../api-vault.ts'
 import {
+  formatFileReference,
   formatNoteReference,
+  isMarkdownPath,
   noteCandidates,
   type SearchHit,
   type TriggerCandidate,
@@ -41,6 +43,16 @@ export interface NoteTriggerSource {
   readonly showGroupTitle: boolean
   candidates(session: ClientSessionContext, request: { readonly query: string; readonly signal: AbortSignal }): Promise<readonly TriggerCandidate[]>
   onPick(pick: { readonly candidate: TriggerCandidate }): PickOutcome
+  /**
+   * Open a reference chip's target in the vault workspace.
+   * @param session - Session owning the composer.
+   * @param reference - chip ref and optional appearance.
+   * @returns whether the vault accepted the navigation.
+   */
+  openReference?(
+    session: ClientSessionContext,
+    reference: { readonly ref: string; readonly appearance?: 'session' | 'file' | 'folder' },
+  ): boolean
   readonly codec: {
     clipboardText(ref: string): string
     serialize(ref: string, signal: AbortSignal): Promise<string>
@@ -50,8 +62,17 @@ export interface NoteTriggerSource {
 /** Dependencies the source reads, injectable for tests. */
 export interface NoteTriggerDeps {
   readonly search: (query: string) => Promise<readonly SearchHit[]>
-  readonly file: (path: string) => Promise<{ text?: string }>
+  /** File metadata and optional text prefix; non-Markdown refs use the metadata. */
+  readonly file: (path: string) => Promise<{
+    readonly text?: string
+    readonly kind?: string
+    readonly mime?: string
+    readonly size?: number
+    readonly truncated?: boolean
+  }>
   readonly vaultRoot: () => Promise<string>
+  /** Open one referenced vault path; absent leaves the chip without navigation. */
+  readonly openReference?: (ref: string) => boolean
 }
 
 /** Read the active vault root from the status route. */
@@ -77,10 +98,12 @@ function defaultDeps(): NoteTriggerDeps {
 
 /**
  * Build the `@` note source.
- * @param deps - search/file/root readers; defaults to the plugin API.
+ * @param overrides - search/file/root readers and the reference opener; omitted
+ * fields default to the plugin API.
  * @returns the source to register with `ctx.inputTriggers`.
  */
-export function createNoteTriggerSource(deps: NoteTriggerDeps = defaultDeps()): NoteTriggerSource {
+export function createNoteTriggerSource(overrides: Partial<NoteTriggerDeps> = {}): NoteTriggerSource {
+  const deps: NoteTriggerDeps = { ...defaultDeps(), ...overrides }
   return {
     trigger: '@',
     name: NOTE_SOURCE,
@@ -105,17 +128,31 @@ export function createNoteTriggerSource(deps: NoteTriggerDeps = defaultDeps()): 
         },
       }
     },
+    openReference(_session, reference) {
+      return deps.openReference?.(reference.ref) ?? false
+    },
     codec: {
       clipboardText: ref => `@[[${ref}]]`,
       async serialize(ref, signal) {
         if (signal.aborted) throw new Error('submission aborted')
         const [file, vault] = await Promise.all([deps.file(ref), deps.vaultRoot()])
         if (signal.aborted) throw new Error('submission aborted')
-        return formatNoteReference({
+        if (isMarkdownPath(ref)) {
+          return formatNoteReference({
+            path: ref,
+            title: ref.slice(ref.lastIndexOf('/') + 1).replace(/\.(md|markdown|mdown)$/iu, ''),
+            vault,
+            text: file.text ?? '',
+          })
+        }
+        return formatFileReference({
           path: ref,
-          title: ref.slice(ref.lastIndexOf('/') + 1).replace(/\.md$/, ''),
           vault,
-          text: file.text ?? '',
+          ...(file.kind === undefined ? {} : { kind: file.kind }),
+          ...(file.mime === undefined ? {} : { mime: file.mime }),
+          ...(file.size === undefined ? {} : { size: file.size }),
+          ...(file.text === undefined ? {} : { text: file.text }),
+          ...(file.truncated === true ? { truncated: true } : {}),
         })
       },
     },

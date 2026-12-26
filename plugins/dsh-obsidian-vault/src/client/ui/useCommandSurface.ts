@@ -45,7 +45,7 @@ export interface CommandSurface {
 export function useCommandSurface(options: CommandSurfaceOptions): CommandSurface {
   const {
     t, actions, menu, folders, bookmarks, tabCount, paneCount, closeQuick,
-    openSearch, openEdit, openReading, openSettings, openVaults, openPurStudio, closeCurrentTab, openBookmarks,
+    openSearch, openDocument, openEdit, openReading, openSettings, openVaults, openPurStudio, closeCurrentTab, openBookmarks,
     notePath, bookmarked, toggleBookmark, editable, extra,
   } = options
   const menuGroups = useMemo(
@@ -56,11 +56,11 @@ export function useCommandSurface(options: CommandSurfaceOptions): CommandSurfac
   )
   const commands = useMemo(
     () => buildCommands({
-      t, actions, openSearch, openEdit, openReading, openSettings, openVaults, openPurStudio,
+      t, actions, openSearch, openDocument, openEdit, openReading, openSettings, openVaults, openPurStudio,
       closeCurrentTab, openBookmarks, notePath, bookmarked, toggleBookmark, editable, extra,
     }),
     [
-      t, actions, openSearch, openEdit, openReading, openSettings, openVaults, openPurStudio,
+      t, actions, openSearch, openDocument, openEdit, openReading, openSettings, openVaults, openPurStudio,
       closeCurrentTab, openBookmarks, notePath, bookmarked, toggleBookmark, editable, extra,
     ],
   )

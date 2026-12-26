@@ -20,6 +20,8 @@ export interface NoteHeaderProps {
    * when the surface has no menu host.
    */
   readonly onMenu?: (scene: MenuScene, x: number, y: number) => void
+  /** Switch the same Markdown file to the Live Preview document view; absent without one. */
+  readonly onDocument?: () => void
   /** Switch the same Markdown file to its source view; absent without one. */
   readonly onSource?: () => void
   /** Open the print window for this note; absent without a reading surface. */
@@ -35,7 +37,7 @@ export interface NoteHeaderProps {
  * @param props - the note and the header actions.
  */
 export function NoteHeader({
-  t, note, onPathFilter, onSource, onPrint, onToggleBacklinks, backlinksVisible = true, onMenu,
+  t, note, onPathFilter, onDocument, onSource, onPrint, onToggleBacklinks, backlinksVisible = true, onMenu,
 }: NoteHeaderProps): JSX.Element {
   const folders = note.path.split('/').slice(0, -1)
 
@@ -84,8 +86,25 @@ export function NoteHeader({
             {t('print')}
           </button>
         )}
+        {onDocument === undefined ? null : (
+          <button
+            type="button"
+            className={css.button}
+            onClick={onDocument}
+            title={t('modeEdit')}
+            aria-label={t('modeEdit')}
+          >
+            {t('modeEdit')}
+          </button>
+        )}
         {onSource === undefined ? null : (
-          <button type="button" className={css.button} onClick={onSource} title={t('source')}>
+          <button
+            type="button"
+            className={css.button}
+            onClick={onSource}
+            title={t('source')}
+            aria-label={t('source')}
+          >
             {t('source')}
           </button>
         )}

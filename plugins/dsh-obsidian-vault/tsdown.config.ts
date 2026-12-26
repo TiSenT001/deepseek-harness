@@ -125,5 +125,6 @@ function chunkBundle(fileName: string, entry: string): UserConfig {
 
 const purChunkBundle = chunkBundle('client.pur.js', 'src/client/pur/pur-chunk.tsx')
 const toolsChunkBundle = chunkBundle('client.tools.js', 'src/client/ui/tools-chunk.tsx')
+const editorChunkBundle = chunkBundle('client.editor.js', 'src/client/ui/editor/document-chunk.tsx')
 
-export default [hostBundle, clientBundle, workerBundle, obsidianBundle, mermaidBundle, purChunkBundle, toolsChunkBundle]
+export default [hostBundle, clientBundle, workerBundle, obsidianBundle, mermaidBundle, purChunkBundle, toolsChunkBundle, editorChunkBundle]

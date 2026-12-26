@@ -9,7 +9,7 @@ import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import type { BacklinkDto, NoteDto } from '../../protocol.ts'
 import { fileTypeOf } from '../../filetypes.ts'
-import { MainPane, type MainPaneProps } from './MainPane.tsx'
+import { MainPane, type MainPaneProps, type NoteEditMode } from './MainPane.tsx'
 import type { PaneDropSide, PaneState } from './panes.ts'
 import { activeTab } from './tabs.ts'
 import { hasTabDrag, readTabDrag } from './tab-drag.ts'
@@ -29,9 +29,9 @@ export interface PaneHandlers {
 /** Reading-surface callbacks every pane forwards to the page. */
 type PaneSurfaceCallbacks = Pick<
   MainPaneProps,
-  | 'onRetry' | 'onReading' | 'onSwitchToReading' | 'onSource' | 'onSaved'
+  | 'onRetry' | 'onReading' | 'onSwitchToReading' | 'onSource' | 'onDocument' | 'onSaved'
   | 'onOpen' | 'onCreate' | 'onTag' | 'onPathFilter' | 'onMenu' | 'onCenter'
-  | 'onCloseGraph' | 'onOpenSettings' | 'emptyActions' | 'onEmptySearch'
+  | 'onCloseGraph' | 'onOpenSettings' | 'purConversation' | 'emptyActions' | 'onEmptySearch'
 >
 
 /** Props for {@link PaneColumn}: the shared surface props plus pane routing. */
@@ -58,8 +58,8 @@ export interface PaneColumnProps extends PaneSurfaceCallbacks {
   readonly activeBacklinks: readonly BacklinkDto[]
   /** Reveal anchor; applied only while this pane is active. */
   readonly anchor: string | undefined
-  /** Source mode; applied only while this pane is active. */
-  readonly sourceMode: boolean
+  /** Reading/document/source mode; applied only while this pane is active. */
+  readonly mode: NoteEditMode
   /** Page error; shown only while this pane is active. */
   readonly error: string | undefined
   readonly onActivate: () => void
@@ -93,7 +93,7 @@ const DROP_CLASS: Record<PaneDropSide, string> = {
  */
 export function PaneColumn(props: PaneColumnProps): JSX.Element {
   const {
-    pane, share, isActive, activeNote, activeBacklinks, anchor, sourceMode, error,
+    pane, share, isActive, activeNote, activeBacklinks, anchor, mode, error,
     onActivate, register, onActiveHeading,
     onSelectTab, onCloseTab, onPinTab, onNewTab, onMoveTab, onSplitTab,
   } = props
@@ -199,13 +199,14 @@ export function PaneColumn(props: PaneColumnProps): JSX.Element {
         backlinks={backlinks}
         scrollRef={scrollRef}
         anchor={isActive ? anchor : undefined}
-        sourceMode={isActive && sourceMode}
+        mode={isActive ? mode : 'reading'}
         error={isActive ? error : undefined}
         version={props.version}
         onRetry={props.onRetry}
         onReading={props.onReading}
         onSwitchToReading={props.onSwitchToReading}
         onSource={props.onSource}
+        onDocument={props.onDocument}
         onSaved={props.onSaved}
         onOpen={props.onOpen}
         onCreate={props.onCreate}
@@ -215,6 +216,7 @@ export function PaneColumn(props: PaneColumnProps): JSX.Element {
         onCenter={props.onCenter}
         onCloseGraph={props.onCloseGraph}
         onOpenSettings={props.onOpenSettings}
+        purConversation={props.purConversation}
       />
     </div>
   )

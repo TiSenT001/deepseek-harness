@@ -356,4 +356,10 @@ export interface PurMenuContext {
   openPrograms?: readonly { readonly id: string; readonly label: string }[]
   /** Saved code snippets the blank menu offers; empty when the library is empty. */
   codeSnippets?: readonly { readonly id: string; readonly title: string }[]
+  /** Whether the host can add selected canvas images to a DSH conversation draft. */
+  supportsConversation?: boolean
+  /** Whether a visible current conversation exists; enables the "other conversation" entry. */
+  hasCurrentConversation?: boolean
+  /** Whether the primary entry inserts directly into the current conversation. */
+  directConversation?: boolean
 }

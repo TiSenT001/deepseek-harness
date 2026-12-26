@@ -35,6 +35,9 @@
     "test:e2e:pur-note-link": "node scripts/e2e-pur-note-link.mjs",
     "test:e2e:sidebar-leading": "node scripts/e2e-sidebar-leading.mjs",
     "test:e2e:canvas-dialog": "node scripts/e2e-canvas-dialog.mjs",
+    "test:e2e:document-editor": "node scripts/e2e-document-editor.mjs",
+    "test:e2e:add-to-chat": "node scripts/e2e-add-to-chat.mjs",
+    "test:e2e:markdown-import": "node scripts/e2e-markdown-import.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "release:check": "node scripts/release-check.mjs"
   },
@@ -54,6 +57,12 @@
     "@deepseek-ai/schemastery": "~3.18.5"
   },
   "devDependencies": {
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
     "mermaid": "11.17.2"
   },
   "author": "TiSenT001",

@@ -39,6 +39,7 @@ import { usePurInspectionBridge } from './inspection.ts'
 import { copyPurImagesToClipboard, purClipboardImageSources } from '../ui/kit/pur-clipboard.ts'
 import { PurDocumentSync } from './sync.ts'
 import type { PurRemoteSaved, PurRemoteState } from './sync.ts'
+import type { PurConversationAccess } from './conversation.ts'
 
 /** Props for {@link PurStudioPane}. */
 export interface PurStudioPaneProps {
@@ -50,6 +51,8 @@ export interface PurStudioPaneProps {
   readonly onOpenPath?: (path: string, destination?: PurOpenDestination) => void
   /** Whether this pane is the standalone popout window. */
   readonly popout?: boolean
+  /** DSH conversation capability handed down by the workspace; absent in a popout. */
+  readonly conversation?: PurConversationAccess
 }
 
 /**
@@ -131,7 +134,7 @@ function viewChanged(left: PurViewState, right: PurViewState): boolean {
  * Render one `.PurStudio` document as an interactive canvas.
  * @param props - the translator and the document path.
  */
-export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudioPaneProps): JSX.Element {
+export function PurStudioPane({ t, path, onOpenPath, popout = false, conversation }: PurStudioPaneProps): JSX.Element {
   const labels = useMemo(() => purBundles(t), [t])
   const ask = useAsk(t)
   const isPopout = popout
@@ -456,6 +459,7 @@ export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudio
       const canvasY = clientY - rect.top
       // A popout can merge back and, on Windows, ask the Host to pin its own
       // window; the workspace pane cannot reveal files.
+      const supportsConversation = conversation?.available() === true
       const context: PurMenuContext = {
         activeFileIsMarkdown: false,
         isPopout,
@@ -465,6 +469,13 @@ export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudio
         supportsReveal: false,
         codeSnippets: snippetsRef.current,
         openPrograms: openProgramsRef.current,
+        ...(supportsConversation
+          ? {
+            supportsConversation: true,
+            hasCurrentConversation: conversation?.hasCurrent() === true,
+            directConversation: conversation?.direct() === true,
+          }
+          : {}),
       }
       const { model, effects } = controller.contextMenu(canvasX, canvasY, context)
       run(effects)
@@ -472,7 +483,7 @@ export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudio
       const target = elementAt(controller.state.elements, world.x, world.y, controller.state.view.scale)
       setMenu({ x: clientX, y: clientY, world, ...(target !== null ? { targetId: target.id } : {}), model })
     },
-    [run, isPopout, canPinTop],
+    [run, isPopout, canPinTop, conversation],
   )
 
   // The sink is memoized ahead of `openMenu`; the ref keeps the entry fresh.
@@ -681,6 +692,7 @@ export function PurStudioPane({ t, path, onOpenPath, popout = false }: PurStudio
       isPinned: pinnedRef.current,
       canPinTop,
       setPinned,
+      ...(conversation === undefined ? {} : { conversation }),
     }
   })
 
