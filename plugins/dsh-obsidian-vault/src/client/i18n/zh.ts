@@ -4,10 +4,16 @@
  * @module dsh-obsidian-vault/client/i18n/zh
  */
 import { PUR_ZH } from './pur-zh.ts'
+import { CONVERSATION_ZH } from './conversation-zh.ts'
+import { EDITOR_ZH } from './editor-zh.ts'
+import { IMPORT_ZH } from './import-zh.ts'
 
 /** Simplified Chinese UI copy. */
 export const ZH = {
   ...PUR_ZH,
+  ...CONVERSATION_ZH,
+  ...IMPORT_ZH,
+  ...EDITOR_ZH,
   panel: '知识库',
   vault: '知识库',
   notes: '篇笔记',

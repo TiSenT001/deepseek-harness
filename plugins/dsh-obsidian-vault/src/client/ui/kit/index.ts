@@ -5,13 +5,16 @@
  * @module dsh-obsidian-vault/client/ui/kit
  */
 import { CHROME_STYLE } from './styles/chrome.ts'
+import { CONVERSATION_LINK_STYLE } from './styles/conversation-link.ts'
 import { CONTENT_STYLE } from './styles/content.ts'
 import { CONTROLS_STYLE } from './styles/controls.ts'
 import { DIALOG_STYLE } from './styles/dialog.ts'
+import { EDITOR_DOCUMENT_STYLE } from './styles/editor-document.ts'
 import { EDITOR_STYLE } from './styles/editor.ts'
 import { FILE_STYLE } from './styles/files.ts'
 import { FRAME_STYLE } from './styles/frame.ts'
 import { GRAPH_STYLE } from './styles/graph.ts'
+import { IMPORT_MARKDOWN_STYLE } from './styles/import-markdown.ts'
 import { PUR_STYLE } from './styles/pur.ts'
 import { RESPONSIVE_STYLE } from './styles/responsive.ts'
 import { SELECT_STYLE } from './styles/select.ts'
@@ -36,10 +39,13 @@ export const STYLE = [
   SHELL_STYLE,
   WORKSPACE_STYLE,
   DIALOG_STYLE,
+  CONVERSATION_LINK_STYLE,
+  IMPORT_MARKDOWN_STYLE,
   CONTENT_STYLE,
   CHROME_STYLE,
   FILE_STYLE,
   EDITOR_STYLE,
+  EDITOR_DOCUMENT_STYLE,
   GRAPH_STYLE,
   PUR_STYLE,
   CONTROLS_STYLE,

@@ -11,9 +11,13 @@ import { ErrorState, LoadingState } from './kit/index.ts'
 import { FileView } from './files/FileView.tsx'
 import { GraphView } from './GraphView.tsx'
 import { NoteView, type ElementRef } from './NoteView.tsx'
+import type { PurConversationAccess } from '../pur/integration.ts'
 import { VaultEmptyState, type VaultEmptyAction } from './VaultEmptyState.tsx'
 import type { MenuScene } from './menu/registry.ts'
 import { css } from './theme.ts'
+
+/** The three views of one Markdown note: reading, Live Preview document, or source. */
+export type NoteEditMode = 'reading' | 'document' | 'source'
 
 /** Props for {@link MainPane}. */
 export interface MainPaneProps {
@@ -33,17 +37,20 @@ export interface MainPaneProps {
   readonly onEmptySearch?: () => void
   readonly isMarkdown: boolean
   readonly note: NoteDto | undefined
-  readonly sourceMode: boolean
+  readonly mode: NoteEditMode
   readonly error: string | undefined
   readonly scrollRef: ElementRef<HTMLDivElement>
   readonly anchor: string | undefined
   readonly backlinks: readonly BacklinkDto[]
   readonly version: number | undefined
   readonly onRetry: () => void
-  /** Leave source mode for the same Markdown file. */
+  /** Leave an editing mode for the same Markdown file. */
   readonly onReading: () => void
   /** Leave the graph for the note view. */
   readonly onSwitchToReading: () => void
+  /** Open the Live Preview document view for the same Markdown file. */
+  readonly onDocument: () => void
+  /** Open the source editor for the same Markdown file. */
   readonly onSource: () => void
   /** The source editor wrote the note; reload the index. */
   readonly onSaved: () => void
@@ -56,6 +63,8 @@ export interface MainPaneProps {
   readonly onCloseGraph: () => void
   /** Open the settings dialog; the plugin view offers it when bridging is off. */
   readonly onOpenSettings: () => void
+  /** DSH conversation capability handed to a Pur canvas pane; absent in a popout. */
+  readonly purConversation?: PurConversationAccess
 }
 
 /**
@@ -64,10 +73,10 @@ export interface MainPaneProps {
  */
 export function MainPane(props: MainPaneProps): JSX.Element {
   const {
-    t, labels, view, path, vaultName, emptyActions, recentPaths, onOpenRecent, onEmptySearch, isMarkdown, note, sourceMode, error, scrollRef, anchor, backlinks,
-    version, onRetry, onReading, onSwitchToReading, onSource, onSaved,
+    t, labels, view, path, vaultName, emptyActions, recentPaths, onOpenRecent, onEmptySearch, isMarkdown, note, mode, error, scrollRef, anchor, backlinks,
+    version, onRetry, onReading, onSwitchToReading, onSource, onDocument, onSaved,
     onOpen, onCreate, onTag, onPathFilter, onMenu, onCenter,
-    onCloseGraph, onOpenSettings,
+    onCloseGraph, onOpenSettings, purConversation,
   } = props
 
   return (
@@ -116,7 +125,7 @@ export function MainPane(props: MainPaneProps): JSX.Element {
           )
             : isMarkdown && note === undefined
             ? <LoadingState label={t('loadingIndex')} />
-            : isMarkdown && note !== undefined && !sourceMode
+            : isMarkdown && note !== undefined && mode === 'reading'
             ? (
               <NoteView
                 t={t}
@@ -130,6 +139,7 @@ export function MainPane(props: MainPaneProps): JSX.Element {
                 onPathFilter={onPathFilter}
                 backlinks={backlinks}
                 onMenu={onMenu}
+                onDocument={onDocument}
                 onSource={onSource}
               />
             )
@@ -137,10 +147,16 @@ export function MainPane(props: MainPaneProps): JSX.Element {
               <FileView
                 t={t}
                 path={path}
+                {...(isMarkdown ? { mode: mode === 'document' ? 'document' : 'source' } : {})}
+                {...(note === undefined ? {} : { noteTitle: note.title, links: note.links })}
                 onSaved={onSaved}
                 onOpenPath={onOpen}
+                onOpen={onOpen}
+                onCreate={onCreate}
+                onTag={onTag}
                 onMenu={onMenu}
-                {...(isMarkdown ? { onReading } : {})}
+                {...(isMarkdown ? { onReading, onSource, onDocument } : {})}
+                {...(purConversation === undefined ? {} : { purConversation })}
               />
             )}
       </main>

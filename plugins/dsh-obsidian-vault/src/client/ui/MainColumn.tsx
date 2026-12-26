@@ -33,7 +33,7 @@ const MIN_PANE_PX = 120
  * @param props - pane state plus everything the reading surfaces render from.
  */
 export function MainColumn(props: MainColumnProps): JSX.Element {
-  const { panes, activePane, direction, paneHandlers, activeNote, activeBacklinks, anchor, sourceMode, error } = props
+  const { panes, activePane, direction, paneHandlers, activeNote, activeBacklinks, anchor, mode, error } = props
   const stripRef = useRef<HTMLDivElement>(null)
   // One stable registrar: a pane's effect must not churn on every page render.
   const register = useCallback((id: number, handlers: PaneHandlers | undefined) => {
@@ -99,7 +99,7 @@ export function MainColumn(props: MainColumnProps): JSX.Element {
             activeNote={activeNote}
             activeBacklinks={activeBacklinks}
             anchor={anchor}
-            sourceMode={sourceMode}
+            mode={mode}
             error={error}
             onActivate={() => props.onActivatePane(index)}
             register={register}
@@ -114,6 +114,7 @@ export function MainColumn(props: MainColumnProps): JSX.Element {
             onReading={props.onReading}
             onSwitchToReading={props.onSwitchToReading}
             onSource={props.onSource}
+            onDocument={props.onDocument}
             onSaved={props.onSaved}
             onOpen={props.onOpen}
             onCreate={props.onCreate}
@@ -123,6 +124,7 @@ export function MainColumn(props: MainColumnProps): JSX.Element {
             onCenter={props.onCenter}
             onCloseGraph={props.onCloseGraph}
             onOpenSettings={props.onOpenSettings}
+            purConversation={props.purConversation}
           />
         </Fragment>
       ))}

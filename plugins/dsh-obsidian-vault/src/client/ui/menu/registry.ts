@@ -5,8 +5,9 @@
  * @module dsh-obsidian-vault/client/ui/menu/registry
  */
 import type { GraphNodeDto } from '../../../protocol.ts'
+import type { ConversationContentRequest } from '../../dsh/types.ts'
 import type { Translate } from '../../i18n.ts'
-import { RAIL_SURFACES, type RailId } from '../kit/index.ts'
+import { RAIL_SURFACES, type RailId } from '../kit/registry.ts'
 import type { MenuActions, MenuGroup, MenuItem } from './types.ts'
 
 /** Every surface the menu knows how to describe. */
@@ -17,7 +18,15 @@ export type MenuScene =
   | { readonly kind: 'tree-empty'; readonly folder: string }
   | { readonly kind: 'tab'; readonly index: number; readonly path: string; readonly preview: boolean }
   | { readonly kind: 'tabbar-empty' }
-  | { readonly kind: 'editor'; readonly path: string; readonly selection: string }
+  | {
+    readonly kind: 'editor'
+    readonly path: string
+    readonly selection: string
+    /** Note title for the quote block; absent falls back to the path basename. */
+    readonly title?: string
+    /** Nearest heading before the selection, when the reading view could read it. */
+    readonly heading?: string
+  }
   | { readonly kind: 'graph-node'; readonly node: GraphNodeDto }
   | { readonly kind: 'panel'; readonly rail: RailId }
 
@@ -54,6 +63,7 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
           leaf('open', t('open'), () => actions.open(scene.path)),
           leaf('open-new-tab', t('openInNewTab'), () => actions.open(scene.path, { newTab: true })),
         ],
+        conversationGroup({ kind: 'paths', paths: [scene.path] }, { selection: false, t, actions }),
         [
           leaf('rename', t('rename'), () => actions.rename(scene.path)),
           moveEntry([scene.path], folders, actions, t),
@@ -75,6 +85,7 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
         [
           leaf('new-note', t('newNoteHere'), () => actions.createNote(scene.path)),
           leaf('new-folder', t('newFolderHere'), () => actions.createFolder(scene.path)),
+          leaf('import-markdown', t('markdownImportMenu'), () => actions.importMarkdown(scene.path)),
         ],
         [
           leaf('rename', t('rename'), () => actions.rename(scene.path)),
@@ -83,22 +94,28 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
         ],
         [leaf('delete', t('delete'), () => actions.remove([scene.path]), { danger: true })],
       ]
-    case 'tree-selection':
+    case 'tree-selection': {
+      const files = selectionFiles(scene.paths, folders)
       return [
         [leaf('open-tabs', t('openAllTabs'), () => {
           for (const path of scene.paths) actions.open(path, { newTab: true })
         })],
+        files.length === 0
+          ? []
+          : conversationGroup({ kind: 'paths', paths: files }, { selection: false, t, actions }),
         [
           moveEntry(scene.paths, folders, actions, t),
           leaf('copy-paths', t('copyPaths'), () => actions.copyPaths(scene.paths)),
         ],
         [leaf('delete', `${t('delete')} · ${scene.paths.length}`, () => actions.remove(scene.paths), { danger: true })],
       ]
+    }
     case 'tree-empty':
       return [
         [
           leaf('new-note', scene.folder.length === 0 ? t('newNote') : t('newNoteHere'), () => actions.createNote(scene.folder)),
           leaf('new-folder', scene.folder.length === 0 ? t('newFolder') : t('newFolderHere'), () => actions.createFolder(scene.folder)),
+          leaf('import-markdown', t('markdownImportMenu'), () => actions.importMarkdown(scene.folder)),
         ],
         [
           leaf('collapse', t('collapseAll'), actions.collapseTree, { icon: 'collapseAll' }),
@@ -141,7 +158,17 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
         ],
         [leaf('close-all', t('closeAll'), actions.closeAllTabs, { disabled: tabs === 0 })],
       ]
-    case 'editor':
+    case 'editor': {
+      const hasSelection = scene.selection.trim().length > 0
+      const request: ConversationContentRequest = hasSelection
+        ? {
+          kind: 'selection',
+          path: scene.path,
+          selection: scene.selection,
+          ...(scene.title === undefined ? {} : { title: scene.title }),
+          ...(scene.heading === undefined ? {} : { heading: scene.heading }),
+        }
+        : { kind: 'paths', paths: [scene.path] }
       return [
         [
           leaf('copy-selection', t('copySelection'), () => actions.copy(scene.selection), {
@@ -151,6 +178,7 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
           leaf('copy-path', t('copyPath'), () => actions.copy(scene.path)),
           leaf('copy-link', t('copyWikilink'), () => actions.copy(wikilink(scene.path))),
         ],
+        conversationGroup(request, { selection: hasSelection, t, actions }),
         scene.path.toLowerCase().endsWith('.md')
           ? [
               leaf('note-history', t('fileHistory'), actions.openHistory),
@@ -163,6 +191,7 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
           leaf('refresh', t('refresh'), actions.reload, { icon: 'refresh' }),
         ],
       ]
+    }
     case 'graph-node':
       return graphGroups(scene.node, actions, t)
     case 'panel':
@@ -172,6 +201,51 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
         [leaf('toggle-rail', t('toggleRail'), actions.toggleRail, { icon: 'panelRight' })],
       ]
   }
+}
+
+/**
+ * Files among one multi-selection: folders are ignored because the
+ * conversation entries only move files.
+ * @param paths - selected tree paths.
+ * @param folders - every folder path in the vault.
+ * @returns unique file paths in selection order.
+ */
+function selectionFiles(paths: readonly string[], folders: readonly string[]): readonly string[] {
+  const folderSet = new Set(folders)
+  return [...new Set(paths)].filter(path => path.length > 0 && !folderSet.has(path))
+}
+
+/**
+ * Build the add-to-conversation group for one scene. It is empty without the
+ * DSH conversation services; the primary entry inserts directly only when the
+ * host reports a current conversation beside a Sidebar vault, and a secondary
+ * entry chooses another conversation whenever a current conversation exists.
+ * @param request - content the entries insert.
+ * @param options - selection labelling flag plus the translator and actions.
+ * @returns the group's items.
+ */
+function conversationGroup(
+  request: ConversationContentRequest,
+  options: { readonly selection: boolean; readonly t: Translate; readonly actions: MenuActions },
+): readonly MenuItem[] {
+  const facts = options.actions.conversation
+  if (facts === undefined) return []
+  const { t, actions } = options
+  const primary = options.selection
+    ? (facts.direct ? t('addSelectionToConversation') : t('addSelectionToConversationEllipsis'))
+    : (facts.direct ? t('addToConversation') : t('addToConversationEllipsis'))
+  const items: MenuItem[] = [
+    leaf('add-to-conversation', primary, () => actions.addToConversation(request), { icon: 'note' }),
+  ]
+  if (facts.hasCurrent) {
+    items.push(leaf(
+      'add-to-other-conversation',
+      t('addToOtherConversation'),
+      () => actions.addToOtherConversation(request),
+      { icon: 'note' },
+    ))
+  }
+  return items
 }
 
 function graphGroups(node: GraphNodeDto, actions: MenuActions, t: Translate): readonly MenuGroup[] {

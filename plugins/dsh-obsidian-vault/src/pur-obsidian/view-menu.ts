@@ -233,6 +233,8 @@ export function createViewMenuHost(deps: () => PurMenuDeps): PurMenuHost {
     editGroup: (id) => deps().openEditor('group', id),
     editLine: (id) => deps().openEditor('line', id),
     editNoteLink: (id) => deps().openEditor('note-link', id),
+    // The Obsidian adapter has no DSH conversation surface; the entry never appears there.
+    addImagesToConversation: unsupported,
   }
 }
 

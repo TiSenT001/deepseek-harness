@@ -38,6 +38,8 @@ export interface SourceEditorProps {
   readonly mtime: number | undefined
   /** Leave the editor for the reading view. */
   readonly onReading: () => void
+  /** Switch the same note to the Live Preview document view; absent without one. */
+  readonly onDocument?: () => void
   /** Called after a successful write so the page reloads the index. */
   readonly onSaved?: () => void
 }
@@ -68,7 +70,7 @@ function highlighted(text: string, tokens: ReturnType<typeof markdownTokens>): J
  * Render the Markdown editor for one note.
  * @param props - the note text, its modification time, and view callbacks.
  */
-export function SourceEditor({ t, path, text, mtime, onReading, onSaved }: SourceEditorProps): JSX.Element {
+export function SourceEditor({ t, path, text, mtime, onReading, onDocument, onSaved }: SourceEditorProps): JSX.Element {
   const [draft, setDraft] = useState(text)
   // A ref, not state: timers scheduled during an in-flight save must read the
   // freshest mtime, or a debounced write fires with the pre-save value and the
@@ -78,7 +80,7 @@ export function SourceEditor({ t, path, text, mtime, onReading, onSaved }: Sourc
   const saved = useRef(text)
   const latest = useRef(text)
   const timer = useRef<number | undefined>(undefined)
-  const saving = useRef(false)
+  const saving = useRef<Promise<boolean> | undefined>(undefined)
   const root = useRef<HTMLDivElement | null>(null)
   const area = useRef<HTMLTextAreaElement | null>(null)
   const highlight = useRef<HTMLPreElement | null>(null)
@@ -94,28 +96,63 @@ export function SourceEditor({ t, path, text, mtime, onReading, onSaved }: Sourc
   const findInput = useRef<HTMLInputElement | null>(null)
   const matches = useMemo<Match[]>(() => findMatches(draft, query), [draft, query])
 
-  const save = useCallback(async (content: string, force: boolean): Promise<void> => {
-    if (saving.current) return
+  const save = useCallback(async (content: string, force: boolean): Promise<boolean> => {
+    if (saving.current !== undefined) return false
     if (!force && content === saved.current) {
       setState({ kind: 'idle' })
-      return
+      return true
     }
-    saving.current = true
     setState({ kind: 'saving' })
+    const run = (async (): Promise<boolean> => {
+      try {
+        const next = await saveNote(path, content, force ? undefined : baseMtime.current)
+        saved.current = content
+        baseMtime.current = next
+        // A keystroke during the write keeps the dirty flag and the next autosave.
+        setState(latest.current === content ? { kind: 'saved' } : { kind: 'idle' })
+        onSaved?.()
+        return true
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 409) setState({ kind: 'conflict' })
+        else setState({ kind: 'error', message: cause instanceof Error ? cause.message : String(cause) })
+        return false
+      }
+    })()
+    saving.current = run
     try {
-      const next = await saveNote(path, content, force ? undefined : baseMtime.current)
-      saved.current = content
-      baseMtime.current = next
-      // A keystroke during the write keeps the dirty flag and the next autosave.
-      setState(latest.current === content ? { kind: 'saved' } : { kind: 'idle' })
-      onSaved?.()
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) setState({ kind: 'conflict' })
-      else setState({ kind: 'error', message: cause instanceof Error ? cause.message : String(cause) })
+      return await run
     } finally {
-      saving.current = false
+      if (saving.current === run) saving.current = undefined
     }
   }, [onSaved, path])
+
+  /**
+   * Flush pending text and leave for another view. A conflict or failed write
+   * keeps the source editor open so the draft is never silently dropped; a
+   * write already in flight is awaited before deciding.
+   */
+  const leave = useCallback((go: () => void): void => {
+    window.clearTimeout(timer.current)
+    const attempt = (): void => {
+      const pending = saving.current
+      if (pending !== undefined) {
+        void pending.then((ok) => {
+          if (!ok) return
+          if (latest.current === saved.current) go()
+          else attempt()
+        })
+        return
+      }
+      if (latest.current === saved.current) {
+        go()
+        return
+      }
+      void save(latest.current, false).then((ok) => {
+        if (ok) go()
+      })
+    }
+    attempt()
+  }, [save])
 
   const schedule = useCallback((): void => {
     window.clearTimeout(timer.current)
@@ -275,7 +312,20 @@ export function SourceEditor({ t, path, text, mtime, onReading, onSaved }: Sourc
           <button type="button" className={css.button} onClick={openFind} aria-label={t('editorFind')}>
             {t('editorFind')}
           </button>
-          <button type="button" className={css.button} onClick={onReading} aria-label={t('reading')}>
+          {onDocument === undefined
+            ? null
+            : (
+              <button
+                type="button"
+                className={css.button}
+                onClick={() => leave(onDocument)}
+                aria-label={t('modeDocument')}
+                title={t('modeDocument')}
+              >
+                {t('modeDocument')}
+              </button>
+            )}
+          <button type="button" className={css.button} onClick={() => leave(onReading)} aria-label={t('reading')}>
             {t('reading')}
           </button>
         </span>
@@ -425,7 +475,7 @@ export function SourceEditor({ t, path, text, mtime, onReading, onSaved }: Sourc
             if (command && (key === 's' || key === 'e')) {
               event.preventDefault()
               if (key === 's') void save(latest.current, false)
-              else onReading()
+              else leave(onReading)
               return
             }
             if (command && key === 'b') {

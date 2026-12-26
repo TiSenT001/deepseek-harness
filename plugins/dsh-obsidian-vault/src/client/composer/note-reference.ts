@@ -62,3 +62,58 @@ export function formatNoteReference(input: {
     '</obsidian-note>',
   ].join('\n')
 }
+
+/**
+ * Whether one vault path names a Markdown note.
+ * @param path - vault-relative path.
+ * @returns true for `.md`/`.markdown`/`.mdown` names.
+ */
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown|mdown)$/iu.test(path)
+}
+
+/** Escape one XML attribute value so a path or title cannot break the tag. */
+function escapeXmlAttribute(value: string): string {
+  return value
+    .replace(/&/gu, '&amp;')
+    .replace(/"/gu, '&quot;')
+    .replace(/</gu, '&lt;')
+    .replace(/>/gu, '&gt;')
+}
+
+/**
+ * Format one non-note vault file as a path reference carried into the prompt.
+ * Text files (code, canvas documents) include a bounded prefix; images, PDFs,
+ * and binaries carry metadata only and close the tag on itself.
+ * @param input - path, vault root, file metadata, optional text, and the char budget.
+ * @returns an `<obsidian-file>` block, saying so when the text was truncated.
+ */
+export function formatFileReference(input: {
+  readonly path: string
+  readonly vault: string
+  readonly kind?: string
+  readonly mime?: string
+  readonly size?: number
+  readonly text?: string
+  readonly truncated?: boolean
+  readonly maxChars?: number
+}): string {
+  const attributes = [`path="${escapeXmlAttribute(input.path)}"`]
+  if (input.kind !== undefined) attributes.push(`kind="${escapeXmlAttribute(input.kind)}"`)
+  if (input.mime !== undefined) attributes.push(`mime="${escapeXmlAttribute(input.mime)}"`)
+  if (input.size !== undefined) attributes.push(`size="${String(input.size)}"`)
+  const open = `<obsidian-file ${attributes.join(' ')}>`
+  const limit = input.maxChars ?? MAX_NOTE_CHARS
+  const text = (input.text ?? '').replace(/\r\n?/gu, '\n').trimEnd()
+  if (text.length === 0) return `<obsidian-file ${attributes.join(' ')} />`
+  let clipped = input.truncated === true
+  let body = text
+  if (body.length > limit) {
+    body = body.slice(0, limit)
+    clipped = true
+  }
+  if (clipped) {
+    body += `\n…（已截断${input.size === undefined ? '' : `：共 ${String(input.size)} 字节`}，完整内容在 ${input.vault}\\${input.path}）`
+  }
+  return [open, body, '</obsidian-file>'].join('\n')
+}

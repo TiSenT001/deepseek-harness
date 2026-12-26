@@ -7,6 +7,9 @@ import type { JSX } from 'react'
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createNote, fetchNote, readObsidianConfig, saveNote } from '../api.ts'
+import type { ConversationBridge } from '../dsh/bridge.ts'
+import { ConversationLinkDialog } from '../dsh/ConversationLinkDialog.tsx'
+import type { ConversationContentRequest } from '../dsh/types.ts'
 import { createPurCanvas } from './newCanvas.ts'
 import { importPurAsCanvas } from './canvas-import.ts'
 import { createT } from '../i18n.ts'
@@ -46,6 +49,9 @@ import { PurCanvasDialog } from './PurCanvasDialog.tsx'
 import { applyTemplate, parseTemplateFolder, templateNotes, templateTargetPath } from './templates.ts'
 import { type VaultEmptyAction } from './VaultEmptyState.tsx'
 import { VaultWorkspace } from './VaultWorkspace.tsx'
+import type { NoteEditMode } from './MainPane.tsx'
+import { isElementVisible } from './visibility.ts'
+import type { PurConversationAccess } from '../pur/integration.ts'
 import { css, STYLE } from './theme.ts'
 
 /** Props for {@link VaultPage}. */
@@ -54,6 +60,10 @@ export interface VaultPageProps {
   readonly pickDirectory?: () => Promise<string | null>
   /** Probe for picker availability, evaluated when the vault manager opens. */
   readonly hasPicker?: () => boolean
+  /** Which DSH surface hosts this workspace; the right Sidebar may add directly to the visible conversation. */
+  readonly surface?: 'main' | 'sidebar'
+  /** DSH conversation bridge; absent hides every add-to-conversation entry. */
+  readonly conversation?: ConversationBridge
 }
 
 /**
@@ -70,11 +80,16 @@ interface PurPreviewState extends PurRailPreview {
   readonly path: string
 }
 
+/** One open add-to-conversation target chooser. */
+interface ConversationLinkRequest {
+  readonly request: ConversationContentRequest
+}
+
 /**
  * Render the full vault workspace. The same component backs the global main
  * panel and the opt-in right Sidebar tab.
  */
-export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JSX.Element {
+export function VaultPage({ pickDirectory, hasPicker, surface = 'main', conversation }: VaultPageProps = {}): JSX.Element {
   // What the user left open last time; read once, before the first paint, so
   // the reading area opens on the same page instead of an empty state.
   const remembered = useRef(readViewMemory())
@@ -99,11 +114,15 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   const [splitOpen, setSplitOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
   const [canvasDialogOpen, setCanvasDialogOpen] = useState(false)
+  /** Content waiting for a target conversation from the chooser. */
+  const [linkRequest, setLinkRequest] = useState<ConversationLinkRequest | undefined>()
+  /** Guards a direct insertion while its retain/insert round-trip is in flight. */
+  const conversationAdding = useRef(false)
   /** Template folder from .obsidian/templates.json, or the 模板 convention. */
   const [templateFolder, setTemplateFolder] = useState('模板')
-  // Reading and source are two views of the same Markdown file; attachments
-  // and code files always render through the file view.
-  const [sourceMode, setSourceMode] = useState(false)
+  // Reading, Live Preview document, and source are three views of the same
+  // Markdown file; attachments and code files always render through FileView.
+  const [mode, setMode] = useState<NoteEditMode>('reading')
   const collapseRef = useRef<(() => void) | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   // Each mounted pane registers its reading handlers here, keyed by pane id, so
@@ -262,8 +281,9 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     closeQuick, openMenu, openVaults, openSettings, closeTransient,
   } = overlays
   const ask = useAsk(t)
-  const openEdit = useCallback(() => setSourceMode(true), [])
-  const openReading = useCallback(() => setSourceMode(false), [])
+  const openDocument = useCallback(() => setMode('document'), [])
+  const openEdit = useCallback(() => setMode('source'), [])
+  const openReading = useCallback(() => setMode('reading'), [])
   const openPurStudio = useCallback(() => {
     setCanvasDialogOpen(true)
   }, [])
@@ -306,7 +326,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     restoreTabs(resolvePanesCanvasLinks(panesFromSaved(layout.workspace), resolveCanvasPath))
     setView(layout.view)
     setRail(railOf(layout.rail))
-    setSourceMode(false)
+    setMode('reading')
   }, [resolveCanvasPath, restoreTabs])
   const deleteLayout = useCallback((name: string) => {
     setLayouts(previous => previous.filter(item => item.name !== name))
@@ -363,6 +383,47 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     onForward: goForward,
   })
 
+  // Ctrl/Cmd+E toggles reading and the Live Preview document view. The source
+  // editor keeps its own Ctrl+E (back to reading), and the document editor
+  // handles Ctrl+E itself (back to reading) without letting it reach here.
+  useEffect(() => {
+    if (view !== 'note' || !isMarkdown || path === undefined) return undefined
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'e' || event.defaultPrevented) return
+      if (overlays.quick !== undefined || overlays.menu !== undefined || overlays.vaultOpen || overlays.settingsOpen) return
+      const target = event.target
+      if (target instanceof Element) {
+        if (target.closest('[role="dialog"], [role="menu"]') !== null) return
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+        if (target instanceof HTMLElement && target.isContentEditable) return
+      }
+      event.preventDefault()
+      if (mode === 'reading') openDocument()
+      else openReading()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMarkdown, mode, openDocument, openReading, overlays.menu, overlays.quick, overlays.settingsOpen, overlays.vaultOpen, path, view])
+
+  // `@笔记` chips open their note here; when no workspace is visible the
+  // bridge reveals this panel and this registration consumes the pending path.
+  useEffect(() => {
+    if (conversation === undefined) return undefined
+    return conversation.registerVault({
+      surface,
+      openPath: (next) => {
+        setView('note')
+        setMode('reading')
+        openPath(next)
+      },
+      isVisible: () => {
+        return isElementVisible(rootRef.current)
+      },
+    })
+  }, [conversation, openPath, surface])
+
   // A vault switch invalidates every per-vault view: tabs, filter, and scroll.
   const onVaultSwitched = useCallback(() => {
     resetTabs()
@@ -372,7 +433,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     if (!treeNarrow) setTreeOpen(true)
     if (!railNarrow) setRailOpen(true)
     setActiveHeading(undefined)
-    setSourceMode(false)
+    setMode('reading')
     setLayouts([])
     setTemplatesOpen(false)
     setTagDialogOpen(false)
@@ -381,7 +442,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
   }, [clearScroll, railNarrow, reload, resetTabs, setRailOpen, setTreeOpen, treeNarrow])
 
   useEffect(() => {
-    setSourceMode(false)
+    setMode('reading')
     setPurPreview(undefined)
   }, [path])
 
@@ -436,6 +497,65 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
 
   const bookmarks = useVaultBookmarks({ root: status?.root, setError })
 
+  /**
+   * Route one add-to-conversation request: directly into the visible
+   * conversation when the vault sits in the Sidebar beside it, otherwise
+   * through the target chooser.
+   * @param request - content to put into a draft.
+   * @param mode - primary entry behaviour, or the other-conversation chooser.
+   */
+  const addToConversation = useCallback((request: ConversationContentRequest, mode: 'primary' | 'other'): void => {
+    if (conversation === undefined || !conversation.available()) {
+      setError(t('convUnavailable'))
+      return
+    }
+    if (mode === 'primary' && surface === 'sidebar') {
+      const currentId = conversation.currentConversationId()
+      if (currentId !== undefined) {
+        if (conversationAdding.current) return
+        conversationAdding.current = true
+        void conversation.addContent(request, { sessionId: currentId, open: false })
+          .catch((cause: unknown) => {
+            setError(cause instanceof Error ? cause.message : String(cause))
+          })
+          .finally(() => {
+            conversationAdding.current = false
+          })
+        return
+      }
+    }
+    setLinkRequest({ request })
+  }, [conversation, setError, surface, t])
+
+  const addToConversationPrimary = useCallback((request: ConversationContentRequest) => {
+    addToConversation(request, 'primary')
+  }, [addToConversation])
+  const addToOtherConversation = useCallback((request: ConversationContentRequest) => {
+    addToConversation(request, 'other')
+  }, [addToConversation])
+
+  // Menu entries read these facts while the menu renders; opening a menu
+  // re-renders this page, so a conversation that appeared since the last paint
+  // is still seen.
+  const conversationReady = conversation !== undefined && conversation.available()
+  const conversationHasCurrent = conversationReady && conversation.currentConversationId() !== undefined
+  const conversationMenu = conversationReady
+    ? { direct: surface === 'sidebar' && conversationHasCurrent, hasCurrent: conversationHasCurrent }
+    : undefined
+
+  /** Same bridge facts and actions, shaped for the Pur canvas pane. */
+  const purConversation = useMemo<PurConversationAccess | undefined>(() => {
+    if (conversation === undefined) return undefined
+    return {
+      available: () => conversation.available(),
+      hasCurrent: () => conversation.currentConversationId() !== undefined,
+      direct: () => conversation.available() && surface === 'sidebar' && conversation.currentConversationId() !== undefined,
+      addImages: (images, mode) => {
+        addToConversation({ kind: 'pur-images', images }, mode)
+      },
+    }
+  }, [addToConversation, conversation, surface])
+
   const vaultActions = useVaultActions({
     t,
     openPath,
@@ -464,6 +584,9 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     openSplit: () => setSplitOpen(true),
     askText: ask.askText,
     askConfirm: ask.askConfirm,
+    addToConversation: addToConversationPrimary,
+    addToOtherConversation,
+    ...(conversationMenu === undefined ? {} : { conversationMenu }),
   })
 
   const emptyActions = useMemo<readonly VaultEmptyAction[]>(() => [
@@ -496,6 +619,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
     tabCount: tabs.items.length,
     closeQuick,
     openSearch,
+    openDocument,
     openEdit,
     openReading,
     openSettings,
@@ -581,12 +705,13 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         activeNote={activeNote}
         activeBacklinks={activeBacklinks}
         activeUnlinked={activeUnlinked}
-        sourceMode={sourceMode}
+        mode={mode}
         error={error}
         onActiveHeading={setActiveHeading}
         onNewTab={openNewTab}
         reload={reload}
         onReading={openReading}
+        onDocument={openDocument}
         onSource={openEdit}
         onShowNoteView={() => setView('note')}
         onOpenWithAnchor={(next, nextAnchor) => openPath(resolveCanvasPath(next), { anchor: nextAnchor })}
@@ -635,6 +760,7 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
         onQuickCommand={runCommand}
         onQuickReplaced={() => { void reload() }}
         onVaultSwitched={onVaultSwitched}
+        purConversation={purConversation}
         variant={variant}
         onVariant={setVariant}
       />
@@ -713,6 +839,24 @@ export function VaultPage({ pickDirectory, hasPicker }: VaultPageProps = {}): JS
             onOpenCanvas={openCanvasFromDialog}
             onCreateCanvas={createCanvasFromDialog}
             onImportPur={importPurFromDialog}
+          />
+        )
+        : null}
+      {linkRequest !== undefined && conversation !== undefined
+        ? (
+          <ConversationLinkDialog
+            t={t}
+            title={linkRequest.request.kind === 'selection' ? t('addSelectionToConversation') : t('addToConversation')}
+            getSnapshot={conversation.getSnapshot}
+            subscribe={conversation.subscribe}
+            onPick={async (sessionId) => {
+              const open = surface === 'main' || sessionId !== conversation.currentConversationId()
+              await conversation.addContent(linkRequest.request, { sessionId, open })
+            }}
+            onCreate={async (workspaceId) => {
+              await conversation.addContent(linkRequest.request, { workspaceId, open: true })
+            }}
+            onClose={() => setLinkRequest(undefined)}
           />
         )
         : null}

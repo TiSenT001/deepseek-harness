@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { BUILD_ID } from './build.ts'
 import { createT, detectLang } from './i18n.ts'
 import { createNoteTriggerSource } from './composer/note-trigger.ts'
+import { createConversationBridge, type ConversationBridge } from './dsh/bridge.ts'
 import { VaultPage } from './ui/VaultPage.tsx'
 import { fetchPurClientSettings, PUR_SETTINGS_EVENT } from './api-vault.ts'
 import { createSidebarPinController, type SidebarPinController, type SidebarPinService } from './sidebar-pin.ts'
@@ -104,7 +105,19 @@ export function apply(ctx: ClientContext): void {
     if (!result.ok) throw new Error(result.error.message)
     return result.value
   }
-  const page = (): JSX.Element => <VaultPage hasPicker={hasPicker} pickDirectory={pickDirectory} />
+  const conversation = createConversationBridge({
+    getService: name => ctx.get(name),
+    t: () => createT(detectLang()),
+    panelId: PANEL_ID,
+  })
+  const page = (surface: 'main' | 'sidebar') => (): JSX.Element => (
+    <VaultPage
+      hasPicker={hasPicker}
+      pickDirectory={pickDirectory}
+      surface={surface}
+      conversation={conversation}
+    />
+  )
   ctx.effect(
     () => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist',
@@ -117,25 +130,28 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(
     () => ctx.slots.inject('main', () => ctx.slots.register(
       { name: 'main', key: PANEL_ID },
-      page as unknown as (props: never) => ReactNode,
+      page('main') as unknown as (props: never) => ReactNode,
     )),
     'obsidian-vault: page',
   )
   registerRightSidebar(ctx, page)
-  installNoteTrigger(ctx)
+  installNoteTrigger(ctx, conversation)
 }
 
 /**
  * Register the `@笔记` composer source once the input-trigger service exists.
  * A composition without the conversation input surface simply never calls back.
  * @param ctx - Client plugin context.
+ * @param conversation - bridge that opens a clicked note in the vault workspace.
  */
-function installNoteTrigger(ctx: ClientContext): void {
+function installNoteTrigger(ctx: ClientContext, conversation: ConversationBridge): void {
   const register = (scope: ClientContext): void => {
     const service = scope.get('inputTriggers') as { registerSource?: (source: unknown) => () => void } | undefined
     if (service?.registerSource === undefined) return
     scope.effect(
-      () => service.registerSource?.(createNoteTriggerSource()),
+      () => service.registerSource?.(createNoteTriggerSource({
+        openReference: ref => conversation.openNote(ref),
+      })),
       'obsidian-vault: @ note source',
     )
   }
@@ -166,7 +182,7 @@ function VaultIcon({ size = 16 }: { readonly size?: number }): JSX.Element {
  * @param ctx - Client plugin context.
  * @param page - the same workspace component used by the main panel.
  */
-function registerRightSidebar(ctx: ClientContext, page: () => JSX.Element): void {
+function registerRightSidebar(ctx: ClientContext, page: (surface: 'main' | 'sidebar') => () => JSX.Element): void {
   const register = (scope: ClientContext): void => {
     const tabs = scope.sidebarRightTabs ?? (scope.get('sidebarRightTabs') as SidebarRightTabRegistry | undefined)
     if (tabs === undefined) return
@@ -176,7 +192,7 @@ function registerRightSidebar(ctx: ClientContext, page: () => JSX.Element): void
     // once keeps dynamic setting changes simple.
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register(
       { name: 'sidebar.right.pane.tab', key: RIGHT_TAB_ID },
-      page as unknown as (props: never) => ReactNode,
+      page('sidebar') as unknown as (props: never) => ReactNode,
     )), 'obsidian-vault: right sidebar body')
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register(
       { name: 'sidebar.right.pane.tab.title', key: RIGHT_TAB_ID },

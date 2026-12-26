@@ -5,12 +5,15 @@ import type { JSX } from 'react'
  * and a collapsible tag section whose chips open full-text search.
  * @module dsh-obsidian-vault/client/ui/Explorer
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TagCountDto, TreeNodeDto } from '../../protocol.ts'
 import { ExplorerToolbar } from './explorer/Toolbar.tsx'
 import { collectPaths, filterTree, flatten, folderOf, pruneToNotes, sorted, type Row } from './explorer/model.ts'
 import { readNotesOnly, writeNotesOnly } from './explorer/prefs.ts'
 import { EmptyState } from './kit/index.ts'
+import { MarkdownImportDialog } from './MarkdownImportDialog.tsx'
+import { listMarkdownTargetFolders, subscribeMarkdownImport, type MarkdownImportResult } from './markdown-import.ts'
+import { isElementVisible } from './visibility.ts'
 import type { Translate } from '../i18n.ts'
 import type { MenuScene } from './menu/registry.ts'
 import type { MenuActions } from './menu/types.ts'
@@ -49,6 +52,9 @@ export function Explorer({
   const [dropTarget, setDropTarget] = useState<string | undefined>()
   const [tagsOpen, setTagsOpen] = useState(true)
   const [notesOnly, setNotesOnly] = useState(readNotesOnly)
+  const [importFolder, setImportFolder] = useState<string | undefined>()
+  const [importBusy, setImportBusy] = useState(false)
+  const rootRef = useRef<HTMLElement>(null)
 
   const toggleNotesOnly = useCallback(() => {
     setNotesOnly((current) => {
@@ -64,6 +70,18 @@ export function Explorer({
       collapseRef.current = null
     }
   }, [collapseRef])
+
+  // Menus and commands ask the on-screen explorer to open its import dialog;
+  // the pane root decides which mounted instance is visible.
+  useEffect(() => subscribeMarkdownImport({
+    open: (folder) => setImportFolder(folder),
+    visible: () => {
+      const element = rootRef.current
+      if (element === null) return false
+      const host = element.closest('.ov-root') ?? element
+      return isElementVisible(host as HTMLElement)
+    },
+  }), [])
 
   useEffect(() => {
     if (activePath === undefined) return
@@ -96,6 +114,22 @@ export function Explorer({
     return visible
   }, [nodes, expanded, query, notesOnly])
 
+  const importFolders = useMemo(() => listMarkdownTargetFolders(nodes), [nodes])
+  const existingPaths = useMemo(() => {
+    const paths = new Set<string>()
+    collectPaths(nodes, paths)
+    return paths
+  }, [nodes])
+
+  const handleImported = useCallback((result: MarkdownImportResult): void => {
+    if (result.succeeded.length === 0) return
+    actions.reload()
+    if (result.failed.length === 0) {
+      const first = result.succeeded[0]
+      if (first !== undefined) actions.open(first.path, { preview: true })
+    }
+  }, [actions])
+
   const label = (node: TreeNodeDto): string =>
     node.kind === 'dir' ? node.name : node.name.replace(/\.md$/i, '')
 
@@ -124,158 +158,177 @@ export function Explorer({
     if (from.length > 0 && from !== folder) actions.move([from], folder)
   }
 
+  const currentFolder = folderOf(activePath)
+
   return (
-    <section className={`${css.explorer} ${className ?? ''}`.trim()}>
-      <ExplorerToolbar
-        t={t}
-        folder={folderOf(activePath)}
-        onCreateNote={actions.createNote}
-        onCreateFolder={actions.createFolder}
-        onCollapseAll={() => setExpanded(new Set())}
-        notesOnly={notesOnly}
-        onToggleNotesOnly={toggleNotesOnly}
-      />
-      <input
-        className={css.filter}
-        value={filter}
-        placeholder={t('filterPlaceholder')}
-        aria-label={t('filterPlaceholder')}
-        onChange={(event) => onFilter(event.target.value)}
-      />
-      <div
-        className={`${css.tree} ${dropTarget === '' ? css.dropTarget : ''}`.trim()}
-        onContextMenu={(event) => {
-          event.preventDefault()
-          onMenu({ kind: 'tree-empty', folder: folderOf(activePath) }, event.clientX, event.clientY)
-        }}
-        onDragOver={(event) => {
-          if (dragging === undefined) return
-          event.preventDefault()
-          setDropTarget('')
-        }}
-        onDragLeave={() => setDropTarget(current => (current === '' ? undefined : current))}
-        onDrop={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          move(dragging ?? event.dataTransfer.getData('text/plain'), '')
-        }}
-      >
-        {rows.length === 0
-          ? <EmptyState title={t('noResults')} />
-          : rows.map((row) => (
-            <button
-              key={row.node.path}
-              type="button"
-              className={`${row.node.kind === 'dir' ? css.dir : css.file} ${row.node.path === activePath ? css.active : ''} ${selected.has(row.node.path) ? css.selected : ''} ${dropTarget === row.node.path ? css.dropTarget : ''} ${dragging === row.node.path ? css.dragging : ''}`.trim()}
-              style={{ paddingLeft: `${6 + row.depth * 12}px` }}
-              title={row.node.path}
-              onClick={(event) => {
-                if (event.ctrlKey || event.metaKey) {
-                  toggleSelected(row.node.path)
-                  return
-                }
-                setSelected(new Set())
-                if (row.node.kind === 'dir') {
-                  setExpanded((previous) => {
-                    const next = new Set(previous)
-                    if (next.has(row.node.path)) next.delete(row.node.path)
-                    else next.add(row.node.path)
-                    return next
-                  })
-                  return
-                }
-                actions.open(row.node.path, { preview: true })
-              }}
-              onAuxClick={(event) => {
-                // Middle click opens a permanent tab, like Obsidian.
-                if (event.button !== 1 || row.node.kind === 'dir') return
-                event.preventDefault()
-                actions.open(row.node.path, { newTab: true })
-              }}
-              draggable
-              onDragStart={(event) => {
-                event.stopPropagation()
-                event.dataTransfer.effectAllowed = 'move'
-                event.dataTransfer.setData('text/plain', row.node.path)
-                setDragging(row.node.path)
-              }}
-              onDragEnd={() => {
-                setDragging(undefined)
-                setDropTarget(undefined)
-              }}
-              onDragOver={row.node.kind === 'dir'
-                ? (event) => {
-                  if (dragging === undefined || dragging === row.node.path) return
+    <>
+      <section ref={rootRef} className={`${css.explorer} ${className ?? ''}`.trim()}>
+        <ExplorerToolbar
+          t={t}
+          folder={currentFolder}
+          onCreateNote={actions.createNote}
+          onCreateFolder={actions.createFolder}
+          onImportMarkdown={() => setImportFolder(currentFolder)}
+          importing={importBusy}
+          onCollapseAll={() => setExpanded(new Set())}
+          notesOnly={notesOnly}
+          onToggleNotesOnly={toggleNotesOnly}
+        />
+        <input
+          className={css.filter}
+          value={filter}
+          placeholder={t('filterPlaceholder')}
+          aria-label={t('filterPlaceholder')}
+          onChange={(event) => onFilter(event.target.value)}
+        />
+        <div
+          className={`${css.tree} ${dropTarget === '' ? css.dropTarget : ''}`.trim()}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            onMenu({ kind: 'tree-empty', folder: folderOf(activePath) }, event.clientX, event.clientY)
+          }}
+          onDragOver={(event) => {
+            if (dragging === undefined) return
+            event.preventDefault()
+            setDropTarget('')
+          }}
+          onDragLeave={() => setDropTarget(current => (current === '' ? undefined : current))}
+          onDrop={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            move(dragging ?? event.dataTransfer.getData('text/plain'), '')
+          }}
+        >
+          {rows.length === 0
+            ? <EmptyState title={t('noResults')} />
+            : rows.map((row) => (
+              <button
+                key={row.node.path}
+                type="button"
+                className={`${row.node.kind === 'dir' ? css.dir : css.file} ${row.node.path === activePath ? css.active : ''} ${selected.has(row.node.path) ? css.selected : ''} ${dropTarget === row.node.path ? css.dropTarget : ''} ${dragging === row.node.path ? css.dragging : ''}`.trim()}
+                style={{ paddingLeft: `${6 + row.depth * 12}px` }}
+                title={row.node.path}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey) {
+                    toggleSelected(row.node.path)
+                    return
+                  }
+                  setSelected(new Set())
+                  if (row.node.kind === 'dir') {
+                    setExpanded((previous) => {
+                      const next = new Set(previous)
+                      if (next.has(row.node.path)) next.delete(row.node.path)
+                      else next.add(row.node.path)
+                      return next
+                    })
+                    return
+                  }
+                  actions.open(row.node.path, { preview: true })
+                }}
+                onAuxClick={(event) => {
+                  // Middle click opens a permanent tab, like Obsidian.
+                  if (event.button !== 1 || row.node.kind === 'dir') return
+                  event.preventDefault()
+                  actions.open(row.node.path, { newTab: true })
+                }}
+                draggable
+                onDragStart={(event) => {
+                  event.stopPropagation()
+                  event.dataTransfer.effectAllowed = 'move'
+                  event.dataTransfer.setData('text/plain', row.node.path)
+                  setDragging(row.node.path)
+                }}
+                onDragEnd={() => {
+                  setDragging(undefined)
+                  setDropTarget(undefined)
+                }}
+                onDragOver={row.node.kind === 'dir'
+                  ? (event) => {
+                    if (dragging === undefined || dragging === row.node.path) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setDropTarget(row.node.path)
+                  }
+                  : undefined}
+                onDragLeave={row.node.kind === 'dir'
+                  ? () => setDropTarget(current => (current === row.node.path ? undefined : current))
+                  : undefined}
+                onDrop={row.node.kind === 'dir'
+                  ? (event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    move(dragging ?? event.dataTransfer.getData('text/plain'), row.node.path)
+                  }
+                  : undefined}
+                onContextMenu={(event) => {
                   event.preventDefault()
                   event.stopPropagation()
-                  setDropTarget(row.node.path)
-                }
-                : undefined}
-              onDragLeave={row.node.kind === 'dir'
-                ? () => setDropTarget(current => (current === row.node.path ? undefined : current))
-                : undefined}
-              onDrop={row.node.kind === 'dir'
-                ? (event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  move(dragging ?? event.dataTransfer.getData('text/plain'), row.node.path)
-                }
-                : undefined}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                openNodeMenu(row.node, event.clientX, event.clientY)
-              }}
-            >
-              {row.node.kind === 'dir' ? (
-                <>
-                  <span className={css.chevron}>{isExpanded(expanded, query, row.node.path) ? '▾' : '▸'}</span>
-                  {label(row.node)}
-                </>
-              ) : (
-                <>
-                  <span className={css.fileIcon} aria-hidden="true" />
-                  {label(row.node)}
-                </>
-              )}
-            </button>
-          ))}
-      </div>
-      {tags.length === 0
+                  openNodeMenu(row.node, event.clientX, event.clientY)
+                }}
+              >
+                {row.node.kind === 'dir' ? (
+                  <>
+                    <span className={css.chevron}>{isExpanded(expanded, query, row.node.path) ? '▾' : '▸'}</span>
+                    {label(row.node)}
+                  </>
+                ) : (
+                  <>
+                    <span className={css.fileIcon} aria-hidden="true" />
+                    {label(row.node)}
+                  </>
+                )}
+              </button>
+            ))}
+        </div>
+        {tags.length === 0
+          ? null
+          : (
+            <div className={css.explorerTags}>
+              <button
+                type="button"
+                className={css.explorerTagsHead}
+                aria-expanded={tagsOpen}
+                onClick={() => setTagsOpen(value => !value)}
+              >
+                <span className={css.chevron}>{tagsOpen ? '▾' : '▸'}</span>
+                {t('tags')}
+                <span className={css.itemMeta}>{tags.length}</span>
+              </button>
+              {tagsOpen
+                ? (
+                  <div className={css.explorerTagsBody}>
+                    {tags.map(item => (
+                      <button
+                        key={item.tag}
+                        type="button"
+                        className={css.tagChip}
+                        title={`#${item.tag}`}
+                        onClick={() => onTag(item.tag)}
+                      >
+                        #{item.tag}
+                        <span className={css.tagChipCount}>{item.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                )
+                : null}
+            </div>
+          )}
+      </section>
+      {importFolder === undefined
         ? null
         : (
-          <div className={css.explorerTags}>
-            <button
-              type="button"
-              className={css.explorerTagsHead}
-              aria-expanded={tagsOpen}
-              onClick={() => setTagsOpen(value => !value)}
-            >
-              <span className={css.chevron}>{tagsOpen ? '▾' : '▸'}</span>
-              {t('tags')}
-              <span className={css.itemMeta}>{tags.length}</span>
-            </button>
-            {tagsOpen
-              ? (
-                <div className={css.explorerTagsBody}>
-                  {tags.map(item => (
-                    <button
-                      key={item.tag}
-                      type="button"
-                      className={css.tagChip}
-                      title={`#${item.tag}`}
-                      onClick={() => onTag(item.tag)}
-                    >
-                      #{item.tag}
-                      <span className={css.tagChipCount}>{item.count}</span>
-                    </button>
-                  ))}
-                </div>
-              )
-              : null}
-          </div>
+          <MarkdownImportDialog
+            t={t}
+            initialFolder={importFolder}
+            folders={importFolders}
+            existingPaths={existingPaths}
+            onImported={handleImported}
+            onBusy={setImportBusy}
+            onClose={() => setImportFolder(undefined)}
+          />
         )}
-    </section>
+    </>
   )
 }
 

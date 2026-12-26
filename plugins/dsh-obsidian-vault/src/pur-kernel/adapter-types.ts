@@ -3,7 +3,7 @@
  * host operations the kernel cannot perform itself.
  * @module dsh-obsidian-vault/pur-kernel/adapter-types
  */
-import type { PurElement } from './types.ts'
+import type { PurElement, PurImageElement } from './types.ts'
 
 /** What an adapter performs when the kernel reports effects, in order. */
 export interface PurEffectSink {
@@ -118,6 +118,12 @@ export interface PurMenuHost {
   editLine(id: string): void
   /** Open the note-link editor. */
   editNoteLink(id: string): void
+  /**
+   * Add selected canvas image elements to a DSH conversation draft.
+   * @param images - selected image elements in tree order.
+   * @param mode - primary entry (direct when available, else chooser) or the other-conversation chooser.
+   */
+  addImagesToConversation(images: readonly PurImageElement[], mode: 'primary' | 'other'): void
 }
 
 /** One dispatched menu action. */

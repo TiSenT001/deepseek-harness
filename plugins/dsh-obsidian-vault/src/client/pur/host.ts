@@ -38,6 +38,7 @@ import { fileToDataURL, insertUrlInput } from './paste-drop.ts'
 import { openPurLink } from './sink.ts'
 import { runPurCode, setPurWindowTopmost } from '../api-vault.ts'
 import type { PurEditorKind } from './sink.ts'
+import type { PurConversationAccess } from './conversation.ts'
 
 export { toCanvasElement } from '../ui/kit/pur-import-document.ts'
 import { exportCanvasFlow, exportImageFlow, exportMarkdownFlow, fileBaseName, generateCodeFlow, writeFreshDocument, writeNamedDocument } from './host-export.ts'
@@ -86,6 +87,8 @@ export interface PurMenuHostDeps {
   readonly canPinTop?: boolean
   /** Record the pinned state after the Host toggles it. */
   readonly setPinned?: (pinned: boolean) => void
+  /** DSH conversation capability; absent hides the add-to-conversation entries. */
+  readonly conversation?: PurConversationAccess
 }
 
 /**
@@ -467,6 +470,18 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
     editGroup: (id) => deps().openEditor('group', id),
     editLine: (id) => deps().openEditor('line', id),
     editNoteLink: (id) => deps().openEditor('note-link', id),
+    addImagesToConversation: (images, mode) => {
+      const d = deps()
+      if (d.conversation === undefined) {
+        d.notice(d.t('pur.unsupportedFeature'))
+        return
+      }
+      if (images.length === 0) {
+        d.notice(d.t('convErrorEmpty'))
+        return
+      }
+      d.conversation.addImages(images, mode)
+    },
   }
 }
 /** Depth-first lookup of one image element by id. */

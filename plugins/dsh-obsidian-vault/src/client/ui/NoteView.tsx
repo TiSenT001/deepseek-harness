@@ -55,6 +55,8 @@ export interface NoteViewProps {
   readonly backlinks?: readonly BacklinkDto[]
   /** Ask the page to open the shared context menu for the reading view. */
   readonly onMenu: (scene: MenuScene, x: number, y: number) => void
+  /** Switch the same Markdown file to the Live Preview document view. */
+  readonly onDocument?: () => void
   /** Switch the same Markdown file to its source view. */
   readonly onSource?: () => void
 }
@@ -69,12 +71,40 @@ const IMAGE_EMBED = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i
 const FALLBACK_IMAGE = { width: 160, height: 100 } as const
 
 /**
+ * Nearest heading before the start of the current selection inside the
+ * document body, so a quoted selection can name its section.
+ * @param container - rendered document body.
+ * @param selection - current window selection.
+ * @returns the heading text, or undefined when the selection has no preceding heading.
+ */
+function selectionHeading(container: HTMLElement | null, selection: Selection | null): string | undefined {
+  if (container === null || selection === null || selection.rangeCount === 0 || selection.isCollapsed) return undefined
+  const start = selection.getRangeAt(0).startContainer
+  const element = start instanceof Element ? start : start.parentElement
+  if (element === null || !container.contains(element)) return undefined
+  let current: string | undefined
+  for (const heading of container.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')) {
+    if (heading.contains(element)) {
+      current = heading.textContent?.trim() || current
+      break
+    }
+    if ((heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) {
+      const text = heading.textContent?.trim()
+      if (text !== undefined && text.length > 0) current = text
+      continue
+    }
+    break
+  }
+  return current
+}
+
+/**
  * Render one note.
  * @param props - the note, its labels, and navigation callbacks.
  */
 export function NoteView({
   t, labels, note, scrollRef, anchor, onOpen, onCreate, onTag, onPathFilter, backlinks = [],
-  onMenu, onSource,
+  onMenu, onDocument, onSource,
 }: NoteViewProps): JSX.Element {
   const [embeds, setEmbeds] = useState<ReadonlyMap<string, string>>(new Map())
   const [inlineBacklinks, toggleInlineBacklinks] = useInlineBacklinks()
@@ -244,6 +274,7 @@ export function NoteView({
           note={note}
           onPathFilter={onPathFilter}
           onMenu={onMenu}
+          {...(onDocument === undefined ? {} : { onDocument })}
           {...(onSource === undefined ? {} : { onSource })}
           onPrint={() => setPrintOpen(true)}
           {...(backlinks.length === 0 ? {} : { backlinksVisible: inlineBacklinks, onToggleBacklinks: toggleInlineBacklinks })}
@@ -265,8 +296,16 @@ export function NoteView({
             onMouseLeave={hidePreview}
             onContextMenu={(event) => {
               event.preventDefault()
-              const selection = window.getSelection()?.toString() ?? ''
-              onMenu({ kind: 'editor', path: note.path, selection }, event.clientX, event.clientY)
+              const windowSelection = window.getSelection()
+              const selection = windowSelection?.toString() ?? ''
+              const heading = selection.trim().length === 0 ? undefined : selectionHeading(bodyRef.current, windowSelection)
+              onMenu({
+                kind: 'editor',
+                path: note.path,
+                selection,
+                title: note.title,
+                ...(heading === undefined ? {} : { heading }),
+              }, event.clientX, event.clientY)
             }}
           >
             <NoteMeta t={t} note={note} onTag={onTag} />

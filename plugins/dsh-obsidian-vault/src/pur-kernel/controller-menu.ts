@@ -173,6 +173,23 @@ function elementMenu(state: PurControllerState, context: PurMenuContext, hitLock
       ? { id: 'link-note', icon: 'link', labelKey: 'linkNote', separatorAfter: true }
       : { id: 'link-group', icon: 'link', labelKey: 'linkNote', children: linkChildren, separatorAfter: true })
   }
+  // Handing selected pictures to a DSH conversation draft is offered only when
+  // the host resolved a conversation surface; the kernel never reads DSH state.
+  if (hasImage && context.supportsConversation === true) {
+    const conversationEntries: PurMenuEntry[] = [
+      {
+        id: 'add-to-conversation',
+        icon: 'file-plus',
+        labelKey: context.directConversation === true ? 'addToConversation' : 'addToConversationChoose',
+      },
+    ]
+    if (context.hasCurrentConversation === true) {
+      conversationEntries.push({ id: 'add-to-other-conversation', icon: 'file-plus', labelKey: 'addToOtherConversation' })
+    }
+    const last = conversationEntries[conversationEntries.length - 1]
+    if (last !== undefined) last.separatorAfter = true
+    entries.push(...conversationEntries)
+  }
   if (hasText || hasCodeNode || hasNoteLink) {
     const editable = selected.find((el) => el.type === 'text' || el.type === 'code-node' || el.type === 'note-link')
     entries.push({ id: hasNoteLink ? 'edit-note-link' : 'edit', icon: 'pencil', labelKey: hasNoteLink ? 'editNoteLink' : 'edit' })
