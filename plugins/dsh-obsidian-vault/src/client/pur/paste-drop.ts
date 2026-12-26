@@ -23,7 +23,7 @@ import type { PurNoteSummary } from './loader.ts'
 import { storeImage } from '../api.ts'
 import { fetchPurRemoteImage, purAssetUrl } from '../api-vault.ts'
 import type { PurRemoteImageDto } from '../api-vault.ts'
-import { imagePixelSize, thumbnailOf } from './loader.ts'
+import { imagePixelSize, thumbnailOf } from '../ui/kit/image-utils.ts'
 import { imageCardSize } from './image-layout.ts'
 
 /** What the paste/drop flows need from the pane. */

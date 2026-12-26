@@ -63,7 +63,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 属性 | 类型图标 + 键值；日期只显示日期、布尔显示 ✓/✗、数组逗号连接；点击复制 |
 | 面包屑 | 路径分段可点，点目录即过滤笔记树 |
 | 文档标签页 | 预览标签（斜体、复用）、双击固定、每标签独立历史与滚动位置、右键关闭/关闭其他/关闭全部/固定；`+` 与 `Ctrl+T` 打开空标签页；中键关闭；标签栏「⋯」提供新标签/向右或向下拆分/关闭窗格；标签可拖到另一窗格，拖到窗格边缘会自动分屏 |
-| 空白启动页 | 没有打开文档时显示库名、快速切换行、新建笔记/打开笔记/新画布/关系图/全库搜索/切换知识库六张卡，以及最近打开的文档 |
+| 空白启动页 | 没有打开文档时显示库名、快速切换行、新建笔记/打开笔记/Pur 画布/关系图/全库搜索/切换知识库六张卡，以及最近打开的文档 |
 | 工作区恢复 | 记录每个 pane 的标签与顺序、活动标签/pane、分屏方向与比例、视图、右栏、左侧笔记树/右侧栏的展开收起状态和最近打开；再进「知识库」或刷新后整体恢复，空白页也记住；localStorage 与宿主 `.data/view-memory.json` 双份 |
 | 右侧栏标签置顶 | 知识库标签固定在右侧栏标签栏第一位且不可拖动；其它标签不能排到它前面，标签条溢出滚动时仍可见可点，可用鼠标滚轮横向滚动其它标签；切换对话重开与恢复布局后仍在最前 |
 | 工作区布局 | 命令面板「工作区布局…」把当前标签、分屏、视图和右栏保存为命名布局，可应用、删除，同名覆盖；按库随工作区记录持久化，最多 20 个 |
@@ -103,7 +103,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 
 ## Pur Studio 画布
 
-画布是一个独立页面：左侧栏「打开 Pur Studio」新建一个 `.purstudio` 文件，或直接在文件树里打开已有画布。文档本身是 JSON，写在知识库里，随笔记一起备份。
+画布是一个独立页面。左侧竖轨的画布图标与首页「Pur 画布」卡片打开同一个「Pur 画布」弹窗：可搜索并打开库里已有 `.PurStudio`，可新建画布，也可选 `.pur`/`.purz` 导入为新画布；也可直接在文件树里打开已有画布。文档本身是 JSON，写在知识库里，随笔记一起备份。
 
 | 操作 | 行为 |
 |---|---|
@@ -249,9 +249,10 @@ DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:popout-sync
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:link-drop
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:pur-note-link
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:sidebar-leading
+DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:canvas-dialog
 ```
 
-`test:e2e` 覆盖首屏 400 节点、缩放锚点、Pur/tools 懒加载与设置面板；画布段打开 fixture 画布检查空白角落的导入菜单，fixture 不存在时跳过画布段，不会创建 `E2E 临时画布*.PurStudio`。`test:e2e:sidebar` 验证开启「在侧边栏显示」后自动钉住并展开、主面板往返时隐藏实例收起/重建、双会话切换、手动关闭/折叠不弹回，以及关闭开关后的动态注销。`test:e2e:pur-rail`、`test:e2e:popout-sync` 与 `test:e2e:link-drop` 使用 fixture 画布 `Pur画布/zz-e2e-探针.PurStudio`（可从 `scripts/fixtures/pur-e2e-canvas.json` 复制到知识库；fixture 不存在时脚本打印 skip 并退出 0）：`pur-rail` 验证画布右栏、在右侧打开预览（预览浮层没有主区域打开按钮，返回后 pane 数不变）、检查器重命名与保存、检查器/`Ctrl+C`/右键复制写入系统剪贴板、折叠左右栏后切换会话仍保持收起；`popout-sync` 验证独立窗口双向实时同步、独立窗口菜单的「合并到主窗口」与（mock 路由的）置顶/取消置顶状态切换，并断言合并会关闭独立窗口；`link-drop` 验证 Pinterest 链接通过 Host 代理抓图与无图页面回退链接卡。`test:e2e:pur-note-link` 使用嵌套画布 fixture `Pur画布/zz-e2e-子目录/zz-e2e-嵌套.PurStudio`（`scripts/fixtures/pur-e2e-nested-canvas.json`）与笔记 `Pur画布/zz-e2e-图片链接.md`（`scripts/fixtures/pur-e2e-note-link.md`），验证点击笔记里的 `pur.studio` 图片打开子目录中的画布并加载出元素，以及旧工作区记录的规范路径在恢复时改写为实际路径；任一 fixture 缺失时 skip。`test:e2e:sidebar-leading` 验证知识库标签固定在右侧栏第一位：拖动知识库或把「文件」标签拖向它前面都不会产生移动预览或改变顺序；在「文件」页标签旁关闭知识库后切换对话再返回，自动重开的标签仍排在第一位；在隔离的浏览器存储中为该会话注入 12 个标签并重载后，知识库在标签条滚动到末尾时仍可见可点，竖直滚轮可横向滚动其余标签，点最后一枚标签后再点知识库可切回；不需要额外 fixture。E2E 均 mock 工作区记忆，涉及画布设置的套件同时 mock 设置，不写用户持久配置；截图输出 `.artifacts/e2e/`。
+`test:e2e` 覆盖首屏 400 节点、缩放锚点、Pur/tools 懒加载与设置面板；画布段打开 fixture 画布检查空白角落的导入菜单，fixture 不存在时跳过画布段，不会创建 `E2E 临时画布*.PurStudio`。`test:e2e:sidebar` 验证开启「在侧边栏显示」后自动钉住并展开、主面板往返时隐藏实例收起/重建、双会话切换、手动关闭/折叠不弹回，以及关闭开关后的动态注销。`test:e2e:pur-rail`、`test:e2e:popout-sync` 与 `test:e2e:link-drop` 使用 fixture 画布 `Pur画布/zz-e2e-探针.PurStudio`（可从 `scripts/fixtures/pur-e2e-canvas.json` 复制到知识库；fixture 不存在时脚本打印 skip 并退出 0）：`pur-rail` 验证画布右栏、在右侧打开预览（预览浮层没有主区域打开按钮，返回后 pane 数不变）、检查器重命名与保存、检查器/`Ctrl+C`/右键复制写入系统剪贴板、折叠左右栏后切换会话仍保持收起；`popout-sync` 验证独立窗口双向实时同步、独立窗口菜单的「合并到主窗口」与（mock 路由的）置顶/取消置顶状态切换，并断言合并会关闭独立窗口；`link-drop` 验证 Pinterest 链接通过 Host 代理抓图与无图页面回退链接卡。`test:e2e:pur-note-link` 使用嵌套画布 fixture `Pur画布/zz-e2e-子目录/zz-e2e-嵌套.PurStudio`（`scripts/fixtures/pur-e2e-nested-canvas.json`）与笔记 `Pur画布/zz-e2e-图片链接.md`（`scripts/fixtures/pur-e2e-note-link.md`），验证点击笔记里的 `pur.studio` 图片打开子目录中的画布并加载出元素，以及旧工作区记录的规范路径在恢复时改写为实际路径；任一 fixture 缺失时 skip。`test:e2e:sidebar-leading` 验证知识库标签固定在右侧栏第一位：拖动知识库或把「文件」标签拖向它前面都不会产生移动预览或改变顺序；在「文件」页标签旁关闭知识库后切换对话再返回，自动重开的标签仍排在第一位；在隔离的浏览器存储中为该会话注入 12 个标签并重载后，知识库在标签条滚动到末尾时仍可见可点，竖直滚轮可横向滚动其余标签，点最后一枚标签后再点知识库可切回；不需要额外 fixture。`test:e2e:canvas-dialog` mock 画布列表、写入与 PureRef 导入接口：首页卡片与竖轨图标打开同一弹窗，搜索/无匹配/关闭，点列表打开画布，新建画布写入空文档，PureRef 导入失败后可重试并写入转换文档；不写用户知识库。E2E 均 mock 工作区记忆，涉及画布设置的套件同时 mock 设置，不写用户持久配置；截图输出 `.artifacts/e2e/`。
 
 没有 `DSH_E2E_URL` 时 E2E 打印 skip 并退出 0。截图输出到 `.artifacts/e2e/`。
 
@@ -306,7 +307,7 @@ node --experimental-strip-types scripts/regen-expected.mjs --suite controller --
 | 文件树 | 新建笔记/文件夹、重命名、删除进 `.trash`、拖拽移动、批量选择、附件不在树内 |
 | 搜索 | 快速切换器（文件/命令/搜索/提问模式）；算子 `file:` `path:` `content:` `tag:` `line:` `block:` `section:` `task:` `task-todo:` `task-done:` |
 | 图谱 | 全局/局部、跳数、搜索与标签过滤、幽灵节点、仅存在文件、**持续动画**（模拟永不冷却，可关）、节点大小、力参数、文本淡出、键盘缩放平移、拖拽、重播动画；**节点按文件夹或标签自动配色**（也可单色）；**分组可自定义颜色**（查询支持 `path:` / `file:` / `tag:` 前缀，分组色优先于自动配色，面板内改色即时生效）；**配色图例**列出前 6 个文件夹/标签（跟随分组色，多出的折叠为「+N」），点一下即过滤、再点清除；**悬停聚焦**把非邻居节点与连线压到 12%/10% 并优先显示邻居名称；模拟按图规模自动降频但保持动画；节点半径按度数分档并随缩放等比缩放；画布持续渲染（静止时降到约 15fps，绝不停）；设置按库持久化 |
-| 画布 | 打开/编辑/保存 `.PurStudio`、导入 `.pur`（含旧容器图片恢复）、图片/文本/笔记链接/代码节点/群组/连线、引脚与图运行、5 组设置、导出 PNG/JPG/MD/JSON Canvas、独立窗口实时同步与合并/系统置顶、右栏检查器/大纲/图片素材与「在右侧打开」预览 |
+| 画布 | 打开/编辑/保存 `.PurStudio`、首页与竖轨共用的「Pur 画布」弹窗（搜索已有画布/新建/打开 PureRef 画布）、导入 `.pur`（含旧容器图片恢复）、图片/文本/笔记链接/代码节点/群组/连线、引脚与图运行、5 组设置、导出 PNG/JPG/MD/JSON Canvas、独立窗口实时同步与合并/系统置顶、右栏检查器/大纲/图片素材与「在右侧打开」预览 |
 | 画布链接导入 | 拖入/粘贴/URL 对话框的图片与网页链接由 Host 抓图存资产（支持环境变量与 Windows 系统代理），无图或失败回退链接卡 |
 | 打印 | 阅读视图「打印」把正文复制到独立窗口并调用打印对话框，可另存为 PDF；应用外壳不进打印件 |
 | 对话引用 | 在对话输入框输入 `@` 即列出知识库笔记（按标题/路径搜索）；选中后插入引用 chip，发送时把该笔记的 Markdown（上限 8000 字符，超出附完整路径）作为 `<obsidian-note>` 块交给模型 |

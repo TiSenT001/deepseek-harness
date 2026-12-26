@@ -59,6 +59,30 @@ export async function listCanvases(): Promise<readonly CanvasOption[]> {
 }
 
 /**
+ * Filter canvas choices by name or vault path, ignoring case.
+ * @param canvases - choices in display order.
+ * @param query - search text; empty returns every choice.
+ * @returns the matching choices, in input order.
+ */
+export function filterCanvases(canvases: readonly CanvasOption[], query: string): readonly CanvasOption[] {
+  const needle = query.trim().toLocaleLowerCase()
+  if (needle === '') return canvases
+  return canvases.filter(canvas =>
+    canvas.name.toLocaleLowerCase().includes(needle)
+    || canvas.path.toLocaleLowerCase().includes(needle))
+}
+
+/**
+ * Folder part of a canvas path, without the file name.
+ * @param path - vault-relative canvas path.
+ * @returns the folder path, or an empty string for a root-level canvas.
+ */
+export function canvasFolderOf(path: string): string {
+  const slash = path.lastIndexOf('/')
+  return slash <= 0 ? '' : path.slice(0, slash)
+}
+
+/**
  * Build one image element pointing at a stored attachment.
  * @param fileName - file name inside the canvas attachment folder.
  * @param index - position used to stagger new cards.
