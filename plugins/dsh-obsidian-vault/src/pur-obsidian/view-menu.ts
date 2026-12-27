@@ -186,6 +186,8 @@ export function createViewMenuHost(deps: () => PurMenuDeps): PurMenuHost {
     generateCode: (format) => void generateCode(deps().exporterHost(), format),
     exportImage: (format) => void exportImage(deps().exporterHost(), format),
     exportCanvasDocument: () => void exportCanvasDocument(deps().exporterHost()),
+    // The Obsidian adapter has no Node built-in SQLite; export stays available in the DSH pane.
+    exportPurefDocument: () => new Notice(deps().read('pur.purefUnsupported')),
     togglePopout: unsupported,
     togglePinTop: unsupported,
       importPurAsCanvas: (at) => {

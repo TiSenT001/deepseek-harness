@@ -1,11 +1,11 @@
 /**
  * Export flows of the pane's menu host: Markdown outline, PNG/JPG bitmap,
- * JSON Canvas and generated-code writes land in the vault under `收件箱/`;
+ * JSON Canvas, native PureRef and generated-code writes land in the vault under `收件箱/`;
  * save-as and new-canvas documents land under `Pur画布/`, mirroring the
  * Obsidian adapter. All writes go through the bridge.
  * @module dsh-obsidian-vault/client/pur/host-export
  */
-import { bridgeExists, createFolder } from '../api.ts'
+import { ApiError, bridgeExists, createFolder, exportPurefDocument } from '../api.ts'
 import {
   buildExportOutline,
   buildPipeline,
@@ -273,4 +273,38 @@ export async function exportCanvasFlow(deps: PurMenuHostDeps): Promise<void> {
   await ensureExportDir()
   const path = await uniqueExportPath(fileBaseName(deps.path) ?? deps.t('pur.untitled'), 'canvas')
   if (await writeText(deps, path, JSON.stringify(elementsToJsonCanvas(deps.controller.state.elements), null, 2))) exportedNotice(deps, path)
+}
+
+/**
+ * Export the current canvas state as a native PureRef `.pur` file under
+ * `收件箱/`, reporting pictures that could not be embedded.
+ * @param deps - menu host context.
+ */
+export async function exportPurefFlow(deps: PurMenuHostDeps): Promise<void> {
+  const document = { elements: deps.controller.state.elements, viewState: deps.controller.state.view }
+  const name = fileBaseName(deps.path) ?? deps.t('pur.untitled')
+  try {
+    const result = await exportPurefDocument(deps.path, name, document)
+    if (result.skippedImages.length > 0) {
+      deps.notice(deps.t('pur.purefSkipped').replace('{path}', result.path).replace('{count}', String(result.skippedImages.length)))
+    } else {
+      exportedNotice(deps, result.path)
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) {
+      deps.notice(deps.t('pur.purefEmpty'))
+      return
+    }
+    if (error instanceof ApiError && error.status === 501) {
+      deps.notice(deps.t('pur.purefUnsupported'))
+      return
+    }
+    // An older Host predates the export route: the client bundle can reload on
+    // refresh, but the route itself only arrives with the next Host start.
+    if (error instanceof ApiError && error.status === 404) {
+      deps.notice(deps.t('pur.purefNeedsRestart'))
+      return
+    }
+    deps.notice(deps.t('pur.purefFailed'))
+  }
 }

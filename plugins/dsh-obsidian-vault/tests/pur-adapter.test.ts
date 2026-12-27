@@ -67,8 +67,9 @@ test('runMenuAction dispatches host operations and editors', () => {
   runMenuAction(controller, host, { id: 'import-paste', world: WORLD })
   runMenuAction(controller, host, { id: 'gen-js', world: WORLD })
   runMenuAction(controller, host, { id: 'export-png', world: WORLD })
+  runMenuAction(controller, host, { id: 'export-pur', world: WORLD })
   runMenuAction(controller, host, { id: 'edit', world: WORLD, targetId: textId })
-  assert.deepEqual(calls, ['savePur', 'pasteImage', 'generateCode:js', 'exportImage:png', `editText:${textId}`])
+  assert.deepEqual(calls, ['savePur', 'pasteImage', 'generateCode:js', 'exportImage:png', 'exportPurefDocument', `editText:${textId}`])
 })
 
 test('runMenuAction validates value, target and unknown ids', () => {

@@ -9,6 +9,7 @@ import {
   type SearchHitDto, type StatusDto, type TagCountDto, type TreeNodeDto,
 } from '../protocol.ts'
 import { request } from './api-core.ts'
+import type { PurStudioDocument } from '../pur-kernel/index.ts'
 
 /** Read index status. */
 export function fetchStatus(): Promise<StatusDto> {
@@ -481,6 +482,37 @@ export async function importPurFile(name: string, data: string): Promise<{ eleme
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name, data }),
+  })
+}
+
+/** Result of writing the open canvas as a native PureRef `.pur` file. */
+export interface PurefExportDto {
+  /** Vault-relative path of the written file under `收件箱/`. */
+  readonly path: string
+  /** Embedded image cards. */
+  readonly images: number
+  /** Note items: text, note links, code nodes and labels. */
+  readonly notes: number
+  /** Groups. */
+  readonly groups: number
+  /** Connection lines written as drawings. */
+  readonly drawings: number
+  /** Image labels whose bytes could not be read and were skipped. */
+  readonly skippedImages: readonly string[]
+}
+
+/**
+ * Write the current canvas state as a native PureRef `.pur` file.
+ * @param path - vault-relative canvas path, used to resolve relative pictures.
+ * @param name - requested export base name without its extension.
+ * @param document - current elements and viewport from the open canvas.
+ * @returns the written path and counts.
+ */
+export async function exportPurefDocument(path: string, name: string, document: PurStudioDocument): Promise<PurefExportDto> {
+  return request<PurefExportDto>('pur/export-puref', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path, name, document }),
   })
 }
 

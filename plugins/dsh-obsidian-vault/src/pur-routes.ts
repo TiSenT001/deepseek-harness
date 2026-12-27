@@ -16,6 +16,8 @@ import { fetchRemoteImage, isPublicRemoteUrl } from './vault/remote-image.ts'
 import { PUR_ASSET_SCHEME, readPurImage, storePurBytes, storePurImage } from './vault/pur-store.ts'
 import { findEmbeddingNotes } from './vault/pur-embedders.ts'
 import { externalizeCanvas } from './vault/pur-externalize.ts'
+import { exportPurefToVault } from './vault/pur-export.ts'
+import { parseStudioDocument } from './pur-kernel/index.ts'
 import { mergeSettings, readSettingsPatch, settingsDialogOf, writeSettingsPatch } from './vault/plugin-settings.ts'
 import { runCodeSnippet } from './vault/run-code.ts'
 import { setForegroundWindowTopmost } from './vault/window-topmost.ts'
@@ -210,6 +212,46 @@ export async function servePurRoute(
       }
       const result = await importZipPur(bytes, store)
       send(response, 200, { elements: result.elements, unsupported: result.unsupported, approximate: false })
+      return true
+    }
+    case 'pur/export-puref': {
+      if (request.method !== 'POST') {
+        send(response, 405, { error: 'POST required' })
+        return true
+      }
+      const body = await readJson(request)
+      const canvasPath = typeof body['path'] === 'string' ? body['path'] : ''
+      const name = typeof body['name'] === 'string' ? body['name'] : ''
+      let elements: ReturnType<typeof parseStudioDocument>['elements']
+      try {
+        elements = parseStudioDocument(JSON.stringify(body['document'] ?? {})).elements
+      } catch {
+        send(response, 400, { error: 'document must be a Pur Studio document' })
+        return true
+      }
+      const root = registry.active()?.path ?? registry.vault.status().root
+      try {
+        const result = await exportPurefToVault({
+          root,
+          assetsFolder: PUR_ASSETS_FOLDER,
+          canvasPath,
+          name,
+          elements,
+          locate: fileName => locateVaultFile(vault, fileName),
+        })
+        if (result === undefined) {
+          send(response, 422, { error: 'canvas has nothing to export' })
+          return true
+        }
+        send(response, 200, result)
+      } catch (error) {
+        const code = (error as { readonly code?: string }).code
+        if (code === 'ERR_UNKNOWN_BUILTIN_MODULE' || (error instanceof Error && error.message.includes('node:sqlite'))) {
+          send(response, 501, { error: 'PureRef export requires the Node.js built-in SQLite module' })
+          return true
+        }
+        throw error
+      }
       return true
     }
     case 'pur/code-nodes': {

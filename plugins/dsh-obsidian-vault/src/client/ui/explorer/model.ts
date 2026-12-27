@@ -57,8 +57,9 @@ export function flatten(
 }
 
 /**
- * Keep notes and the folders that still contain one, dropping attachments and
- * every folder left empty. Backs the explorer's "notes only" switch.
+ * Keep Markdown notes, Pur canvas documents and the folders that still contain
+ * one, dropping other attachments and every folder left empty. Backs the
+ * explorer's "notes only" switch.
  * @param nodes - ordered tree.
  * @returns the pruned tree.
  */
@@ -70,7 +71,7 @@ export function pruneToNotes(nodes: readonly TreeNodeDto[]): readonly TreeNodeDt
       if (children !== undefined && children.length > 0) kept.push({ ...node, children })
       continue
     }
-    if (/\.md$/i.test(node.name)) kept.push(node)
+    if (/\.(?:md|markdown|mdown|purstudio|canvas)$/i.test(node.name)) kept.push(node)
   }
   return kept
 }

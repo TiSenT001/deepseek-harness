@@ -216,6 +216,9 @@ export function runMenuAction(controller: PurController, host: PurMenuHost, acti
     case 'export-canvas':
       host.exportCanvasDocument()
       return []
+    case 'export-pur':
+      host.exportPurefDocument()
+      return []
     case 'popout':
       host.togglePopout()
       return []
