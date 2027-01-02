@@ -37,3 +37,28 @@ function sanitizeFileName(name: string): string {
 export function attachmentName(baseName: string, hash: string): string {
   return `${hash.slice(0, HASH_PREFIX_LENGTH)}-${sanitizeFileName(baseName)}`
 }
+
+/**
+ * Recover the source file name behind a content-addressed attachment name.
+ * Paths are reduced to their base name, and a leading eight-hex-digit hash
+ * prefix and hyphen are removed. Names without that prefix pass through.
+ * @param name - attachment path or file name.
+ * @returns the source file name.
+ */
+export function attachmentSourceName(name: string): string {
+  const normalized = name.replace(/\\/g, '/')
+  const base = normalized.slice(normalized.lastIndexOf('/') + 1)
+  return base.replace(/^[0-9a-f]{8}-/, '')
+}
+
+/**
+ * Canonical spelling of an image extension for comparing old and stored names.
+ * @param extension - extension without the dot, any case.
+ * @returns `jpg` for JPEG spellings, `tiff` for TIFF spellings, otherwise the lowercased extension.
+ */
+export function canonicalImageExtension(extension: string): string {
+  const lower = extension.toLowerCase()
+  if (lower === 'jpeg' || lower === 'jpe') return 'jpg'
+  if (lower === 'tif') return 'tiff'
+  return lower
+}

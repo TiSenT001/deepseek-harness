@@ -7,7 +7,7 @@
 import type { PurController, PurElement } from '../../pur-kernel/index.ts'
 import { assetUrl, purAssetUrl } from '../api.ts'
 import { storeImage } from '../api.ts'
-import { thumbnailOf } from '../ui/kit/image-utils.ts'
+import { thumbnailFileName, thumbnailOf } from '../ui/kit/image-utils.ts'
 
 /** How one backfill pass ended. */
 export interface ThumbBackfillResult {
@@ -79,7 +79,7 @@ export async function backfillThumbnails(
       onProgress?.(index + 1, cards.length)
       continue
     }
-    const name = `${card.element.id}-thumb`
+    const name = thumbnailFileName(`${card.element.id}.png`)
     const ref = await storeImage(name, thumbData).catch(() => '')
     if (ref === '') {
       failed += 1

@@ -77,8 +77,9 @@ export function useVaultCommands(input: VaultCommandsInput): CommandSurface {
     // `purPanePaths` invalidates the memo when a pane (un)registers.
     [t, purPath, purPanePaths],
   )
-  // Migration helper: rewrite a canvas' inline images into 附件/ so the document
-  // keeps only layout. Registering it here keeps it next to the pane commands.
+  // Migration helper: rewrite a canvas' inline images and legacy pur-asset:
+  // references into vault 附件/ so the document keeps only layout. Registering it
+  // here keeps it next to the pane commands.
   const canvasCommands = useMemo<readonly CommandEntry[]>(() => {
     if (purPath === undefined) return []
     return [{

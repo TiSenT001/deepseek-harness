@@ -285,7 +285,7 @@ export async function noteOpen(path: string): Promise<void> {
   }
 }
 /**
- * Store one pasted or dropped image as a vault attachment.
+ * Store one pasted or dropped image as a vault attachment under `附件/`.
  * @param name - the source file name, used for the extension.
  * @param dataUrl - base64 data URL of the bytes.
  * @returns the vault-relative path the canvas should reference.
@@ -304,10 +304,16 @@ export interface ExternalizeResultDto {
   readonly before: number
   readonly after: number
   readonly backup: string
+  /** Inline image fields moved into `附件/`. */
+  readonly inline: number
+  /** Legacy `pur-asset:` fields moved into `附件/`. */
+  readonly assets: number
+  /** References whose bytes could not be found or stored. */
+  readonly unresolved: number
 }
 
 /**
- * Move a canvas' inline images into `附件/`.
+ * Move a canvas' inline images and legacy `pur-asset:` references into `附件/`.
  * @param path - vault-relative `.PurStudio` path.
  * @returns how many images moved and the document size on both sides.
  */

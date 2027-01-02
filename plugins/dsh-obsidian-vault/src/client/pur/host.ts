@@ -24,7 +24,7 @@ import type { PurLabelBundles } from '../i18n/pur-labels.ts'
 import { fetchNote, findEmbeddingNotes, saveNote, storeImage } from '../api.ts'
 import { findElement } from '../../pur-kernel/index.ts'
 import { bridgeWriteText, deleteCodeSnippet, fetchCodeSnippets, importPurFile, openFileWith, saveCodeSnippet } from '../api.ts'
-import { imagePixelSize, thumbnailOf } from '../ui/kit/image-utils.ts'
+import { imagePixelSize, thumbnailFileName, thumbnailOf } from '../ui/kit/image-utils.ts'
 import {
   addImportedThumbnails,
   frameImportedScene,
@@ -169,7 +169,7 @@ async function insertPickedImages(deps: PurMenuHostDeps, at: { x: number; y: num
     // Store a small copy too: a zoomed-out board draws it instead of decoding
     // the full picture for a few dozen pixels.
     const thumbData = await thumbnailOf(dataURL).catch(() => null)
-    const thumbStored = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
+    const thumbStored = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData).catch(() => '')
     prepared.push({
       path,
       dataURL,

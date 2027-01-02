@@ -92,18 +92,21 @@ const postJson = (route, payload) => api(route, {
 /** Dismiss the onboarding dialog a fresh test profile shows before the workspace. */
 async function dismissDialogs() {
   for (let index = 0; index < 6; index += 1) {
-    const proceed = page.getByRole('button', { name: /^(继续|Continue|开始使用|Get started)$/ }).first()
+    const dialog = page.locator('[role="dialog"]:visible').first()
+    if (await dialog.count() === 0) return
+    const close = dialog.locator('button[aria-label="关闭"], button[aria-label="Close"], .ov-dialog-close').first()
+    if (await close.count() > 0) {
+      await close.click({ force: true })
+      await page.waitForTimeout(450)
+      continue
+    }
+    const proceed = dialog.getByRole('button', { name: /^(继续|Continue|开始使用|Get started)$/ }).first()
     if (await proceed.count() > 0) {
       await proceed.click({ force: true })
       await page.waitForTimeout(450)
       continue
     }
-    const dialog = page.locator('[role="dialog"]:visible').first()
-    if (await dialog.count() === 0) return
-    const close = dialog.locator('button[aria-label="关闭"], button[aria-label="Close"], .ov-dialog-close').first()
-    if (await close.count() === 0) return
-    await close.click({ force: true })
-    await page.waitForTimeout(450)
+    return
   }
 }
 

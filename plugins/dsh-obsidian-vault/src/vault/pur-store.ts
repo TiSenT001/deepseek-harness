@@ -1,7 +1,8 @@
 /**
- * Canvas image assets, owned by the plugin instead of the vault. The knowledge
- * base stays a preview surface: it reads images through the plugin's own route
- * and never gains attachment files of its own.
+ * Legacy canvas image assets in `.data/images`, referenced as `pur-asset:<id>`.
+ * New pictures are stored in the vault's `附件/` folder by `pur-attachments.ts`;
+ * this module remains for reading old assets, the legacy `pur/asset` route, and
+ * migration through `pur-externalize.ts`.
  * @module dsh-obsidian-vault/vault/pur-store
  */
 import { createHash } from 'node:crypto'

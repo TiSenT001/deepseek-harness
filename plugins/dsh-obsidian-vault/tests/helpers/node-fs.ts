@@ -40,6 +40,12 @@ export class NodeFs implements FsLike {
     return readFile(target.displayPath, 'utf8')
   }
 
+  async readBytes(target: FsTargetLike, _signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array> {
+    const data = await readFile(target.displayPath)
+    if (data.byteLength > maxBytes) throw new Error(`file exceeds ${maxBytes} bytes`)
+    return data
+  }
+
   async writeText(target: FsTargetLike, content: string): Promise<unknown> {
     await writeFile(target.displayPath, content, 'utf8')
     return { version: '1' }

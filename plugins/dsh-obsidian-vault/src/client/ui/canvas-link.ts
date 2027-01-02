@@ -1,19 +1,16 @@
 /**
  * Link a pasted image through a Pur Studio canvas. The bytes land in the
- * canvas's attachment folder, the canvas document gains an image element whose
- * `original` names that file, and the note embeds the `pur.studio` reference the
- * reading view already resolves.
+ * vault's root `附件/` folder, the canvas document gains an image element whose
+ * `original` is that vault path, and the note embeds the `pur.studio` reference
+ * the reading view already resolves.
  * @module dsh-obsidian-vault/client/ui/canvas-link
  */
-import { bridgeExists, bridgeListFiles, bridgeReadText, bridgeWriteText, writeAsset } from '../api.ts'
+import { bridgeExists, bridgeListFiles, bridgeReadText, bridgeWriteText, storeImage } from '../api.ts'
 import { createElementId, parseStudioDocument, serializeStudioDocument } from '../../pur-kernel/index.ts'
 import type { PurElement, PurStudioDocument } from '../../pur-kernel/index.ts'
 
 /** Vault folder canvases live in. */
 export const CANVAS_DIR = 'Pur画布'
-
-/** Attachment folder inside the canvas folder; the resolver reads `Pur画布/附件`. */
-const CANVAS_ATTACHMENT_DIR = `${CANVAS_DIR}/附件`
 
 /** Default card size for an image dropped into a canvas. */
 const IMAGE_CARD = { w: 320, h: 200 } as const
@@ -84,11 +81,11 @@ export function canvasFolderOf(path: string): string {
 
 /**
  * Build one image element pointing at a stored attachment.
- * @param fileName - file name inside the canvas attachment folder.
+ * @param assetPath - vault-relative path of the stored picture, usually in `附件/`.
  * @param index - position used to stagger new cards.
  * @returns the element.
  */
-function imageElement(fileName: string, index: number): PurElement {
+function imageElement(assetPath: string, index: number): PurElement {
   return {
     id: createElementId(),
     type: 'image',
@@ -96,7 +93,7 @@ function imageElement(fileName: string, index: number): PurElement {
     y: 40 + index * 28,
     w: IMAGE_CARD.w,
     h: IMAGE_CARD.h,
-    original: `附件/${fileName}`,
+    original: assetPath,
   }
 }
 
@@ -112,11 +109,11 @@ export async function appendImageToCanvas(
   name: string,
   dataUrl: string,
 ): Promise<{ link: string; assetPath: string }> {
-  const assetPath = await writeAsset(name, dataUrl, CANVAS_ATTACHMENT_DIR)
+  const assetPath = await storeImage(name, dataUrl)
   const fileName = assetPath.split('/').pop() ?? name
   const document = parseStudioDocument(await bridgeReadText(canvasPath))
   const next: PurStudioDocument = {
-    elements: [...document.elements, imageElement(fileName, document.elements.length)],
+    elements: [...document.elements, imageElement(assetPath, document.elements.length)],
     viewState: document.viewState,
   }
   await bridgeWriteText(canvasPath, serializeStudioDocument(next))
@@ -135,7 +132,7 @@ export async function createCanvasWithImage(
   name: string,
   dataUrl: string,
 ): Promise<{ path: string; link: string; assetPath: string }> {
-  const assetPath = await writeAsset(name, dataUrl, CANVAS_ATTACHMENT_DIR)
+  const assetPath = await storeImage(name, dataUrl)
   const fileName = assetPath.split('/').pop() ?? name
   const clean = baseName.trim().replace(/[\\/:*?"<>|]/g, '-').slice(0, 80).length > 0
     ? baseName.trim().replace(/[\\/:*?"<>|]/g, '-').slice(0, 80)
@@ -147,7 +144,7 @@ export async function createCanvasWithImage(
     counter += 1
   }
   const document: PurStudioDocument = {
-    elements: [imageElement(fileName, 0)],
+    elements: [imageElement(assetPath, 0)],
     viewState: { offsetX: 0, offsetY: 0, scale: 1 },
   }
   await bridgeWriteText(path, serializeStudioDocument(document))

@@ -71,7 +71,7 @@ export interface PurefExportSummary {
 export interface PurefVaultExportRequest {
   /** Absolute vault root. */
   readonly root: string
-  /** Absolute plugin-owned canvas asset folder. */
+  /** Absolute legacy plugin asset folder for `pur-asset:` references; new pictures live in `附件/`. */
   readonly assetsFolder: string
   /** Vault-relative path of the open canvas, used to resolve relative pictures. */
   readonly canvasPath: string
@@ -539,9 +539,9 @@ function imageResource(element: PurImageElement, source: PurefImageSource): Pure
 }
 
 /**
- * Resolve one image card against inline data, plugin assets, the vault and public URLs.
+ * Resolve one image card against inline data, legacy plugin assets, the vault and public URLs.
  * @param files - root-confined vault access.
- * @param assetsFolder - absolute plugin asset folder.
+ * @param assetsFolder - absolute legacy plugin asset folder.
  * @param canvasPath - open canvas path, for relative references.
  * @param locate - optional vault-wide name lookup.
  * @param element - image card.

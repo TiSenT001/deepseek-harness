@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { attachmentName } from '../src/pur-kernel/index.ts'
+import { attachmentName, attachmentSourceName, canonicalImageExtension } from '../src/pur-kernel/index.ts'
 
 /** Vault attachment folder the adapter writes into. */
 const ATTACHMENT_DIR = '附件'
@@ -74,4 +74,20 @@ test('flattens path separators and control characters', () => {
 test('falls back when the source name has nothing addressable', () => {
   assert.equal(attachmentName('', HEX), '01234567-image.png')
   assert.equal(attachmentName('   ', HEX), '01234567-image.png')
+})
+
+test('recovers the source file name from a content-addressed attachment name', () => {
+  assert.equal(attachmentSourceName('01234567-我的 截图.png'), '我的 截图.png')
+  assert.equal(attachmentSourceName('附件/01234567-photo.jpg'), 'photo.jpg')
+  assert.equal(attachmentSourceName('C:\\vault\\附件\\01234567-图.PNG'), '图.PNG')
+  assert.equal(attachmentSourceName('photo.jpg'), 'photo.jpg')
+  assert.equal(attachmentSourceName('pur-asset:0123456789abcdef.png'), 'pur-asset:0123456789abcdef.png')
+})
+
+test('normalizes equivalent JPEG and TIFF extension spellings', () => {
+  assert.equal(canonicalImageExtension('jpeg'), 'jpg')
+  assert.equal(canonicalImageExtension('JPG'), 'jpg')
+  assert.equal(canonicalImageExtension('tif'), 'tiff')
+  assert.equal(canonicalImageExtension('PNG'), 'png')
+  assert.equal(canonicalImageExtension('webp'), 'webp')
 })

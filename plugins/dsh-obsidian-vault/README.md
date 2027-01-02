@@ -89,7 +89,7 @@ dsh plugin --profile <profile> add /path/to/plugins/dsh-obsidian-vault
 | 大图性能 | 布局按帧切片推进，400 节点切换无长任务尖峰；标签按热度限量 |
 | 窄屏 | 工作区变窄时笔记树与右栏变抽屉，用左侧竖轨的「文件 / 切换右侧边栏」开关，顶栏不再重复放切换按钮，无横向滚动 |
 | 加载状态 | 笔记请求期间显示脉冲骨架；属性值点击即复制并提示「已复制」 |
-| 编辑器插图 | 源码/文档模式 `Ctrl+V`、拖入图片、文档工具条「图片」→ 三选一：`附件图片/` 普通附件、新建画布、加入已有画布；画布方式写入 `pur.studio` 引用 |
+| 编辑器插图 | 源码/文档模式 `Ctrl+V`、拖入图片、文档工具条「图片」→ 三选一：`附件图片/` 普通附件、新建画布、加入已有画布；画布方式把图片存入 vault 根目录 `附件/` 再写入 `pur.studio` 引用 |
 | 原生 `.canvas`（Pur 编辑） | 直接打开 Obsidian JSON Canvas：文本、文件、链接、分组节点与连线在 Pur 编辑器中渲染和编辑，保存回标准 JSON Canvas（`__pur` 侧车保留 Pur 专属属性）；分组按几何归属吸收内部卡片、支持多层嵌套，并可在编辑器中折叠/展开；缩放/平移/适应视图与 `.PurStudio` 一致 |
 | 导出 PureRef | 画布右键「保存/导出 ▸ 导出为 PureRef (.pur)」把当前画布（含未保存改动）写成原生 PureRef 2.x `.pur`，落 `收件箱/<画布名>.pur`（重名 `_1`、`_2`…）；图片嵌入并去重，文本/笔记链接/代码节点/分组标签转为笔记，分组保留为 PureRef 群组，连线转为矢量笔迹；读不到的图片跳过并在提示里报告数量；详见 [导出 PureRef](#导出-pureref) |
 | 打印 | 自有打印设置（纸张 A4/A3/A5/Letter/Legal、方向、页边距、字号、包含属性/标签/反链）+ 按实际纸张与边距分页的预览 + 选项逐项记忆与恢复默认 → 打印窗口等图片加载完再 `print()` |
@@ -199,7 +199,7 @@ Markdown 笔记有**阅读 / 文档 / 源码**三态。阅读是现有 `NoteView
 - 光标所在行显示原始 Markdown 标记，其它行隐藏标记并应用上述排版；多行选区覆盖到的行全部显示源码。
 - 工具条：标题下拉（正文/H1–H6，使用与知识库其它面板一致的 `kit` 自定义下拉而非系统原生列表）、加粗、斜体、删除线、行内代码、链接、双链、无序列表、有序列表、任务列表、引用、代码块、表格、图片、撤销、重做；每个按钮有 `title` 与 `aria-label`。标题下拉固定在左侧，格式按钮区在窄主栏/窄屏横向滚动，不遮挡内容、不产生页面横向溢出。
 - 查找替换使用 CodeMirror 搜索面板（中文/英文文案跟随界面语言）；`Ctrl/Cmd+F` 只在编辑器内打开，`Esc` 关闭，不触发页面全文搜索。
-- 图片插入复用源码编辑器的三选一对话框：粘贴/拖入图片或点工具条「图片」→ 普通附件/新建画布/已有画布；附件写入 `writeAsset` 后插入 `![[…]]`，画布方式插入 `![alt](https://pur.studio/…)`。
+- 图片插入复用源码编辑器的三选一对话框：粘贴/拖入图片或点工具条「图片」→ 普通附件/新建画布/已有画布；普通附件写入 `writeAsset` 后插入 `![[…]]`，画布方式把图片存入 vault 根目录 `附件/` 并插入 `![alt](https://pur.studio/…)`。
 - 构建：新增 `lib/client.editor.js` chunk（`tsdown.config.ts` 的 `chunkBundle`）；主包 `editor/live/lazy.tsx` 通过 `__OV_REQUIRE__.async('./client.editor.js')` 懒加载，主包不静态引入 CodeMirror。依赖在插件 `package.json`/`pnpm-lock.yaml`（`@codemirror/commands`、`lang-markdown`、`language`、`search`、`state`、`view`，版本区间与 `packages/client/ui-code-viewer` 对齐）。
 
 ### 首版限制与可编辑降级
@@ -240,7 +240,7 @@ Markdown 笔记有**阅读 / 文档 / 源码**三态。阅读是现有 `NoteView
 | `F` / `0` / `+` / `-` | 适应视图 / 100% / 放大 / 缩小 |
 | `Ctrl+S` | 立即保存（自动保存默认关闭） |
 | 右键 | 画布菜单：新建、导入（含「粘贴剪贴板图片」）、保存/导出、适应视图、弹出独立窗口；在独立窗口里该位置变为「合并到主窗口」，Windows 下还会出现「启动系统置顶 / 取消系统置顶」 |
-| 图片导入 | 一次可选多张，按各自原始宽高比建卡并自动网格排列；粘贴图片/图片 URL 也按原比例 |
+| 图片导入 | 一次可选多张，按各自原始宽高比建卡并自动网格排列；粘贴图片/图片 URL 也按原比例；图片与缩略图直接存入 vault 根目录 `附件/` |
 | 单图导出 | 选中图片后「保存/导出 ▸ 导出为 PNG/JPG」只导出所选图片；多选时逐张写成 名称-1.png、名称-2.png |
 | PureRef 导出 | 右键「保存/导出 ▸ 导出为 PureRef (.pur)」把当前画布状态写成原生 `.pur` 到 `收件箱/<画布名>.pur`，重名自动加 `_1`、`_2`…；不弹命名框。图片以原始字节嵌入；文本/笔记链接/代码节点/分组标签转为笔记；分组为 PureRef 群组；连线为矢量笔迹；仅选中一部分时不导出选区。需要 DSH Host 的 Node 内置 SQLite；Obsidian 适配器不提供该入口 |
 | 右栏 | 画布打开时工作区右栏显示「选中 / 画板 / 图片」检查器：选中属性与操作、分组/卡片大纲（搜索、折叠、定位）、图片素材缩略图列表；点击项会选中并聚焦画布元素。重命名与复制图片操作见下两行 |
@@ -248,7 +248,15 @@ Markdown 笔记有**阅读 / 文档 / 源码**三态。阅读是现有 `NoteView
 | 复制图片 | 选中图片后按 `Ctrl+C`、右键「复制」，或点检查器「复制图片」，把图片以 PNG 写入系统剪贴板，可直接粘贴到对话、笔记或其他应用；画布内 `Ctrl+V` 仍优先使用内部元素剪贴板。浏览器未授权或写入失败时给出提示，画布内复制不受影响 |
 | 在右侧打开 | 选中图片或笔记链接后右键「打开 ▸ 在右侧打开」把图片/笔记预览开在画布右栏，不拆主区域；预览只提供返回与缩放图片 |
 | 弹出独立窗口 | 独立窗口与原画布共享实时文档：新增/删除/编辑元素即时同步，新开的窗口通过握手取得尚未保存的最新状态，保存后另一窗口立即拿到新版本且不误报冲突。独立窗口的右键菜单提供「合并到主窗口」（把主窗口切回前台并关闭独立窗口）以及 Windows 下的「启动系统置顶 / 取消系统置顶」（由 Host 对当前前台的独立窗口设置系统置顶） |
-| 链接导入 | 拖入/粘贴图片 URL、网页链接、带 `<img>` 的 HTML，或经「导入网络数据/链接」：Host 先取图（页面 Open Graph/Twitter/JSON-LD）再存为画布资产，绕过热链/CORS；取不到或页面无图时回退为网页链接卡，不插入裸远程图卡。Host 出站支持 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`，Windows 下环境变量未设置时自动读取系统代理 |
+| 链接导入 | 拖入/粘贴图片 URL、网页链接、带 `<img>` 的 HTML，或经「导入网络数据/链接」：Host 先取图（页面 Open Graph/Twitter/JSON-LD）再存入 vault 根目录 `附件/`，绕过热链/CORS；取不到或页面无图时回退为网页链接卡，不插入裸远程图卡。Host 出站支持 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`，Windows 下环境变量未设置时自动读取系统代理 |
+
+### 图片存储与旧文档迁移
+
+- 画布图片与缩略图直接写入 vault 根目录 `附件/`，文件名为 `<sha256 前 8 位>-<源文件名>`（如 `附件/1a2b3c4d-参考.jpg`）；元素的 `original` / `thumb` 保存这个 vault 相对路径，Obsidian 可以直接打开，也随笔记一起备份、同步与版本管理。
+- 相同字节且同名复用同一文件；8 位哈希前缀相同但内容不同时追加 `-2`、`-3`；非法文件名字符替换为 `_`。只接受 PNG/JPG/GIF/WebP/SVG/BMP/AVIF/ICO/TIFF 等图片格式，扩展名优先按字节魔数识别，名称扩展名只作兜底。
+- 新图片的粘贴、拖入、文件选择、`.pur` 导入与远程抓取统一经 `pur/store-image`、`pur/import`、`pur/fetch-image` 写 `附件/` 并返回 vault 路径；插件 `.data/images/` 不再接收新文件。旧 `.data/images/` 与 `pur/asset` 读取路由保留兼容，迁移后不自动删除旧文件，确认无需回退后可手动清理。
+- 旧文档迁移：命令面板 →「迁移画布图片到 vault 附件/（内联图与旧资产）」或 `POST /obsidian/api/pur/externalize`。一次迁移内联 `dataURL`（含 `thumb`）与 `pur-asset:` 原图/缩略图，写回前备份 `<画布>.PurStudio.bak`（已有 `.bak` 时依次 `.bak2`、`.bak3`…）；无改动不写盘不备份，重复执行幂等；读不到的旧资产保留原引用并在返回 `unresolved` 中计数。`pur-asset:` 资产迁移后文件名保留原资产 id（如 `附件/1a2b3c4d-0123456789abcdef.png`），旧笔记里的 `pur-asset:` 引用仍能解析。
+- 旧笔记 `https://pur.studio/<画布>/<图名>` 兼容：解析图片时同时匹配当前带哈希前缀的文件名、迁移前的源文件名与旧 `pur-asset:` 引用（`.jpeg`/`.jpg`、`.tif`/`.tiff` 扩展名差异也按同一图片匹配）；反向「打开关联笔记」也按这些名称查找，迁移后笔记无需改写链接。
 
 ### 导入 PureRef
 
@@ -268,7 +276,7 @@ Markdown 笔记有**阅读 / 文档 / 源码**三态。阅读是现有 `NoteView
 
 | 画布元素 | PureRef 中的结果 |
 |---|---|
-| 图片卡片 | 嵌入图片（`source_type=1`，原始编码字节；相同字节自动复用一个 images 行）；显示尺寸、旋转、镜像、透明度和锁定状态保留；重命名后的图片标题以透明标签笔记放在卡片上方；字节来源依次为内联 `data:`、`pur-asset:`、画布相对/vault 路径、公共 `http(s)` URL（经 Host 代理下载）。PNG/JPG/GIF/BMP/WebP/TIFF/ICO/SVG/AVIF 均已实测可被 PureRef 渲染；读不到或格式无法识别的图片跳过 |
+| 图片卡片 | 嵌入图片（`source_type=1`，原始编码字节；相同字节自动复用一个 images 行）；显示尺寸、旋转、镜像、透明度和锁定状态保留；重命名后的图片标题以透明标签笔记放在卡片上方；字节来源依次为内联 `data:`、`pur-asset:`（旧资产，只读兼容）、vault 路径（新图片位于 `附件/`）、公共 `http(s)` URL（经 Host 代理下载）。PNG/JPG/GIF/BMP/WebP/TIFF/ICO/SVG/AVIF 均已实测可被 PureRef 渲染；读不到或格式无法识别的图片跳过 |
 | 文本卡片 | 富文本笔记：标题（加粗首行）与正文转为 HTML；字体、字号、文字颜色、背景色与 `bgOpacity`、旋转、透明度保留；固定尺寸取卡片宽高，文字超出时 PureRef 会自动增高 |
 | 笔记链接卡片 | 笔记：紫色背景、白色标题（卡片首行）、目标路径与可选备注；固定尺寸取卡片宽高 |
 | 代码节点 | 笔记：标题、输入/输出引脚标签摘要和代码正文（等宽）；运行时状态与引脚圆点不导出 |
@@ -308,7 +316,7 @@ Markdown 笔记有**阅读 / 文档 / 源码**三态。阅读是现有 `NoteView
 | 允许运行代码 | 开 | 关闭后宿主拒绝 `pur/run-code`（403），画布提示已关闭 |
 | 自动保存 | 关 | 打开后按间隔自动写盘；关闭时用 Ctrl+S 或「另存为」 |
 | 自动保存间隔 | 1 分钟 | 每隔多少分钟自动写盘（1–60） |
-| 大画布提示阈值 | 4MB | 内联图片超过该体积时提示外部化 |
+| 大画布提示阈值 | 4MB | 内联图片超过该体积时提示迁移到 vault `附件/` |
 | 显示网格 | 开 | 新画布是否绘制网格 |
 | 网格透明度 | 1 | 网格线透明度（0–1），只影响网格线 |
 | 吸附对齐 | 开 | 拖动时吸附到相邻卡片的边缘与中心 |
@@ -384,6 +392,7 @@ DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:canvas-dialog
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:document-editor
 DSH_E2E_URL='http://127.0.0.1:3080/?token=...' npm run test:e2e:markdown-import
 DSH_E2E_URL='http://127.0.0.1:3347/?token=...' npm run test:e2e:pur-export
+DSH_E2E_URL='http://127.0.0.1:3348/?token=...' npm run test:e2e:pur-attachments
 DSH_E2E_URL='http://127.0.0.1:3345/?token=...' npm run test:e2e:add-to-chat
 DSH_E2E_INSERT=1 DSH_E2E_URL='http://127.0.0.1:3345/?token=...' npm run test:e2e:add-to-chat
 ```
@@ -397,6 +406,8 @@ DSH_E2E_INSERT=1 DSH_E2E_URL='http://127.0.0.1:3345/?token=...' npm run test:e2e
 `test:e2e:document-editor`（`scripts/e2e-document-editor.mjs`）面向隔离测试 Host：通过 API 临时创建唯一 `zz-e2e-document-editor-*.md` 并在 `finally` 删除且校验文件已消失（不触碰已有笔记与真实 vault）。覆盖：阅读视图「编辑」「源码」入口与源码编辑器「文档」入口、`client.editor.js` 只请求一次、工具条 15 项与自定义标题下拉（无原生 `<select>`；展开 7 项并可用 `Esc` 关闭）、文档预览（标题/粗体/行内代码/任务复选框/表格/代码块/分隔线/注释/frontmatter 属性块/内联与 vault 图片/未解析双链）、选段右键菜单含「将选段添加到对话…」、任务切换写回 `[x]`、表格点击进入源码再恢复、工具条加粗 + `Ctrl+S` 写盘与读回、查找替换与 `Esc`、文档 `Ctrl+E` 回阅读、阅读 `Ctrl+E` 进文档、文档↔源码↔文档往返且源码未保存草稿先刷写、源码「文档」按钮、命令面板「文档」与旧「编辑」命令、文档模式外部改写后 `Ctrl+S` 出现 409 冲突条并经「覆盖保存」保留本地草稿、截断文件（mock `file` 路由 `truncated: true`）回退只读预览并显示提示而不进入文档模式、窄主栏格式按钮区横向滚动与页面无横向溢出；截图输出 `.artifacts/e2e/document-*.png`。
 
 `test:e2e:pur-export`（`scripts/e2e-pur-export.mjs`）面向**隔离测试 Host**（会写入并删除临时文件，不要在真实 vault 上运行）：通过 `bridge/write-binary`/`bridge/write-text` 造一个唯一 `zz-e2e-pur-export-*` 画布（含分组、附件图片、文本、笔记链接与连线）、一张附件图片和一个 `.txt`；先切换「只看笔记与画布」断言画布与 Markdown 保留、`.txt` 与附件图片隐藏，再在画布右键菜单走「保存/导出 ▸ 导出为 PureRef (.pur)」，断言导出提示、文件写在 `收件箱/<画布名>.pur`、文件带 PureRef 2.1 头与位移 SQLite 头、Host 的 `pur/import` 能按真实布局读回；在 `finally` 删除画布、图片、文本与导出文件，并把导出的 `.pur` 另存 `.artifacts/e2e/pur-export-sample.pur` 供 PureRef 实测；截图 `pur-export-filter-notes-canvases.png`、`pur-export-menu.png`、`pur-export-exported.png`。
+
+`test:e2e:pur-attachments`（`scripts/e2e-pur-attachments.mjs`）面向**隔离测试 Host**（会写入并删除临时文件，不要在真实 vault 上运行）：调用 `pur/store-image` 断言新图落 `附件/<sha256前8位>-<名>.<ext>`、同图复用、`asset` 路由可读且不写插件 `.data/images`；造一个含内联 `dataURL`/`thumb`、可选 `pur-asset:` 旧资产（通过 `DSH_E2E_LEGACY_ASSETS_DIR` 指向隔离插件副本的 `.data/images`）的画布与引用旧文件名的笔记，调用 `pur/externalize` 断言备份、改写、字节一致与幂等；再验证旧 `pur.studio` 笔记引用、`pur/embedders` 关联笔记、`pur/export-puref` 导出并经 `pur/import` 导入后图片仍落 `附件/`；`finally` 删除创建的画布、笔记、导出、所有附件与旧资产夹具；截图 `pur-attachments-canvas.png`。
 
 导出器实测：单测 `tests/pur-export.test.ts`（容器头/校验和/PRAGMA、卡片/图片/群组/连线映射、笔迹字节结构、回读导入、图片解析来源、命名与去重、空画布）与 `tests/explorer-model.test.ts`（过滤器只保留 Markdown 与画布）；`scripts/e2e-pur-export.mjs` 在隔离 3347 host 通过；对真实 UI 导出的 `.artifacts/e2e/pur-export-sample.pur` 用 PureRef 2.1.3 CLI `load` + `exportScene` 成功渲染（`.artifacts/e2e/pur-export-sample-puref.png`），另有多种图片格式与嵌套群组/连线/标签的样本渲染核对。
 
@@ -418,7 +429,7 @@ node --experimental-strip-types scripts/pur-large-doc-bench.mjs '<url>' --elemen
 
 本机基线（59MB / 300 图）：读取 1587ms、解析 32ms、序列化 46ms、写回 523ms。
 
-真实样本参考：117.8MB 画布（523 张内联图）打开约 3.2s、保存约 1.65s；执行「外部化画布图片」后文档降到 **127KB**、读取 **15ms**，图片改存到 `.data/images`（内容寻址）。所以遇到大画布优先外部化，压测用来盯住不回归。
+真实样本参考：117.8MB 画布（523 张内联图）打开约 3.2s、保存约 1.65s；执行「迁移画布图片到 vault 附件/」后文档降到 **127KB**、读取 **15ms**，图片改存到 vault `附件/`（内容寻址；旧 `.data/images` 仅保留读取兼容）。所以遇到大画布优先迁移，压测用来盯住不回归。
 
 ## 期望用例（expected）
 

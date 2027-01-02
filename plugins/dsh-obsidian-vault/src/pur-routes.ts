@@ -13,7 +13,8 @@ import { VaultFiles } from './vault/files.ts'
 import { resolvePurImage } from './vault/pur-image.ts'
 import { importNativePur, importZipPur, isZipPur, pictureSize } from './vault/pur-import.ts'
 import { fetchRemoteImage, isPublicRemoteUrl } from './vault/remote-image.ts'
-import { PUR_ASSET_SCHEME, readPurImage, storePurBytes, storePurImage } from './vault/pur-store.ts'
+import { readPurImage } from './vault/pur-store.ts'
+import { storeVaultBytes, storeVaultDataUrl } from './vault/pur-attachments.ts'
 import { findEmbeddingNotes } from './vault/pur-embedders.ts'
 import { externalizeCanvas } from './vault/pur-externalize.ts'
 import { exportPurefToVault } from './vault/pur-export.ts'
@@ -97,10 +98,23 @@ export async function servePurRoute(
       }
       const root = registry.active()?.path ?? registry.vault.status().root
       const files = new VaultFiles(root)
-      const result = await externalizeCanvas(PUR_ASSETS_FOLDER, {
-        readText: candidate => files.readText(candidate).catch(() => undefined),
-        writeText: (candidate, text) => files.writeText(candidate, text),
-      }, path)
+      let result: Awaited<ReturnType<typeof externalizeCanvas>>
+      try {
+        result = await externalizeCanvas({
+          store: (name, bytes) => storeVaultBytes(files, name, bytes),
+          readLegacyAsset: id => readPurImage(PUR_ASSETS_FOLDER, id),
+        }, {
+          readText: candidate => files.readText(candidate).catch(() => undefined),
+          writeText: (candidate, text) => files.writeText(candidate, text),
+          exists: candidate => files.exists(candidate),
+        }, path)
+      } catch (error) {
+        if (error instanceof Error && error.name === 'PurDocumentError') {
+          send(response, 400, { error: 'canvas document is not valid', path })
+          return true
+        }
+        throw error
+      }
       if (result === undefined) {
         send(response, 404, { error: 'canvas not found', path })
         return true
@@ -124,14 +138,15 @@ export async function servePurRoute(
         send(response, 502, { error: 'no image found at the URL' })
         return true
       }
-      const id = await storePurBytes(PUR_ASSETS_FOLDER, image.name, image.bytes)
-      if (id === undefined) {
+      const root = registry.active()?.path ?? registry.vault.status().root
+      const ref = await storeVaultBytes(new VaultFiles(root), image.name, image.bytes)
+      if (ref === undefined) {
         send(response, 400, { error: 'could not store the image' })
         return true
       }
       const size = pictureSize(image.bytes)
       send(response, 200, {
-        ref: `${PUR_ASSET_SCHEME}${id}`,
+        ref,
         ...(size === undefined ? {} : { width: size.width, height: size.height }),
       })
       return true
@@ -144,12 +159,13 @@ export async function servePurRoute(
         send(response, 400, { error: 'dataUrl is required' })
         return true
       }
-      const id = await storePurImage(PUR_ASSETS_FOLDER, name, dataUrl)
-      if (id === undefined) {
+      const root = registry.active()?.path ?? registry.vault.status().root
+      const ref = await storeVaultDataUrl(new VaultFiles(root), name, dataUrl)
+      if (ref === undefined) {
         send(response, 400, { error: 'unsupported data URL' })
         return true
       }
-      send(response, 200, { id, ref: `${PUR_ASSET_SCHEME}${id}` })
+      send(response, 200, { id: ref, ref })
       return true
     }
     case 'pur/asset': {
@@ -199,9 +215,10 @@ export async function servePurRoute(
         return true
       }
       const bytes = Buffer.from(data, 'base64')
+      const root = registry.active()?.path ?? registry.vault.status().root
+      const files = new VaultFiles(root)
       const store = async (entryName: string, entryBytes: Uint8Array): Promise<string | undefined> => {
-        const id = await storePurBytes(PUR_ASSETS_FOLDER, entryName, entryBytes)
-        return id === undefined ? undefined : `${PUR_ASSET_SCHEME}${id}`
+        return storeVaultBytes(files, entryName, entryBytes)
       }
       if (!isZipPur(bytes)) {
         // The native container stores each picture as a length-prefixed PNG or

@@ -40,7 +40,7 @@ interface ImportedPlacement {
 /** One picture placed on the canvas. */
 export interface ImportedImage extends ImportedPlacement {
   readonly type: 'image'
-  /** `pur-asset:<id>` reference after the picture was stored. */
+  /** Stored reference returned by the caller's store callback. */
   readonly ref: string
 }
 
@@ -95,7 +95,7 @@ export function isZipPur(bytes: Uint8Array): boolean {
 /**
  * Import a ZIP-form `.pur` document.
  * @param bytes - file contents.
- * @param store - callback storing one picture and returning its `pur-asset:` ref.
+ * @param store - callback storing one picture and returning its reference.
  * @returns the elements and any tags the reader skipped.
  */
 export async function importZipPur(
@@ -353,7 +353,7 @@ function pngLengthAt(bytes: Uint8Array, start: number): number | undefined {
  * coordinates live in a serialised Qt structure this reader does not decode, so
  * the layout is approximate and the caller is told so.
  * @param bytes - native `.pur` contents.
- * @param store - callback storing one picture and returning its `pur-asset:` ref.
+ * @param store - callback storing one picture and returning its reference.
  * @returns the elements and the count of pictures that could not be stored.
  */
 /** Width or height read from a picture header. */
