@@ -80,6 +80,8 @@ export function AssetView({ t, path, onMenu }: AssetViewProps): JSX.Element {
           type="button"
           className={css.item}
           onClick={() => {
+            scaleRef.current = 1
+            offsetRef.current = { x: 0, y: 0 }
             setScale(1)
             setOffset({ x: 0, y: 0 })
           }}
@@ -93,12 +95,14 @@ export function AssetView({ t, path, onMenu }: AssetViewProps): JSX.Element {
         style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'grab' }}
         onWheel={onWheel}
         onMouseDown={(event) => {
-          dragRef.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y }
+          dragRef.current = { x: event.clientX, y: event.clientY, ox: offsetRef.current.x, oy: offsetRef.current.y }
         }}
         onMouseMove={(event) => {
           const drag = dragRef.current
           if (drag === null) return
-          setOffset({ x: drag.ox + (event.clientX - drag.x), y: drag.oy + (event.clientY - drag.y) })
+          const next = { x: drag.ox + (event.clientX - drag.x), y: drag.oy + (event.clientY - drag.y) }
+          offsetRef.current = next
+          setOffset(next)
         }}
         onMouseUp={() => {
           dragRef.current = null
