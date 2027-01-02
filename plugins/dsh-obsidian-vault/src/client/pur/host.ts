@@ -165,11 +165,11 @@ async function insertPickedImages(deps: PurMenuHostDeps, at: { x: number; y: num
     const dataURL = await fileToDataURL(file)
     const pixels = await imagePixelSize(dataURL)
     const size = imageCardSize(pixels ?? { w: 0, h: 0 })
-    const path = await storeImage(file.name, dataURL).catch(() => '')
+    const path = await storeImage(file.name, dataURL, deps.path).catch(() => '')
     // Store a small copy too: a zoomed-out board draws it instead of decoding
     // the full picture for a few dozen pixels.
     const thumbData = await thumbnailOf(dataURL).catch(() => null)
-    const thumbStored = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData).catch(() => '')
+    const thumbStored = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData, deps.path).catch(() => '')
     prepared.push({
       path,
       dataURL,
@@ -241,7 +241,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
         if (file === null) return
         const bytes = new Uint8Array(await file.arrayBuffer())
         const data = toBase64(bytes)
-        const result = await importPurFile(file.name, data)
+        const result = await importPurFile(file.name, data, d.path)
         // A container this reader cannot decode must say so; an empty insert would
         // look like the click did nothing.
         if (result.elements.length === 0) {
@@ -249,7 +249,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
           return
         }
         const placed = result.elements.map((element, index) => toCanvasElement(element, `imported-${index}`, at.x, at.y))
-        await addImportedThumbnails(placed)
+        await addImportedThumbnails(placed, d.path)
         insertElements(d, placed)
         const template = result.approximate ? 'pur.importedApprox' : 'pur.importedCount'
         d.notice(d.t(template).replace('{count}', String(result.elements.length)))
@@ -260,18 +260,18 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
       const d = deps()
       const bytes = new Uint8Array(await file.arrayBuffer())
       const data = toBase64(bytes)
-      const result = await importPurFile(file.name, data).catch(() => null)
-      if (result === null || result.elements.length === 0) {
-        d.notice(d.t('pur.importFailed'))
-        return
-      }
       const suggested = `${file.name.replace(/\.purz?$/i, '')}.purstudio`
       const name = await d.promptText(d.t('pur.newCanvasName'), suggested)
       if (name === null || name.trim() === '') return
       const folder = d.path.includes('/') ? d.path.slice(0, d.path.lastIndexOf('/')) : ''
       const target = folder === '' ? name.trim() : `${folder}/${name.trim()}`
+      const result = await importPurFile(file.name, data, target).catch(() => null)
+      if (result === null || result.elements.length === 0) {
+        d.notice(d.t('pur.importFailed'))
+        return
+      }
       const placedElements = result.elements.map((element, index) => toCanvasElement(element, `imported-${index}`, 0, 0))
-      await addImportedThumbnails(placedElements)
+      await addImportedThumbnails(placedElements, target)
       const document = {
         // Groups keep their nesting, so an imported board matches the source layer tree.
         elements: placedElements,
@@ -314,6 +314,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
           webLinkCard: d.labels.controller.webLinkCard,
           resolveNote: resolveNoteLink,
           run: d.run,
+          canvas: d.path,
         })
       })
     },

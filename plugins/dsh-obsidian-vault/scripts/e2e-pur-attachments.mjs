@@ -1,5 +1,6 @@
 /**
- * Browser/API E2E for canvas pictures stored in the vault's `附件/` folder.
+ * Browser/API E2E for canvas pictures stored in the vault's
+ * `附件/<canvas-name>/` folders.
  * Run it against an isolated test host and vault: it stores a picture through
  * `pur/store-image`, migrates a seeded inline/legacy canvas through
  * `pur/externalize`, checks old note references, `pur/import`, and removes
@@ -35,20 +36,21 @@ const DATA_URL = `data:image/png;base64,${PNG_BASE64}`
 const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
 const base = `zz-e2e-pur-attach-${stamp}`
 const canvasPath = `Pur画布/${base}.PurStudio`
+const canvasFolder = `附件/${base}`
 const notePath = `${base}.md`
 const exportedPath = `收件箱/${base}.pur`
 const storedName = `${base}.png`
-const storedRef = `附件/${PNG_HASH8}-${storedName}`
+const storedRef = `${canvasFolder}/${PNG_HASH8}-${storedName}`
 const sourceName = 'source-name.png'
-const migratedRef = `附件/${PNG_HASH8}-${sourceName}`
-const thumbRef = `附件/${PNG_HASH8}-source-name-thumb.png`
+const migratedRef = `${canvasFolder}/${PNG_HASH8}-${sourceName}`
+const thumbRef = `${canvasFolder}/${PNG_HASH8}-source-name-thumb.png`
 
 const legacyAssetsDir = process.env.DSH_E2E_LEGACY_ASSETS_DIR ?? ''
 let legacyId = ''
 let legacyRef = ''
 if (legacyAssetsDir !== '') {
   legacyId = `${createHash('sha256').update(PNG_BYTES).digest('hex').slice(0, 16)}.png`
-  legacyRef = `附件/${PNG_HASH8}-${legacyId}`
+  legacyRef = `${canvasFolder}/${PNG_HASH8}-${legacyId}`
   await mkdir(legacyAssetsDir, { recursive: true })
   await writeFile(join(legacyAssetsDir, legacyId), PNG_BYTES)
 }
@@ -195,15 +197,15 @@ function imageElements(elements) {
 try {
   await openVault()
 
-  // 1. New pictures land directly in the vault's 附件/ folder.
+  // 1. New pictures land directly in the vault's 附件/<canvas-name>/ folder.
   const beforeLegacyFiles = legacyAssetsDir === '' ? undefined : await readdir(legacyAssetsDir)
-  const stored = await postJson('pur/store-image', { name: storedName, dataUrl: DATA_URL })
+  const stored = await postJson('pur/store-image', { name: storedName, dataUrl: DATA_URL, canvas: canvasPath })
   assert.equal(stored.status, 200, `store-image failed: ${JSON.stringify(stored.body)}`)
   assert.equal(stored.body.ref, storedRef, `unexpected store-image ref: ${JSON.stringify(stored.body)}`)
   assert.equal(stored.body.id, storedRef)
-  assert.match(stored.body.ref, /^附件\/[0-9a-f]{8}-/, 'new picture did not land under 附件/')
+  assert.match(stored.body.ref, /^附件\/.+\/[0-9a-f]{8}-/, 'new picture did not land under 附件/<canvas>/')
   await assertVaultBytes(storedRef)
-  const storedAgain = await postJson('pur/store-image', { name: storedName, dataUrl: DATA_URL })
+  const storedAgain = await postJson('pur/store-image', { name: storedName, dataUrl: DATA_URL, canvas: canvasPath })
   assert.equal(storedAgain.status, 200)
   assert.equal(storedAgain.body.ref, storedRef, 'the same picture should reuse one attachment')
   if (beforeLegacyFiles !== undefined) {
@@ -231,7 +233,7 @@ try {
   await waitForIndexed(notePath)
   await waitForIndexed(canvasPath)
 
-  // 3. Migrate inline base64 and legacy pur-asset references into 附件/.
+  // 3. Migrate inline base64 and legacy pur-asset references into 附件/<canvas>/.
   const migrated = await postJson('pur/externalize', { path: canvasPath })
   assert.equal(migrated.status, 200, `externalize failed: ${JSON.stringify(migrated.body)}`)
   assert.equal(migrated.body.replaced, legacyId === '' ? 2 : 3, `unexpected replaced: ${JSON.stringify(migrated.body)}`)
@@ -251,9 +253,9 @@ try {
   assert.equal(images[1].original, migratedRef)
   assert.equal(images[0].dataURL, undefined)
   for (const image of images) {
-    assert.ok(String(image.original).startsWith('附件/'), `reference not a vault path: ${image.original}`)
+    assert.ok(String(image.original).startsWith(`${canvasFolder}/`), `reference not in the canvas folder: ${image.original}`)
     assert.ok(!String(image.original).startsWith('pur-asset:'), 'legacy reference survived migration')
-    if (image.thumb !== undefined) assert.ok(String(image.thumb).startsWith('附件/'), `thumb not a vault path: ${image.thumb}`)
+    if (image.thumb !== undefined) assert.ok(String(image.thumb).startsWith(`${canvasFolder}/`), `thumb not in the canvas folder: ${image.thumb}`)
   }
   await assertVaultBytes(migratedRef)
   await assertVaultBytes(thumbRef)
@@ -348,6 +350,13 @@ try {
       body: JSON.stringify({ path }),
     }).catch(() => undefined)
   }
+  // Remove the canvas attachment folder (with any leftover files) through the
+  // vault delete route, which moves it to `.trash` on the isolated host.
+  await api('delete', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: canvasFolder }),
+  }).catch(() => undefined)
   if (legacyAssetsDir !== '' && legacyId !== '') {
     await unlink(join(legacyAssetsDir, legacyId)).catch(() => undefined)
   }

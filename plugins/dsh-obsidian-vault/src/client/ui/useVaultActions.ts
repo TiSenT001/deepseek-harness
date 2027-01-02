@@ -6,12 +6,13 @@
  */
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import {
-  createFolder as apiCreateFolder, createNote as apiCreateNote, deleteEntry, moveEntry, renameEntry,
+  createFolder as apiCreateFolder, createNote as apiCreateNote, deleteEntry, fetchStatus, moveEntry, renameEntry,
 } from '../api.ts'
 import type { ConversationContentRequest } from '../dsh/types.ts'
 import type { Translate } from '../i18n.ts'
 import type { RailId } from './kit/index.ts'
 import { requestMarkdownImport } from './markdown-import.ts'
+import { moveDestination, normalizeMoveTarget } from './move-target.ts'
 import type { MenuActions } from './menu/types.ts'
 import type { SplitDirection } from './panes.ts'
 import { remapPath, removePath, type TabsState } from './tabs.ts'
@@ -61,6 +62,8 @@ export interface VaultActionInput {
   readonly addToOtherConversation: (request: ConversationContentRequest) => void
   /** DSH conversation availability facts for the context-menu entries. */
   readonly conversationMenu?: { readonly direct: boolean; readonly hasCurrent: boolean }
+  /** Active vault root; absent reads it from the status route before prompting. */
+  readonly vaultRoot?: string
 }
 
 const failMessage = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause)
@@ -76,7 +79,7 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
     splitPane, closePane,
     setView, setTreeOpen, setRailOpen, setRail, setFilter, openQuickSwitcher, newTabPending, collapseRef,
     toggleBookmark, askText, askConfirm, addEmptyTab, openHistory, openMerge, openSplit,
-    addToConversation, addToOtherConversation, conversationMenu,
+    addToConversation, addToOtherConversation, conversationMenu, vaultRoot,
   } = input
   const conversationDirect = conversationMenu?.direct
   const conversationHasCurrent = conversationMenu?.hasCurrent
@@ -144,15 +147,52 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
     const move = (paths: readonly string[], folder: string): void => {
       const targets = withoutNested(paths)
       run(targets.reduce<Promise<unknown>>((chain, path) => chain.then(() => {
-        const name = path.slice(path.lastIndexOf('/') + 1)
-        const dest = folder.length === 0 ? name : `${folder}/${name}`
+        const destination = moveDestination(path, folder)
         // Dropping into the current folder is a no-op; a folder can never move
         // into its own descendant.
-        if (dest === path || dest.startsWith(`${path}/`)) return undefined
-        return moveEntry(path, dest).then((result) => {
+        if (destination.kind !== 'move') return undefined
+        return moveEntry(path, destination.destination).then((result) => {
           mapTabs(previous => remapPath(previous, path, result.moved))
         })
       }), Promise.resolve()).then(() => reload()))
+    }
+
+    const promptMove = (paths: readonly string[], initial?: string): void => {
+      const targets = withoutNested(paths)
+      if (targets.length === 0) return
+      const root = vaultRoot === undefined
+        ? fetchStatus().then(status => status.root, () => '')
+        : Promise.resolve(vaultRoot)
+      void root
+        .then(async (activeRoot) => {
+          const answer = await askText(t('moveTargetPrompt'), initial ?? '')
+          if (answer === null) return
+          const target = normalizeMoveTarget(answer, activeRoot)
+          if (target.kind === 'error') {
+            setError(t('moveOutsideVault'))
+            return
+          }
+          const moves = targets
+            .map(path => ({ path, destination: moveDestination(path, target.folder) }))
+          if (moves.some(entry => entry.destination.kind === 'error')) {
+            setError(t('moveIntoItself'))
+            return
+          }
+          const pending: Array<{ readonly path: string; readonly destination: string }> = []
+          for (const entry of moves) {
+            if (entry.destination.kind === 'move') pending.push({ path: entry.path, destination: entry.destination.destination })
+          }
+          if (pending.length === 0) return
+          // A folder the user typed that does not exist yet is created on
+          // demand; the Host's recursive mkdir also creates missing parents.
+          if (target.folder.length > 0) await apiCreateFolder(target.folder)
+          await pending.reduce<Promise<unknown>>((chain, entry) => chain.then(() =>
+            moveEntry(entry.path, entry.destination).then((result) => {
+              mapTabs(previous => remapPath(previous, entry.path, result.moved))
+            })), Promise.resolve())
+          await reload()
+        })
+        .catch((cause: unknown) => setError(failMessage(cause)))
     }
 
     const copy = (text: string): void => {
@@ -178,6 +218,7 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
       rename,
       remove,
       move,
+      promptMove,
       copy,
       copyPaths: paths => copy(paths.join('\n')),
       newTab: addEmptyTab,
@@ -210,8 +251,9 @@ export function useVaultActions(input: VaultActionInput): MenuActions {
   }, [
     addEmptyTab, collapseRef, closeAllTabs, closeOthers, closeTab, createTarget, mapTabs, newTabPending, openPath,
     openQuickSwitcher, pinTab, reload, setError, setFilter, setRail, setRailOpen,
-    setTreeOpen, setView, splitPane, closePane, t, toggleBookmark,
+    setTreeOpen, setView, splitPane, closePane, t, toggleBookmark, askText, askConfirm,
     addToConversation, addToOtherConversation, conversationDirect, conversationHasCurrent,
+    vaultRoot,
   ])
 }
 

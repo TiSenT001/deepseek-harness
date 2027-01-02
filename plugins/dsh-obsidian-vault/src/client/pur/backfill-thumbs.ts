@@ -63,11 +63,13 @@ export function cardsNeedingThumbnails(
  * Generate and store a thumbnail for every card that lacks one.
  * @param controller - the canvas controller.
  * @param onProgress - called with the number of cards handled so far.
+ * @param canvas - vault-relative canvas path owning the thumbnails; omitted uses the `附件/` root.
  * @returns how many cards were updated, skipped and failed.
  */
 export async function backfillThumbnails(
   controller: PurController,
   onProgress?: (done: number, total: number) => void,
+  canvas?: string,
 ): Promise<ThumbBackfillResult> {
   const cards = cardsNeedingThumbnails(controller.state.elements)
   let updated = 0
@@ -80,7 +82,7 @@ export async function backfillThumbnails(
       continue
     }
     const name = thumbnailFileName(`${card.element.id}.png`)
-    const ref = await storeImage(name, thumbData).catch(() => '')
+    const ref = await storeImage(name, thumbData, canvas).catch(() => '')
     if (ref === '') {
       failed += 1
       onProgress?.(index + 1, cards.length)

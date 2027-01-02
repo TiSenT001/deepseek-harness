@@ -9,6 +9,7 @@
  * @module dsh-obsidian-vault/vault/pur-image
  */
 import { attachmentSourceName, canonicalImageExtension, parseStudioDocument } from '../pur-kernel/index.ts'
+import { attachmentFolderFor } from './pur-attachments.ts'
 import { PUR_ASSET_SCHEME } from './pur-store.ts'
 import type { PurElement } from '../pur-kernel/index.ts'
 
@@ -64,7 +65,7 @@ export async function resolvePurImage(
   if (elements === undefined) return undefined
   const image = findImage(elements, file)
   if (image === undefined) return undefined
-  return await imageBytes(files, image, readAsset)
+  return await imageBytes(files, image, readAsset, attachmentFolderFor(canvas))
 }
 
 /** Read and parse one canvas document, trying the usual folders and then a name search. */
@@ -127,11 +128,19 @@ function comparableName(name: string): string {
   return `${source.slice(0, dot)}.${canonicalImageExtension(source.slice(dot + 1))}`
 }
 
-/** Decode the element's inline data URL, or read the file it points at. */
+/**
+ * Decode the element's inline data URL, or read the file it points at.
+ * @param files - root-confined reader for the active vault.
+ * @param element - the image element.
+ * @param readAsset - legacy plugin asset reader for `pur-asset:` bindings.
+ * @param canvasFolder - the canvas' own attachment folder, tried before the `附件/` root.
+ * @returns the bytes and content type, or undefined when nothing readable exists.
+ */
 async function imageBytes(
   files: PurFileReader,
   element: PurElement,
   readAsset?: (id: string) => Promise<Uint8Array | undefined>,
+  canvasFolder: string = '附件',
 ): Promise<PurImage | undefined> {
   if (element.type !== 'image') return undefined
   const inline = element.dataURL
@@ -152,13 +161,41 @@ async function imageBytes(
     if (bytes === undefined) return undefined
     return { bytes: Buffer.from(bytes), contentType: CONTENT_TYPES[extensionOf(original)] ?? 'application/octet-stream' }
   }
-  for (const candidate of [original, `Pur画布/${original}`, `Pur画布/附件/${original}`, `附件/${original}`]) {
+  const candidates = imagePathCandidates(original, canvasFolder)
+  for (const candidate of candidates) {
     const bytes = await files.readBytes(candidate)
     if (bytes !== undefined) {
       return { bytes: Buffer.from(bytes), contentType: CONTENT_TYPES[extensionOf(candidate)] ?? 'application/octet-stream' }
     }
   }
   return undefined
+}
+
+/**
+ * Vault paths tried for one image reference, most specific first. A reference
+ * stored under a canvas' own `附件/<画布名>/` folder resolves directly; a bare
+ * name or a legacy `附件/<file>` path also tries that folder, then the `附件/`
+ * root so canvases created before the per-canvas layout stay readable.
+ * @param original - element `original` path.
+ * @param canvasFolder - the canvas' attachment folder relative to the vault root.
+ * @returns candidate vault paths in resolution order.
+ */
+export function imagePathCandidates(original: string, canvasFolder: string): readonly string[] {
+  const normalized = original.replace(/\\/g, '/')
+  const base = normalized.slice(normalized.lastIndexOf('/') + 1)
+  const out: string[] = [normalized]
+  if (base.length === 0) return out
+  // A bare name, or a legacy `附件/<file>` / `Pur画布/附件/<file>` reference from
+  // before the per-canvas layout, may live in the canvas' folder or at the root.
+  if (base === normalized) {
+    out.push(`${canvasFolder}/${base}`, `Pur画布/${normalized}`, `Pur画布/附件/${normalized}`, `附件/${base}`)
+  } else if (normalized === `附件/${base}` || normalized === `Pur画布/附件/${base}`) {
+    out.push(`${canvasFolder}/${base}`, `Pur画布/附件/${base}`, `附件/${base}`)
+  } else {
+    // Any other relative path also tries the conventional attachment folders.
+    out.push(`Pur画布/${normalized}`, `Pur画布/附件/${normalized}`, `附件/${normalized}`)
+  }
+  return [...new Set(out)]
 }
 
 function extensionOf(path: string): string {

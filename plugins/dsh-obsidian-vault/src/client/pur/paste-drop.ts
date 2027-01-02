@@ -34,6 +34,8 @@ export interface PurInsertDeps {
   readonly resolveNote: (link: string) => Promise<PurNoteSummary | null>
   /** Drain controller effects into the pane's sink. */
   readonly run: (effects: readonly PurControllerEffect[]) => void
+  /** Vault-relative path of the canvas that stores the inserted pictures. */
+  readonly canvas?: string
 }
 
 /** The drop payload fields the flow reads; a DOM `DragEvent` satisfies it. */
@@ -311,7 +313,7 @@ export async function insertRemoteImageOrLink(
     if (!/^https?:\/\//i.test(url)) continue
     let remote: PurRemoteImageDto
     try {
-      remote = await fetchPurRemoteImage(url)
+      remote = await fetchPurRemoteImage(url, deps.canvas)
     } catch {
       // This candidate yielded no stored image; try the next one, then the link card.
       continue
@@ -390,11 +392,11 @@ async function insertStoredImage(
   deps: PurInsertDeps,
 ): Promise<void> {
   const dataURL = await fileToDataURL(file)
-  const path = await storeImage(file.name, dataURL).catch(() => '')
+  const path = await storeImage(file.name, dataURL, deps.canvas).catch(() => '')
   // A small copy keeps a zoomed-out board readable without decoding every
   // original at full resolution.
   const thumbData = await thumbnailOf(dataURL).catch(() => null)
-  const thumb = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData).catch(() => '')
+  const thumb = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData, deps.canvas).catch(() => '')
   const thumbRef = thumb.length === 0 ? undefined : thumb
   const size = imageCardSize(await imagePixelSize(dataURL) ?? { w: 0, h: 0 })
   deps.run(path.length === 0

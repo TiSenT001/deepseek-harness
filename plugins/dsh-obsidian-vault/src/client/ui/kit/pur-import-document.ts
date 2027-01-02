@@ -68,11 +68,12 @@ export function toCanvasElement(
  * Give imported pictures a small copy, so a zoomed-out board draws them instead
  * of decoding every original. Failures are skipped: the picture still works.
  * @param elements - imported elements, groups included.
+ * @param canvas - canvas name or `.PurStudio` path owning the thumbnails; omitted uses the `附件/` root.
  */
-export async function addImportedThumbnails(elements: readonly PurElement[]): Promise<void> {
+export async function addImportedThumbnails(elements: readonly PurElement[], canvas?: string): Promise<void> {
   for (const element of elements) {
     if (element.type === 'group') {
-      await addImportedThumbnails(element.children)
+      await addImportedThumbnails(element.children, canvas)
       continue
     }
     if (element.type !== 'image' || element.thumb !== undefined) continue
@@ -82,7 +83,7 @@ export async function addImportedThumbnails(elements: readonly PurElement[]): Pr
     if (source === '') continue
     const data = await thumbnailOf(source).catch(() => null)
     if (data === null) continue
-    const ref = await storeImage(thumbnailFileName(`${element.id}.png`), data).catch(() => '')
+    const ref = await storeImage(thumbnailFileName(`${element.id}.png`), data, canvas).catch(() => '')
     if (ref === '') continue
     element.thumb = ref
   }

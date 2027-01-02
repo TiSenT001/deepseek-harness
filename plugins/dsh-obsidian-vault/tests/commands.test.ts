@@ -17,6 +17,7 @@ function actions(log: string[]): MenuActions {
     rename: noop,
     remove: noop,
     move: noop,
+    promptMove: noop,
     copy: noop,
     copyPaths: noop,
     newTab: noop,

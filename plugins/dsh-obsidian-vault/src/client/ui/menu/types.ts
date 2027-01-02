@@ -45,7 +45,13 @@ export interface MenuActions {
   readonly createTarget: (target: string) => void
   readonly rename: (path: string) => void
   readonly remove: (paths: readonly string[]) => void
+  /** Move entries directly into `folder`; explorer drag/drop calls this. */
   readonly move: (paths: readonly string[], folder: string) => void
+  /**
+   * Ask for a target folder with a text prompt, then move entries into it.
+   * `initial` pre-fills the prompt, normally the entries' current parent.
+   */
+  readonly promptMove: (paths: readonly string[], initial?: string) => void
   readonly copy: (text: string) => void
   readonly copyPaths: (paths: readonly string[]) => void
   readonly newTab: () => void

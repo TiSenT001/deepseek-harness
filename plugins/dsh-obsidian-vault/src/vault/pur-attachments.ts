@@ -1,18 +1,22 @@
 /**
- * Canvas pictures stored inside the vault's root `附件/` folder.
+ * Canvas pictures stored inside the vault's root `附件/` folder, grouped by the
+ * canvas that owns them.
  *
  * A canvas element carries a vault-relative path such as
- * `附件/1a2b3c4d-pinterest_297.jpg`: the leading hash makes the name content
- * addressed, and the path is a normal Obsidian attachment that the vault can
- * open, back up, and sync. The same bytes and source name reuse one file;
+ * `附件/方案/1a2b3c4d-pinterest_297.jpg`: the folder names the owning canvas
+ * (its file stem), the leading hash makes the file name content addressed, and
+ * the path is a normal Obsidian attachment that the vault can open, back up,
+ * and sync. The same bytes and source name in one folder reuse one file;
  * different bytes that sanitize to the same name get a `-2`, `-3` suffix.
+ * Canvases created before this layout keep their files directly under `附件/`;
+ * those references stay readable and no automatic migration runs.
  * @module dsh-obsidian-vault/vault/pur-attachments
  */
 import { createHash } from 'node:crypto'
 import { attachmentName } from '../pur-kernel/index.ts'
 import type { VaultFiles } from './files.ts'
 
-/** Vault folder every canvas picture lands in. */
+/** Vault folder every canvas picture lands under, one sub-folder per canvas. */
 export const PUR_ATTACHMENT_DIR = '附件'
 
 /** How many colliding names one store call tries before giving up. */
@@ -106,25 +110,89 @@ export function imageStemOf(name: string): string {
 }
 
 /**
- * Store one picture's bytes in the vault's root `附件/` folder.
+ * Attachment folder for one canvas: `附件/<画布名>`, or the `附件/` root when no
+ * canvas name is known.
+ * @param canvas - canvas name or `.PurStudio` path; empty or whitespace falls back to the root.
+ * @returns the vault-relative folder, without a trailing slash.
+ */
+export function attachmentFolderFor(canvas: string | undefined): string {
+  const folder = canvasFolderName(canvas ?? '')
+  return folder === '' ? PUR_ATTACHMENT_DIR : `${PUR_ATTACHMENT_DIR}/${folder}`
+}
+
+/**
+ * Folder-safe name of one canvas: the file stem of a canvas name or path, kept
+ * verbatim (case preserved) with characters a vault folder cannot hold replaced
+ * by `_`. A value that carries no addressable characters degrades to the
+ * `附件/` root rather than inventing a folder name.
+ * @param canvas - canvas name or `.PurStudio` path, or a bare attachment folder name.
+ * @returns the folder name, or an empty string when nothing usable remains.
+ */
+export function canvasFolderName(canvas: string): string {
+  const normalized = canvas.replace(/\\/g, '/').trim()
+  if (normalized === '') return ''
+  // A name already addressed as a folder under 附件/ names that folder.
+  const prefix = `${PUR_ATTACHMENT_DIR}/`
+  const withoutPrefix = normalized.startsWith(prefix) ? normalized.slice(prefix.length).replace(/\/+$/, '') : normalized
+  const base = withoutPrefix.slice(withoutPrefix.lastIndexOf('/') + 1).replace(/\.PurStudio$/i, '').trim()
+  const sanitized = base.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_').trim()
+  if (sanitized === '' || /^\.+$/.test(sanitized)) return ''
+  return sanitized
+}
+
+/** A reference to one stored attachment whose prefix and local name are known. */
+export interface AttachmentRefRewrite {
+  /** The rewritten vault-relative path. */
+  readonly value: string
+  /** Whether the input pointed into the old canvas folder. */
+  readonly changed: boolean
+}
+
+/**
+ * Move one reference from a canvas' old attachment folder to its new one.
+ * @param value - element `original` or `thumb`, a vault-relative path or any other reference.
+ * @param oldFolder - old attachment folder relative to the vault root, such as `附件/旧名`.
+ * @param newFolder - replacement attachment folder relative to the vault root.
+ * @param nameRewrites - local-name rewrites for files that had to be renamed to avoid a collision.
+ * @returns the new value, or the input unchanged when it did not point at `oldFolder`.
+ */
+export function rewriteAttachmentRef(
+  value: string,
+  oldFolder: string,
+  newFolder: string,
+  nameRewrites: ReadonlyMap<string, string>,
+): AttachmentRefRewrite {
+  const prefix = `${oldFolder}/`
+  if (!value.startsWith(prefix)) return { value, changed: false }
+  const local = value.slice(prefix.length)
+  const mapped = nameRewrites.get(local) ?? local
+  return { value: `${newFolder}/${mapped}`, changed: true }
+}
+
+/**
+ * Store one picture's bytes under the vault's `附件/` folder or one canvas'
+ * sub-folder.
  * @param files - root-confined vault file access.
  * @param name - source file name or title; its readable stem names the attachment.
  * @param bytes - picture bytes.
+ * @param folder - attachment folder relative to the vault root, such as `附件/方案`; defaults to `附件/`.
  * @returns the vault-relative path, or undefined when the bytes and name carry no known image type.
  */
 export async function storeVaultBytes(
   files: VaultFiles,
   name: string,
   bytes: Uint8Array,
+  folder: string = PUR_ATTACHMENT_DIR,
 ): Promise<string | undefined> {
   if (bytes.byteLength === 0) return undefined
   const extension = extensionFromBytes(bytes) ?? imageExtensionOfName(name)
   if (extension === undefined) return undefined
   const stem = imageStemOf(name)
   const digest = createHash('sha256').update(bytes).digest('hex')
+  const directory = normalizeAttachmentFolder(folder)
   for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt += 1) {
     const base = attempt === 1 ? `${stem}.${extension}` : `${stem}-${attempt}.${extension}`
-    const relativePath = `${PUR_ATTACHMENT_DIR}/${attachmentName(base, digest)}`
+    const relativePath = `${directory}/${attachmentName(base, digest)}`
     const existing = await files.readBytes(relativePath).catch(() => undefined)
     if (existing === undefined) {
       await files.writeBytes(relativePath, bytes)
@@ -136,20 +204,38 @@ export async function storeVaultBytes(
 }
 
 /**
- * Store one base64 image data URL in the vault's root `附件/` folder.
+ * Store one base64 image data URL under the vault's `附件/` folder or one
+ * canvas' sub-folder.
  * @param files - root-confined vault file access.
  * @param name - source file name or title; its readable stem names the attachment.
  * @param dataUrl - image as a base64 data URL.
+ * @param folder - attachment folder relative to the vault root; defaults to `附件/`.
  * @returns the vault-relative path, or undefined when the payload is not a supported image data URL.
  */
 export async function storeVaultDataUrl(
   files: VaultFiles,
   name: string,
   dataUrl: string,
+  folder: string = PUR_ATTACHMENT_DIR,
 ): Promise<string | undefined> {
   const decoded = decodeImageDataUrl(dataUrl)
   if (decoded === undefined) return undefined
-  return storeVaultBytes(files, `${imageStemOf(name)}.${decoded.extension}`, decoded.bytes)
+  return storeVaultBytes(files, `${imageStemOf(name)}.${decoded.extension}`, decoded.bytes, folder)
+}
+
+/**
+ * Normalize an attachment folder argument: keep a valid `附件/...` folder, drop
+ * path escapes and outer slashes, and fall back to the `附件/` root when empty.
+ * @param folder - caller-supplied folder relative to the vault root.
+ * @returns a folder path without a trailing slash.
+ */
+function normalizeAttachmentFolder(folder: string): string {
+  const normalized = folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  const segments = normalized.split('/').filter(segment => segment.length > 0)
+  if (segments.length === 0 || segments.some(segment => segment === '..' || segment === '.' || segment === '')) {
+    return PUR_ATTACHMENT_DIR
+  }
+  return segments.join('/')
 }
 
 /** Lowercase extension the raw name ends with, without validating it. */

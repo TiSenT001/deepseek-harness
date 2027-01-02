@@ -33,6 +33,7 @@ function actionsOf(log: string[]): MenuActions {
     rename: noop,
     remove: noop,
     move: noop,
+    promptMove: noop,
     copy: noop,
     copyPaths: noop,
     newTab: noop,
@@ -133,7 +134,7 @@ test('tree-file conversation entries dispatch the file path request', () => {
   ])
 })
 
-test('tree-selection drops folders, deduplicates files, and hides the entries without files', () => {
+test('tree-selection keeps folders, deduplicates paths, and always offers the conversation entries', () => {
   const mixed = menuOf({ kind: 'tree-selection', paths: ['笔记/a.md', '笔记', '脚本/run.ts', '笔记/a.md'] }, {
     conversation: { direct: false, hasCurrent: false },
     folders: ['笔记', '空目录'],
@@ -146,13 +147,17 @@ test('tree-selection drops folders, deduplicates files, and hides the entries wi
   })
   assert.equal(itemOf(mixed.items, 'add-to-conversation').label, '添加到对话…')
   withLog.groups.flat().find(item => item.id === 'add-to-conversation')?.onSelect?.()
-  assert.deepEqual(log, ['add:{"kind":"paths","paths":["笔记/a.md","脚本/run.ts"]}'])
+  assert.deepEqual(log, ['add:{"kind":"paths","paths":["笔记/a.md","笔记","脚本/run.ts"]}'])
 
+  const foldersOnlyLog: string[] = []
   const foldersOnly = menuOf({ kind: 'tree-selection', paths: ['笔记', '空目录'] }, {
     conversation: { direct: true, hasCurrent: true },
     folders: ['笔记', '空目录'],
+    log: foldersOnlyLog,
   })
-  assert.equal(foldersOnly.items.some(item => item.id.startsWith('add-to-conversation')), false)
+  assert.equal(itemOf(foldersOnly.items, 'add-to-conversation').label, '添加到对话')
+  foldersOnly.groups.flat().find(item => item.id === 'add-to-conversation')?.onSelect?.()
+  assert.deepEqual(foldersOnlyLog, ['add:{"kind":"paths","paths":["笔记","空目录"]}'])
   assert.equal(itemOf(foldersOnly.items, 'open-tabs').label, '在新标签页中全部打开')
 })
 
@@ -194,9 +199,36 @@ test('editor selections use chooser wording in the main panel and fall back to t
   assert.equal(absent.items.some(item => item.id.startsWith('add-to-conversation')), false)
 })
 
+test('tree-dir offers the conversation entries with the folder path request', () => {
+  const log: string[] = []
+  const { groups, items } = menuOf({ kind: 'tree-dir', path: '笔记' }, {
+    conversation: { direct: true, hasCurrent: true },
+    folders: ['笔记', '空目录'],
+    log,
+  })
+  assert.equal(itemOf(items, 'add-to-conversation').label, '添加到对话')
+  assert.equal(itemOf(items, 'add-to-other-conversation').label, '添加到其他对话…')
+  assert.equal(itemOf(items, 'copy-path').label, '复制路径')
+  assert.equal(items[items.length - 1]?.id, 'delete')
+  groups.flat().find(item => item.id === 'add-to-conversation')?.onSelect?.()
+  groups.flat().find(item => item.id === 'add-to-other-conversation')?.onSelect?.()
+  assert.deepEqual(log, [
+    'add:{"kind":"paths","paths":["笔记"]}',
+    'other:{"kind":"paths","paths":["笔记"]}',
+  ])
+
+  const chooser = menuOf({ kind: 'tree-dir', path: '笔记' }, {
+    conversation: { direct: false, hasCurrent: false },
+  })
+  assert.equal(itemOf(chooser.items, 'add-to-conversation').label, '添加到对话…')
+  assert.equal(chooser.items.some(item => item.id === 'add-to-other-conversation'), false)
+
+  const absent = menuOf({ kind: 'tree-dir', path: '笔记' }, {})
+  assert.equal(absent.items.some(item => item.id.startsWith('add-to-conversation')), false)
+})
+
 test('unrelated scenes never gain conversation entries', () => {
   const facts = { direct: true, hasCurrent: true }
-  assert.equal(menuOf({ kind: 'tree-dir', path: '笔记' }, { conversation: facts }).items.some(item => item.id.startsWith('add-to-conversation')), false)
   assert.equal(menuOf({ kind: 'tree-empty', folder: '' }, { conversation: facts }).items.some(item => item.id.startsWith('add-to-conversation')), false)
   assert.equal(menuOf({ kind: 'tab', index: 0, path: '笔记/a.md', preview: false }, { conversation: facts }).items.some(item => item.id.startsWith('add-to-conversation')), false)
   assert.equal(menuOf({ kind: 'tabbar-empty' }, { conversation: facts }).items.some(item => item.id.startsWith('add-to-conversation')), false)

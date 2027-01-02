@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { resolvePurImage, type PurFileReader } from '../src/vault/pur-image.ts'
+import { imagePathCandidates, resolvePurImage, type PurFileReader } from '../src/vault/pur-image.ts'
 import { readdirSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -125,6 +125,44 @@ test('resolves old pur-asset note references after legacy assets move to 附件/
   assert.equal(old?.bytes.toString('utf8'), 'legacy-bytes')
   const current = await resolvePurImage(reader, '旧资产', `abcdef01-${legacyId}`)
   assert.equal(current?.bytes.toString('utf8'), 'legacy-bytes')
+})
+
+test('resolves a picture stored in the canvas\' own 附件/<画布名>/ folder', async () => {
+  fs.write(`${ROOT}/附件/方案/01234567-图.png`, 'canvas-bytes')
+  fs.write(`${ROOT}/Pur画布/方案.PurStudio`, canvasDocument([
+    { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/方案/01234567-图.png' },
+  ]))
+  const byName = await resolvePurImage(reader, '方案', '01234567-图.png')
+  assert.equal(byName?.bytes.toString('utf8'), 'canvas-bytes')
+  assert.equal(byName?.contentType, 'image/png')
+  // A source-name reference from an exported note reaches the same file.
+  const bySource = await resolvePurImage(reader, '方案', '图.png')
+  assert.equal(bySource?.bytes.toString('utf8'), 'canvas-bytes')
+})
+
+test('a legacy 附件/<file> reference resolves inside the canvas folder after a rename', async () => {
+  fs.write(`${ROOT}/附件/新名/01234567-旧图.png`, 'renamed-bytes')
+  fs.write(`${ROOT}/Pur画布/新名.PurStudio`, canvasDocument([
+    { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/01234567-旧图.png' },
+  ]))
+  const image = await resolvePurImage(reader, '新名', '01234567-旧图.png')
+  assert.equal(image?.bytes.toString('utf8'), 'renamed-bytes')
+})
+
+test('candidate order tries the canvas folder before the 附件/ root', () => {
+  assert.deepEqual(imagePathCandidates('01234567-a.png', '附件/方案'), [
+    '01234567-a.png',
+    '附件/方案/01234567-a.png',
+    'Pur画布/01234567-a.png',
+    'Pur画布/附件/01234567-a.png',
+    '附件/01234567-a.png',
+  ])
+  assert.deepEqual(imagePathCandidates('附件/01234567-a.png', '附件/方案'), [
+    '附件/01234567-a.png',
+    '附件/方案/01234567-a.png',
+    'Pur画布/附件/01234567-a.png',
+  ])
+  assert.equal(imagePathCandidates('附件/方案/01234567-a.png', '附件/方案')[0], '附件/方案/01234567-a.png')
 })
 
 test('storing the same bytes twice yields one asset id', async () => {

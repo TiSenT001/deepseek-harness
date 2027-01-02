@@ -6,7 +6,7 @@
  */
 import { importPurFile } from '../api.ts'
 import { addImportedThumbnails, frameImportedScene, toBase64, toCanvasElement } from './kit/pur-import-document.ts'
-import { writePurCanvasDocument } from './newCanvas.ts'
+import { nextCanvasPath, writePurCanvasDocument } from './newCanvas.ts'
 
 /**
  * Suggest a new canvas name from the chosen PureRef file name.
@@ -30,14 +30,17 @@ export async function importPurAsCanvas(
   openPath: (path: string) => void,
 ): Promise<{ readonly path: string; readonly count: number }> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const result = await importPurFile(file.name, toBase64(bytes))
+  // The canvas path is chosen before the Host stores the pictures so they land
+  // in this canvas' own `附件/<画布名>/` folder from the first import.
+  const target = await nextCanvasPath(name)
+  const result = await importPurFile(file.name, toBase64(bytes), target)
   if (result.elements.length === 0) throw new Error('the document contains no importable elements')
   const elements = result.elements.map((element, index) => toCanvasElement(element, `imported-${index}`, 0, 0))
-  await addImportedThumbnails(elements)
+  await addImportedThumbnails(elements, target)
   const document = {
     elements,
     viewState: frameImportedScene(result.elements),
   }
-  const path = await writePurCanvasDocument(name, document, openPath)
+  const path = await writePurCanvasDocument(name, document, openPath, target)
   return { path, count: result.elements.length }
 }
