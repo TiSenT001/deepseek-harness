@@ -9,6 +9,7 @@ import {
   type SearchHitDto, type StatusDto, type TagCountDto, type TreeNodeDto,
 } from '../protocol.ts'
 import { request } from './api-core.ts'
+import type { PurStudioDocument } from '../pur-kernel/index.ts'
 
 /** Read index status. */
 export function fetchStatus(): Promise<StatusDto> {
@@ -284,7 +285,7 @@ export async function noteOpen(path: string): Promise<void> {
   }
 }
 /**
- * Store one pasted or dropped image as a vault attachment.
+ * Store one pasted or dropped image as a vault attachment under `附件/`.
  * @param name - the source file name, used for the extension.
  * @param dataUrl - base64 data URL of the bytes.
  * @returns the vault-relative path the canvas should reference.
@@ -303,10 +304,16 @@ export interface ExternalizeResultDto {
   readonly before: number
   readonly after: number
   readonly backup: string
+  /** Inline image fields moved into `附件/`. */
+  readonly inline: number
+  /** Legacy `pur-asset:` fields moved into `附件/`. */
+  readonly assets: number
+  /** References whose bytes could not be found or stored. */
+  readonly unresolved: number
 }
 
 /**
- * Move a canvas' inline images into `附件/`.
+ * Move a canvas' inline images and legacy `pur-asset:` references into `附件/`.
  * @param path - vault-relative `.PurStudio` path.
  * @returns how many images moved and the document size on both sides.
  */
@@ -481,6 +488,37 @@ export async function importPurFile(name: string, data: string): Promise<{ eleme
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name, data }),
+  })
+}
+
+/** Result of writing the open canvas as a native PureRef `.pur` file. */
+export interface PurefExportDto {
+  /** Vault-relative path of the written file under `收件箱/`. */
+  readonly path: string
+  /** Embedded image cards. */
+  readonly images: number
+  /** Note items: text, note links, code nodes and labels. */
+  readonly notes: number
+  /** Groups. */
+  readonly groups: number
+  /** Connection lines written as drawings. */
+  readonly drawings: number
+  /** Image labels whose bytes could not be read and were skipped. */
+  readonly skippedImages: readonly string[]
+}
+
+/**
+ * Write the current canvas state as a native PureRef `.pur` file.
+ * @param path - vault-relative canvas path, used to resolve relative pictures.
+ * @param name - requested export base name without its extension.
+ * @param document - current elements and viewport from the open canvas.
+ * @returns the written path and counts.
+ */
+export async function exportPurefDocument(path: string, name: string, document: PurStudioDocument): Promise<PurefExportDto> {
+  return request<PurefExportDto>('pur/export-puref', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path, name, document }),
   })
 }
 

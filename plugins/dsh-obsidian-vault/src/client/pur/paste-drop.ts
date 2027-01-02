@@ -23,7 +23,7 @@ import type { PurNoteSummary } from './loader.ts'
 import { storeImage } from '../api.ts'
 import { fetchPurRemoteImage, purAssetUrl } from '../api-vault.ts'
 import type { PurRemoteImageDto } from '../api-vault.ts'
-import { imagePixelSize, thumbnailOf } from '../ui/kit/image-utils.ts'
+import { imagePixelSize, thumbnailFileName, thumbnailOf } from '../ui/kit/image-utils.ts'
 import { imageCardSize } from './image-layout.ts'
 
 /** What the paste/drop flows need from the pane. */
@@ -394,7 +394,7 @@ async function insertStoredImage(
   // A small copy keeps a zoomed-out board readable without decoding every
   // original at full resolution.
   const thumbData = await thumbnailOf(dataURL).catch(() => null)
-  const thumb = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
+  const thumb = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData).catch(() => '')
   const thumbRef = thumb.length === 0 ? undefined : thumb
   const size = imageCardSize(await imagePixelSize(dataURL) ?? { w: 0, h: 0 })
   deps.run(path.length === 0

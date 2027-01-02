@@ -9,6 +9,19 @@
 const THUMB_MAX_EDGE = 256
 
 /**
+ * File name used for a card's small copy. The name keeps the source stem so a
+ * stored thumbnail stays readable next to its original in `附件/`.
+ * @param name - original file name, with or without a folder or extension.
+ * @returns a `.png` file name ending in `-thumb`.
+ */
+export function thumbnailFileName(name: string): string {
+  const normalized = name.replace(/\\/g, '/')
+  const base = normalized.slice(normalized.lastIndexOf('/') + 1).trim()
+  const stem = base.replace(/\.[A-Za-z0-9]{1,8}$/, '') || 'image'
+  return `${stem}-thumb.png`
+}
+
+/**
  * Read a picture's natural pixel size.
  * @param source - data URL, object URL, or image URL.
  * @returns the size, or null when the browser cannot decode the picture.

@@ -282,7 +282,10 @@ function fileNameOf(source: string): string {
 function imageFilename(element: PurImageElement): string {
   const original = element.original
   if (original === '' || original.startsWith('pur-asset:') || /^data:/i.test(original)) return ''
-  return fileNameOf(original) || original
+  const name = fileNameOf(original) || original
+  // Content-addressed canvas attachments carry an 8-hex-digit prefix; show the
+  // source name while the raw path stays in `imageSource`.
+  return original.startsWith('附件/') ? name.replace(/^[0-9a-f]{8}-/, '') : name
 }
 
 /** Display label for an image card: file name, asset id, or empty for inline-only cards. */

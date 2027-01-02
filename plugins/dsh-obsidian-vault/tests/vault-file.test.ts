@@ -67,8 +67,21 @@ test('reads markdown through the same file route', async () => {
   assert.equal(file?.text, '# Note\n')
 })
 
-test('returns undefined for directories and unindexed paths', async () => {
+test('returns undefined for directories, missing files and traversals', async () => {
   assert.equal(await vault.file('assets'), undefined)
   assert.equal(await vault.file('missing.png'), undefined)
   assert.equal(await vault.file('../outside.md'), undefined)
+})
+
+test('serves a visible file written after the last scan but not hidden or traversing paths', async () => {
+  const bytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  await mkdir(join(root, '附件'))
+  await writeFile(join(root, '附件', 'fresh.png'), bytes)
+  const fresh = await vault.readAsset('附件/fresh.png')
+  assert.deepEqual(fresh === undefined ? undefined : Buffer.from(fresh), Buffer.from(bytes))
+
+  await mkdir(join(root, '.obsidian'))
+  await writeFile(join(root, '.obsidian', 'secret.json'), '{}')
+  assert.equal(await vault.readAsset('.obsidian/secret.json'), undefined)
+  assert.equal(await vault.readAsset('../outside.png'), undefined)
 })

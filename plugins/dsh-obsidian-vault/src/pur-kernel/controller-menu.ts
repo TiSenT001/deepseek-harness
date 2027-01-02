@@ -28,6 +28,7 @@ function saveExportEntries(): PurMenuEntry[] {
     { id: 'export-png', icon: 'image', labelKey: 'exportPng' },
     { id: 'export-jpg', icon: 'image', labelKey: 'exportJpg' },
     { id: 'export-canvas', icon: 'layout-dashboard', labelKey: 'exportCanvas' },
+    { id: 'export-pur', icon: 'image', labelKey: 'exportPur' },
   ]
 }
 

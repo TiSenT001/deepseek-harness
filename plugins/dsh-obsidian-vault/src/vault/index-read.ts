@@ -71,6 +71,9 @@ export interface AssetInput {
 
 /**
  * Read one attachment inside the vault.
+ * Indexed attachments are served directly; a visible vault file written after
+ * the last scan is readable too, so a picture stored moments ago loads before
+ * the watcher rescans.
  * @param input - filesystem service, root and indexed attachments.
  * @param path - vault-relative path.
  * @param maxBytes - inclusive cap.
@@ -79,7 +82,7 @@ export interface AssetInput {
 export async function readAssetOf(input: AssetInput, path: string, maxBytes: number): Promise<Uint8Array | undefined> {
   const readBytes = input.fs.readBytes
   if (input.root === undefined || readBytes === undefined) return undefined
-  if (!input.attachments.has(path)) return undefined
+  if (!input.attachments.has(path) && !isVisibleVaultPath(path)) return undefined
   try {
     const target = await resolveInVault(input.fs, input.root, path)
     if (input.fs.contains !== undefined && !input.fs.contains(input.root, target)) return undefined
@@ -87,4 +90,18 @@ export async function readAssetOf(input: AssetInput, path: string, maxBytes: num
   } catch {
     return undefined
   }
+}
+
+/**
+ * Whether a vault-relative path is a normal visible path, not absolute, empty,
+ * traversing, or inside a dot-directory.
+ * @param path - vault-relative path.
+ * @returns true when the path may be read before it is indexed.
+ */
+function isVisibleVaultPath(path: string): boolean {
+  if (path.length === 0) return false
+  for (const segment of path.replace(/\\/g, '/').split('/')) {
+    if (segment === '' || segment === '..' || segment.startsWith('.')) return false
+  }
+  return true
 }

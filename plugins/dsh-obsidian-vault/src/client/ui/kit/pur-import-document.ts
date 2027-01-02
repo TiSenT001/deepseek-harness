@@ -7,7 +7,7 @@
 import type { ImportedPurElement } from '../../api.ts'
 import { purAssetUrl, storeImage } from '../../api.ts'
 import type { PurElement } from '../../../pur-kernel/index.ts'
-import { thumbnailOf } from './image-utils.ts'
+import { thumbnailFileName, thumbnailOf } from './image-utils.ts'
 
 /** Background of an imported note card, matching the canvas default. */
 const NOTE_BG = 'rgba(28,28,30,0.92)'
@@ -76,11 +76,13 @@ export async function addImportedThumbnails(elements: readonly PurElement[]): Pr
       continue
     }
     if (element.type !== 'image' || element.thumb !== undefined) continue
-    const source = element.original.startsWith('pur-asset:') ? purAssetUrl(element.original) : element.original
+    const source = element.original.startsWith('data:') || /^https?:/i.test(element.original)
+      ? element.original
+      : purAssetUrl(element.original)
     if (source === '') continue
     const data = await thumbnailOf(source).catch(() => null)
     if (data === null) continue
-    const ref = await storeImage(`${element.id}-thumb`, data).catch(() => '')
+    const ref = await storeImage(thumbnailFileName(`${element.id}.png`), data).catch(() => '')
     if (ref === '') continue
     element.thumb = ref
   }

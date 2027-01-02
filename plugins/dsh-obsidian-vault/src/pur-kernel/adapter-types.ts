@@ -81,6 +81,8 @@ export interface PurMenuHost {
   exportImage(format: 'png' | 'jpg'): void
   /** Export a JSON Canvas document. */
   exportCanvasDocument(): void
+  /** Export a native PureRef `.pur` document. */
+  exportPurefDocument(): void
   /** Toggle the popout window. */
   togglePopout(): void
   /** Toggle always-on-top. */

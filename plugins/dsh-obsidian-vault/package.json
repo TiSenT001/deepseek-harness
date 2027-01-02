@@ -38,6 +38,8 @@
     "test:e2e:document-editor": "node scripts/e2e-document-editor.mjs",
     "test:e2e:add-to-chat": "node scripts/e2e-add-to-chat.mjs",
     "test:e2e:markdown-import": "node scripts/e2e-markdown-import.mjs",
+    "test:e2e:pur-export": "node scripts/e2e-pur-export.mjs",
+    "test:e2e:pur-attachments": "node scripts/e2e-pur-attachments.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "release:check": "node scripts/release-check.mjs"
   },

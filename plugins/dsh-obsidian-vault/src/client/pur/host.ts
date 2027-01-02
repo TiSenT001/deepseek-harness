@@ -24,7 +24,7 @@ import type { PurLabelBundles } from '../i18n/pur-labels.ts'
 import { fetchNote, findEmbeddingNotes, saveNote, storeImage } from '../api.ts'
 import { findElement } from '../../pur-kernel/index.ts'
 import { bridgeWriteText, deleteCodeSnippet, fetchCodeSnippets, importPurFile, openFileWith, saveCodeSnippet } from '../api.ts'
-import { imagePixelSize, thumbnailOf } from '../ui/kit/image-utils.ts'
+import { imagePixelSize, thumbnailFileName, thumbnailOf } from '../ui/kit/image-utils.ts'
 import {
   addImportedThumbnails,
   frameImportedScene,
@@ -41,7 +41,7 @@ import type { PurEditorKind } from './sink.ts'
 import type { PurConversationAccess } from './conversation.ts'
 
 export { toCanvasElement } from '../ui/kit/pur-import-document.ts'
-import { exportCanvasFlow, exportImageFlow, exportMarkdownFlow, fileBaseName, generateCodeFlow, writeFreshDocument, writeNamedDocument } from './host-export.ts'
+import { exportCanvasFlow, exportImageFlow, exportMarkdownFlow, exportPurefFlow, fileBaseName, generateCodeFlow, writeFreshDocument, writeNamedDocument } from './host-export.ts'
 
 export { exportSelectedText } from './host-export.ts'
 
@@ -169,7 +169,7 @@ async function insertPickedImages(deps: PurMenuHostDeps, at: { x: number; y: num
     // Store a small copy too: a zoomed-out board draws it instead of decoding
     // the full picture for a few dozen pixels.
     const thumbData = await thumbnailOf(dataURL).catch(() => null)
-    const thumbStored = thumbData === null ? '' : await storeImage(`${file.name}-thumb`, thumbData).catch(() => '')
+    const thumbStored = thumbData === null ? '' : await storeImage(thumbnailFileName(file.name), thumbData).catch(() => '')
     prepared.push({
       path,
       dataURL,
@@ -328,6 +328,7 @@ export function createPurMenuHost(deps: () => PurMenuHostDeps): PurMenuHost {
     generateCode: (format) => void generateCodeFlow(deps(), format),
     exportImage: (format) => void exportImageFlow(deps(), format),
     exportCanvasDocument: () => void exportCanvasFlow(deps()),
+    exportPurefDocument: () => void exportPurefFlow(deps()),
     togglePopout: () => {
       const d = deps()
       if (d.isPopout === true) {

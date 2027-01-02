@@ -8,7 +8,7 @@
  * moment ago is not in the index yet, and its reference must still resolve.
  * @module dsh-obsidian-vault/vault/pur-image
  */
-import { parseStudioDocument } from '../pur-kernel/index.ts'
+import { attachmentSourceName, canonicalImageExtension, parseStudioDocument } from '../pur-kernel/index.ts'
 import { PUR_ASSET_SCHEME } from './pur-store.ts'
 import type { PurElement } from '../pur-kernel/index.ts'
 
@@ -102,8 +102,29 @@ function findImage(elements: readonly PurElement[], file: string): PurElement | 
 /** Whether an element's `original` field names the requested file. */
 function matchesFile(original: string, file: string): boolean {
   if (original.length === 0) return false
-  const name = original.slice(original.lastIndexOf('/') + 1)
-  return name === file || original === file
+  const normalized = original.replace(/\\/g, '/')
+  const name = normalized.slice(normalized.lastIndexOf('/') + 1)
+  if (name === file || original === file) return true
+  // Note links written before attachments moved to `附件/` name the source
+  // file; content-addressed attachments add a hash prefix. Legacy assets were
+  // stored under their `pur-asset:` id, so strip that scheme as well.
+  const source = comparableName(name)
+  if (source === '') return false
+  const target = comparableName(file.startsWith(PUR_ASSET_SCHEME) ? file.slice(PUR_ASSET_SCHEME.length) : file)
+  return source === target
+}
+
+/**
+ * Comparable key for one image name: source base name, lowercased, with JPEG
+ * and TIFF extension spellings normalized so `x.jpeg` and `x.jpg` match.
+ * @param name - file name or reference.
+ * @returns the comparison key.
+ */
+function comparableName(name: string): string {
+  const source = attachmentSourceName(name).toLowerCase()
+  const dot = source.lastIndexOf('.')
+  if (dot <= 0) return source
+  return `${source.slice(0, dot)}.${canonicalImageExtension(source.slice(dot + 1))}`
 }
 
 /** Decode the element's inline data URL, or read the file it points at. */

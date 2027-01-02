@@ -108,6 +108,7 @@ export function hostOf(): { host: PurMenuHost; calls: string[] } {
       generateCode: (format) => calls.push(`generateCode:${format}`),
       exportImage: (format) => calls.push(`exportImage:${format}`),
       exportCanvasDocument: record('exportCanvasDocument'),
+      exportPurefDocument: record('exportPurefDocument'),
       togglePopout: record('togglePopout'),
       togglePinTop: record('togglePinTop'),
       insertCodeSnippet: (id: string, at: { x: number; y: number }) => record('insertCodeSnippet') ?? `${id}@${at.x},${at.y}`,
