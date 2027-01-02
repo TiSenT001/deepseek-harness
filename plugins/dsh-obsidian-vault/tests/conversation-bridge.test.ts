@@ -400,6 +400,32 @@ test('a Markdown path becomes an obsidian-notes reference chip without opening t
   assert.deepEqual(fixture.opened, [])
 })
 
+test('a folder path becomes a path reference chip beside files and images', async () => {
+  const fixture = createFixture()
+  await fixture.bridge.addContent(
+    { kind: 'paths', paths: ['笔记', '附件/图.png', '笔记/总纲.md'] },
+    { sessionId: 's1', open: false },
+  )
+  const spy = fixture.inputFor('s1')
+  assert.deepEqual(spy.refs, [
+    {
+      source: 'obsidian-notes',
+      ref: '笔记',
+      label: '笔记',
+      appearance: 'file',
+      clipboardText: '@[[笔记]]',
+    },
+    {
+      source: 'obsidian-notes',
+      ref: '笔记/总纲.md',
+      label: '总纲',
+      appearance: 'file',
+      clipboardText: '@[[笔记/总纲.md]]',
+    },
+  ])
+  assert.deepEqual(spy.attachments, ['draft-s1-1-0'])
+})
+
 test('adding to another conversation reveals it before focusing and releases the retain last', async () => {
   const fixture = createFixture({
     sessionRows: [

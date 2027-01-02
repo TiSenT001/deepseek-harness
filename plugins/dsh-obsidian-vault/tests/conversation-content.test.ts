@@ -167,10 +167,15 @@ test('vault paths classify into note, image, and other file content', () => {
   assert.equal(contentKindOfPath('脚本/run.ts'), 'file')
   assert.equal(contentKindOfPath('文档/方案.pdf'), 'file')
   assert.equal(contentKindOfPath('Pur画布/画布.canvas'), 'file')
+  // A folder path has no extension; the binary fallback keeps it a path reference.
+  assert.equal(contentKindOfPath('笔记'), 'file')
+  assert.equal(contentKindOfPath('笔记/子目录'), 'file')
   assert.equal(titleForPath('笔记/总纲.md'), '总纲')
   assert.equal(titleForPath('附件/图.png'), '图.png')
+  assert.equal(titleForPath('笔记/子目录'), '子目录')
   assert.equal(referenceLabelForPath('笔记/总纲.md'), '总纲')
   assert.equal(referenceLabelForPath('脚本/run.ts'), 'run.ts')
+  assert.equal(referenceLabelForPath('笔记/子目录'), '子目录')
 })
 
 test('image names sanitize Windows-forbidden characters and settle extensions', () => {

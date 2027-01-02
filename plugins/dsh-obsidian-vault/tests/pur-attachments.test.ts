@@ -10,11 +10,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { VaultFiles } from '../src/vault/files.ts'
+import { VaultIndex } from '../src/vault/index.ts'
+import { relocateCanvasAttachments, trashCanvasAttachments } from '../src/vault/pur-attachment-sync.ts'
 import {
+  attachmentFolderFor,
+  canvasFolderName,
   decodeImageDataUrl,
   imageExtensionOfName,
   imageStemOf,
   PUR_ATTACHMENT_DIR,
+  rewriteAttachmentRef,
   storeVaultBytes,
   storeVaultDataUrl,
 } from '../src/vault/pur-attachments.ts'
@@ -152,5 +157,199 @@ test('SVG markup is stored with an svg extension', async () => {
     const reference = await storeVaultBytes(files, 'logo', svg)
     assert.match(reference ?? '', /-logo\.svg$/)
     assert.deepEqual(await files.readBytes(reference ?? ''), svg)
+  })
+})
+
+test('a canvas folder is the sanitized canvas stem under 附件/', () => {
+  assert.equal(attachmentFolderFor('方案.PurStudio'), '附件/方案')
+  assert.equal(attachmentFolderFor('Pur画布/Pinterest收藏1.PurStudio'), '附件/Pinterest收藏1')
+  assert.equal(attachmentFolderFor('Pinterest收藏1'), '附件/Pinterest收藏1')
+  assert.equal(attachmentFolderFor('a:b*c?d.PurStudio'), '附件/a_b_c_d')
+  assert.equal(attachmentFolderFor('附件/方案'), '附件/方案')
+  assert.equal(attachmentFolderFor(''), '附件')
+  assert.equal(attachmentFolderFor('   '), '附件')
+  assert.equal(canvasFolderName('...'), '')
+})
+
+test('storing bytes for a canvas writes 附件/<画布名>/<hash>-<source>', async () => {
+  await withVault(async (files, root) => {
+    const bytes = pngBytes(11)
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const reference = await storeVaultBytes(files, 'photo.png', bytes, attachmentFolderFor('Pinterest收藏1.PurStudio'))
+    assert.equal(reference, `附件/Pinterest收藏1/${digest.slice(0, 8)}-photo.png`)
+    assert.deepEqual(await readdir(join(root, '附件', 'Pinterest收藏1')), [`${digest.slice(0, 8)}-photo.png`])
+  })
+})
+
+test('a canvas data URL store creates the canvas folder on first use', async () => {
+  await withVault(async (files, root) => {
+    const reference = await storeVaultDataUrl(files, '图.png', 'data:image/png;base64,cG5nLWJ5dGVz', '附件/方案')
+    assert.ok(reference !== undefined)
+    assert.match(reference, /^附件\/方案\/[0-9a-f]{8}-图\.png$/)
+    assert.equal((await readdir(join(root, '附件', '方案'))).length, 1)
+  })
+})
+
+test('a folder argument cannot escape the vault root and falls back to 附件/', async () => {
+  await withVault(async (files, root) => {
+    const reference = await storeVaultBytes(files, 'photo.png', pngBytes(12), '../outside')
+    assert.ok(reference !== undefined)
+    assert.equal(folderOf(reference), '附件')
+    assert.equal((await readdir(root)).includes('outside'), false)
+  })
+})
+
+test('rewriting an attachment reference only touches the old canvas folder', () => {
+  const renames = new Map([['b.png', 'b-2.png']])
+  assert.deepEqual(rewriteAttachmentRef('附件/旧/a.png', '附件/旧', '附件/新', renames), { value: '附件/新/a.png', changed: true })
+  assert.deepEqual(rewriteAttachmentRef('附件/旧/b.png', '附件/旧', '附件/新', renames), { value: '附件/新/b-2.png', changed: true })
+  assert.deepEqual(rewriteAttachmentRef('附件/其他/a.png', '附件/旧', '附件/新', renames), { value: '附件/其他/a.png', changed: false })
+  assert.deepEqual(rewriteAttachmentRef('附件/a.png', '附件/旧', '附件/新', renames), { value: '附件/a.png', changed: false })
+  assert.deepEqual(rewriteAttachmentRef('data:image/png;base64,AA', '附件/旧', '附件/新', renames), { value: 'data:image/png;base64,AA', changed: false })
+})
+
+/** Write one canvas document with the given elements. */
+async function writeCanvas(files: VaultFiles, path: string, elements: readonly unknown[]): Promise<void> {
+  const slash = path.lastIndexOf('/')
+  if (slash > 0) await files.mkdir(path.slice(0, slash))
+  await files.writeText(path, JSON.stringify({ elements, viewState: { offsetX: 0, offsetY: 0, scale: 1 } }, null, 2))
+}
+
+/** Read one canvas document back. */
+async function readCanvas(files: VaultFiles, path: string): Promise<{ elements: Array<Record<string, unknown>> }> {
+  return JSON.parse(await files.readText(path)) as { elements: Array<Record<string, unknown>> }
+}
+
+/** A vault index over a fresh temporary root, refreshed once. */
+async function withIndex(run: (vault: VaultIndex, files: VaultFiles, root: string) => Promise<void>): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), 'pur-sync-'))
+  const files = new VaultFiles(root)
+  try {
+    const vault = new VaultIndex(new (await import('./helpers/node-fs.ts')).NodeFs(root), {
+      ignore: ['.obsidian'], maxFileBytes: 1024 * 1024, maxIndexBytes: 1024 * 1024, maxDepth: 6, root,
+    })
+    await vault.refresh()
+    await run(vault, files, root)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+test('renaming a canvas moves its attachment folder and rewrites original and thumb', async () => {
+  await withIndex(async (vault, files, root) => {
+    await writeCanvas(files, 'Pur画布/旧名.PurStudio', [
+      { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/旧名/01234567-a.png', thumb: '附件/旧名/89abcdef-a-thumb.png' },
+      { id: 'g1', type: 'group', x: 0, y: 0, w: 10, h: 10, children: [
+        { id: 'i2', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/其他/x.png' },
+      ] },
+    ])
+    await files.writeBytes('附件/旧名/01234567-a.png', pngBytes(31))
+    await files.writeBytes('附件/旧名/89abcdef-a-thumb.png', pngBytes(32))
+    await vault.refresh()
+    await vault.rename('Pur画布/旧名.PurStudio', '新名.PurStudio')
+    assert.equal(await files.exists('附件/旧名'), false)
+    assert.deepEqual(await readdir(join(root, '附件', '新名')), ['01234567-a.png', '89abcdef-a-thumb.png'])
+    const [image, group] = (await readCanvas(files, 'Pur画布/新名.PurStudio')).elements
+    assert.equal(image?.original, '附件/新名/01234567-a.png')
+    assert.equal(image?.thumb, '附件/新名/89abcdef-a-thumb.png')
+    const nested = (group as { children: Array<Record<string, unknown>> } | undefined)?.children[0]
+    assert.equal(nested?.original, '附件/其他/x.png', 'a reference outside the old canvas folder stays untouched')
+  })
+})
+
+test('renaming a canvas to a name whose folder exists merges without overwriting', async () => {
+  await withIndex(async (vault, files, root) => {
+    await writeCanvas(files, 'Pur画布/甲.PurStudio', [
+      { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/甲/01234567-a.png' },
+      { id: 'i2', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/甲/11111111-b.png' },
+    ])
+    await files.writeBytes('附件/甲/01234567-a.png', pngBytes(41))
+    await files.writeBytes('附件/甲/11111111-b.png', pngBytes(42))
+    await files.writeBytes('附件/乙/01234567-a.png', pngBytes(43))
+    await vault.refresh()
+    await vault.rename('Pur画布/甲.PurStudio', '乙.PurStudio')
+    assert.equal(await files.exists('附件/甲'), false)
+    const names = (await readdir(join(root, '附件', '乙'))).sort()
+    assert.deepEqual(names, ['01234567-a-2.png', '01234567-a.png', '11111111-b.png'])
+    // The existing file is the one that was already there, not the moved one.
+    assert.deepEqual(await files.readBytes('附件/乙/01234567-a.png'), Buffer.from(pngBytes(43)))
+    assert.deepEqual(await files.readBytes('附件/乙/01234567-a-2.png'), Buffer.from(pngBytes(41)))
+    const [first, second] = (await readCanvas(files, 'Pur画布/乙.PurStudio')).elements
+    assert.equal(first?.original, '附件/乙/01234567-a-2.png')
+    assert.equal(second?.original, '附件/乙/11111111-b.png')
+  })
+})
+
+test('moving a canvas to another folder keeps its attachment folder named after the canvas', async () => {
+  await withIndex(async (vault, files, root) => {
+    await writeCanvas(files, 'Pur画布/移动.PurStudio', [
+      { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/移动/01234567-a.png' },
+    ])
+    await files.writeBytes('附件/移动/01234567-a.png', pngBytes(51))
+    await vault.makeFolder('归档')
+    await vault.refresh()
+    await vault.move('Pur画布/移动.PurStudio', '归档/移动.PurStudio')
+    assert.equal(await files.exists('附件/移动'), true, 'the folder stays while the stem is unchanged')
+    const [image] = (await readCanvas(files, '归档/移动.PurStudio')).elements
+    assert.equal(image?.original, '附件/移动/01234567-a.png')
+    assert.deepEqual(await readdir(join(root, '附件', '移动')), ['01234567-a.png'])
+  })
+})
+
+test('moving a canvas under a new stem moves and rewrites its attachment folder', async () => {
+  await withIndex(async (vault, files, root) => {
+    await writeCanvas(files, 'Pur画布/旧.PurStudio', [
+      { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/旧/01234567-a.png' },
+    ])
+    await files.writeBytes('附件/旧/01234567-a.png', pngBytes(52))
+    await vault.makeFolder('归档')
+    await vault.refresh()
+    await vault.move('Pur画布/旧.PurStudio', '归档/新.PurStudio')
+    assert.equal(await files.exists('附件/旧'), false)
+    assert.deepEqual(await readdir(join(root, '附件', '新')), ['01234567-a.png'])
+    const [image] = (await readCanvas(files, '归档/新.PurStudio')).elements
+    assert.equal(image?.original, '附件/新/01234567-a.png')
+  })
+})
+
+test('deleting a canvas moves its attachment folder into .trash', async () => {
+  await withIndex(async (vault, files, root) => {
+    await writeCanvas(files, 'Pur画布/删除.PurStudio', [
+      { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/删除/01234567-a.png' },
+    ])
+    await files.writeBytes('附件/删除/01234567-a.png', pngBytes(61))
+    await vault.refresh()
+    const trashed = await vault.remove('Pur画布/删除.PurStudio')
+    assert.match(trashed, /^\.trash\//)
+    assert.equal(await files.exists('附件/删除'), false)
+    const trash = await readdir(join(root, '.trash'))
+    assert.equal(trash.some(name => name.endsWith('-删除')), true, `attachment folder missing from .trash: ${trash.join(', ')}`)
+    assert.equal(trash.some(name => name.endsWith('-删除.PurStudio')), true)
+  })
+})
+
+test('renaming a canvas whose pictures still sit in 附件/ root leaves those references readable', async () => {
+  await withIndex(async (vault, files, root) => {
+    await writeCanvas(files, 'Pur画布/旧版.PurStudio', [
+      { id: 'i1', type: 'image', x: 0, y: 0, w: 10, h: 10, original: '附件/01234567-旧图.png' },
+    ])
+    await files.writeBytes('附件/01234567-旧图.png', pngBytes(71))
+    await vault.refresh()
+    await vault.rename('Pur画布/旧版.PurStudio', '新版.PurStudio')
+    assert.equal(await files.exists('附件/新版'), true, 'the renamed canvas gets its own attachment folder')
+    const [image] = (await readCanvas(files, 'Pur画布/新版.PurStudio')).elements
+    assert.equal(image?.original, '附件/01234567-旧图.png', 'root references are not migration targets')
+  })
+})
+
+test('relocateCanvasAttachments and trashCanvasAttachments ignore non-canvas paths', async () => {
+  await withVault(async (files, root) => {
+    await files.writeText('笔记.md', 'hello')
+    await files.mkdir('附件/笔记')
+    assert.deepEqual(await relocateCanvasAttachments(files, '笔记.md', '改名.md'), { changed: false, folder: undefined, rewritten: false })
+    assert.equal(await trashCanvasAttachments(files, '笔记.md'), undefined)
+    assert.equal(await files.exists('附件/笔记'), true)
+    assert.equal(await trashCanvasAttachments(files, 'Pur画布/不存在.PurStudio'), undefined)
+    void root
   })
 })

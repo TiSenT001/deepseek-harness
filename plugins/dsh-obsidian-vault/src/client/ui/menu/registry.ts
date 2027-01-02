@@ -66,7 +66,7 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
         conversationGroup({ kind: 'paths', paths: [scene.path] }, { selection: false, t, actions }),
         [
           leaf('rename', t('rename'), () => actions.rename(scene.path)),
-          moveEntry([scene.path], folders, actions, t),
+          moveEntry([scene.path], actions, t),
           leaf('copy-link', t('copyWikilink'), () => actions.copy(wikilink(scene.path))),
           leaf('graph', t('openInGraph'), () => actions.openGraph(scene.path)),
         ],
@@ -87,24 +87,25 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
           leaf('new-folder', t('newFolderHere'), () => actions.createFolder(scene.path)),
           leaf('import-markdown', t('markdownImportMenu'), () => actions.importMarkdown(scene.path)),
         ],
+        conversationGroup({ kind: 'paths', paths: [scene.path] }, { selection: false, t, actions }),
         [
           leaf('rename', t('rename'), () => actions.rename(scene.path)),
-          moveEntry([scene.path], folders, actions, t),
+          moveEntry([scene.path], actions, t),
           leaf('copy-path', t('copyPath'), () => actions.copy(scene.path)),
         ],
         [leaf('delete', t('delete'), () => actions.remove([scene.path]), { danger: true })],
       ]
     case 'tree-selection': {
-      const files = selectionFiles(scene.paths, folders)
+      const paths = selectionPaths(scene.paths)
       return [
         [leaf('open-tabs', t('openAllTabs'), () => {
           for (const path of scene.paths) actions.open(path, { newTab: true })
         })],
-        files.length === 0
+        paths.length === 0
           ? []
-          : conversationGroup({ kind: 'paths', paths: files }, { selection: false, t, actions }),
+          : conversationGroup({ kind: 'paths', paths }, { selection: false, t, actions }),
         [
-          moveEntry(scene.paths, folders, actions, t),
+          moveEntry(scene.paths, actions, t),
           leaf('copy-paths', t('copyPaths'), () => actions.copyPaths(scene.paths)),
         ],
         [leaf('delete', `${t('delete')} · ${scene.paths.length}`, () => actions.remove(scene.paths), { danger: true })],
@@ -204,15 +205,14 @@ function sceneGroups(scene: MenuScene, { t, actions, folders, bookmarks, tabs, p
 }
 
 /**
- * Files among one multi-selection: folders are ignored because the
- * conversation entries only move files.
+ * Conversation paths of one multi-selection: every selected entry, folders
+ * included, deduplicated in selection order. Folder entries become path
+ * references just like files, and the empty root path is dropped.
  * @param paths - selected tree paths.
- * @param folders - every folder path in the vault.
- * @returns unique file paths in selection order.
+ * @returns unique non-empty paths in selection order.
  */
-function selectionFiles(paths: readonly string[], folders: readonly string[]): readonly string[] {
-  const folderSet = new Set(folders)
-  return [...new Set(paths)].filter(path => path.length > 0 && !folderSet.has(path))
+function selectionPaths(paths: readonly string[]): readonly string[] {
+  return [...new Set(paths)].filter(path => path.length > 0)
 }
 
 /**
@@ -277,26 +277,15 @@ function graphGroups(node: GraphNodeDto, actions: MenuActions, t: Translate): re
   ]
 }
 
-/** The Move To submenu, or a disabled row when no other folder exists. */
+/** The Move To entry: one prompt that accepts a pasted or typed folder path. */
 function moveEntry(
   paths: readonly string[],
-  folders: readonly string[],
   actions: MenuActions,
   t: Translate,
 ): MenuItem {
   const parents = new Set(paths.map(parentOf))
-  const targets = folders
-    .filter(folder => paths.every(path => folder !== path && !folder.startsWith(`${path}/`)))
-    .filter(folder => !parents.has(folder))
-    .sort((left, right) => (left === '' ? -1 : right === '' ? 1 : left.localeCompare(right, 'zh')))
-  const children: readonly MenuItem[] = targets.map(folder =>
-    leaf(`move:${folder}`, folder.length === 0 ? t('vaultRoot') : folder, () => actions.move(paths, folder)))
-  return {
-    id: 'move',
-    label: t('moveTo'),
-    disabled: children.length === 0,
-    children,
-  }
+  const initial = parents.size === 1 ? [...parents][0] ?? '' : ''
+  return leaf('move', t('moveTo'), () => actions.promptMove(paths, initial))
 }
 
 function parentOf(path: string): string {

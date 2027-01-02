@@ -133,7 +133,7 @@ export function createPurPaneHandlers(
     backfillThumbs: () => {
       const c = controller()
       if (c === null) return
-      void backfillThumbnails(c).then((result) => {
+      void backfillThumbnails(c, undefined, hostDeps()?.path).then((result) => {
         if (result.updated > 0) run([{ type: 'save' }, { type: 'render' }])
         const deps = hostDeps()
         deps?.notice(deps.t('pur.thumbsBackfilled').replace('{count}', String(result.updated)))

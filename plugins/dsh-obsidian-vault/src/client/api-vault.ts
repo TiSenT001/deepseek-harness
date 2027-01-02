@@ -285,16 +285,18 @@ export async function noteOpen(path: string): Promise<void> {
   }
 }
 /**
- * Store one pasted or dropped image as a vault attachment under `附件/`.
+ * Store one pasted or dropped image as a vault attachment under `附件/`, in
+ * the owning canvas' folder when one is named.
  * @param name - the source file name, used for the extension.
  * @param dataUrl - base64 data URL of the bytes.
+ * @param canvas - owning canvas name or `.PurStudio` path; omitted falls back to the `附件/` root.
  * @returns the vault-relative path the canvas should reference.
  */
-export async function storeImage(name: string, dataUrl: string): Promise<string> {
+export async function storeImage(name: string, dataUrl: string, canvas?: string): Promise<string> {
   const result = await request<{ id: string; ref: string }>('pur/store-image', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, dataUrl }),
+    body: JSON.stringify({ name, dataUrl, ...(canvas === undefined || canvas === '' ? {} : { canvas }) }),
   })
   return result.ref
 }
@@ -483,11 +485,23 @@ export interface ImportedPurGroup extends ImportedPurPlacement {
 /** One element of an imported PureRef scene. */
 export type ImportedPurElement = ImportedPurImage | ImportedPurText | ImportedPurGroup
 
-export async function importPurFile(name: string, data: string): Promise<{ elements: readonly ImportedPurElement[]; unsupported: readonly string[]; approximate: boolean }> {
+/**
+ * Import one PureRef `.pur`/`.purz` file: the Host stores each embedded picture
+ * and returns the reconstructed elements.
+ * @param name - the source file name.
+ * @param data - base64 file contents.
+ * @param canvas - canvas name or `.PurStudio` path that will own the pictures; omitted uses the `附件/` root.
+ * @returns the imported elements, unsupported tags, and whether the layout is approximate.
+ */
+export async function importPurFile(
+  name: string,
+  data: string,
+  canvas?: string,
+): Promise<{ elements: readonly ImportedPurElement[]; unsupported: readonly string[]; approximate: boolean }> {
   return request<{ elements: ImportedPurElement[]; unsupported: string[]; approximate: boolean }>('pur/import', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, data }),
+    body: JSON.stringify({ name, data, ...(canvas === undefined || canvas === '' ? {} : { canvas }) }),
   })
 }
 
@@ -685,13 +699,14 @@ export interface PurRemoteImageDto {
  * Fetch a public image URL, or the Open Graph image of a page, into the canvas
  * asset store.
  * @param url - public HTTP(S) page or image URL.
+ * @param canvas - owning canvas name or `.PurStudio` path; omitted falls back to the `附件/` root.
  * @returns the stored asset reference and dimensions when known.
  */
-export function fetchPurRemoteImage(url: string): Promise<PurRemoteImageDto> {
+export function fetchPurRemoteImage(url: string, canvas?: string): Promise<PurRemoteImageDto> {
   return request<PurRemoteImageDto>('pur/fetch-image', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, ...(canvas === undefined || canvas === '' ? {} : { canvas }) }),
   })
 }
 

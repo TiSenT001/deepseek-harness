@@ -6,6 +6,7 @@
  * @module dsh-obsidian-vault/vault/pur-export
  */
 import { VaultFiles } from './files.ts'
+import { attachmentFolderFor } from './pur-attachments.ts'
 import { PUR_ASSET_SCHEME, readPurImage } from './pur-store.ts'
 import { fetchRemoteImage, isPublicRemoteUrl } from './remote-image.ts'
 import { writePurefFile } from './pur-writer.ts'
@@ -597,10 +598,16 @@ function imageCandidates(original: string, canvasPath: string, locate: ((fileNam
   const out: string[] = []
   const relative = normalized.length > 0 && !normalized.startsWith('/') && !/^[a-z]:/i.test(normalized) && !normalized.split('/').includes('..')
   if (relative) {
+    const base = baseName(normalized)
+    const perCanvas = attachmentFolderFor(canvasPath)
     out.push(normalized)
     const dir = canvasPath.includes('/') ? canvasPath.slice(0, canvasPath.lastIndexOf('/')) : ''
     if (dir !== '') out.push(`${dir}/${normalized}`)
-    out.push(`Pur画布/${normalized}`, `Pur画布/附件/${normalized}`, `附件/${normalized}`)
+    // Bare names and legacy `附件/<file>` references may now live in the owning
+    // canvas' folder; the `附件/` root stays as the fallback.
+    const bare = base === normalized || normalized === `附件/${base}` || normalized === `Pur画布/附件/${base}`
+    if (base.length > 0 && bare) out.push(`${perCanvas}/${base}`, `Pur画布/附件/${base}`, `附件/${base}`)
+    else out.push(`Pur画布/${normalized}`, `Pur画布/附件/${normalized}`, `附件/${normalized}`)
   }
   if (locate !== undefined) {
     const found = locate(normalized) ?? locate(baseName(normalized))

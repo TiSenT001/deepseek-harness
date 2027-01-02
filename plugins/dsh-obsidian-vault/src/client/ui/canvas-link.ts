@@ -109,7 +109,7 @@ export async function appendImageToCanvas(
   name: string,
   dataUrl: string,
 ): Promise<{ link: string; assetPath: string }> {
-  const assetPath = await storeImage(name, dataUrl)
+  const assetPath = await storeImage(name, dataUrl, canvasPath)
   const fileName = assetPath.split('/').pop() ?? name
   const document = parseStudioDocument(await bridgeReadText(canvasPath))
   const next: PurStudioDocument = {
@@ -132,8 +132,6 @@ export async function createCanvasWithImage(
   name: string,
   dataUrl: string,
 ): Promise<{ path: string; link: string; assetPath: string }> {
-  const assetPath = await storeImage(name, dataUrl)
-  const fileName = assetPath.split('/').pop() ?? name
   const clean = baseName.trim().replace(/[\\/:*?"<>|]/g, '-').slice(0, 80).length > 0
     ? baseName.trim().replace(/[\\/:*?"<>|]/g, '-').slice(0, 80)
     : '粘贴图片'
@@ -143,6 +141,10 @@ export async function createCanvasWithImage(
     path = `${CANVAS_DIR}/${clean}_${counter}.PurStudio`
     counter += 1
   }
+  // The picture lands in the new canvas' own attachment folder, named after
+  // the file that was actually written (including any collision suffix).
+  const assetPath = await storeImage(name, dataUrl, path)
+  const fileName = assetPath.split('/').pop() ?? name
   const document: PurStudioDocument = {
     elements: [imageElement(assetPath, 0)],
     viewState: { offsetX: 0, offsetY: 0, scale: 1 },

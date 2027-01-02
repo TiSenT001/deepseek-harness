@@ -501,7 +501,12 @@ export function PurStudioPane({ t, path, onOpenPath, popout = false, conversatio
     [],
   )
 
-  const insertDeps = useMemo((): PurInsertDeps => ({ webLinkCard: labels.controller.webLinkCard, resolveNote: resolveNoteLink, run }), [labels, run])
+  const insertDeps = useMemo((): PurInsertDeps => ({
+    webLinkCard: labels.controller.webLinkCard,
+    resolveNote: resolveNoteLink,
+    run,
+    canvas: path,
+  }), [labels, path, run])
 
   // Load the document; recreating the controller drops undo history, so this
   // runs only when the path or the language actually changes.

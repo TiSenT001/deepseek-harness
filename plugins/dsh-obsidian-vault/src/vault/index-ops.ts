@@ -3,10 +3,12 @@
  * mutates the vault through {@link VaultFiles} and rescans afterwards.
  * @module dsh-obsidian-vault/vault/index-ops
  */
+import { readdir } from 'node:fs/promises'
 import type { BacklinkDto } from '../protocol.ts'
 import type { NoteEntry } from './entry.ts'
 import type { VaultFiles } from './files.ts'
 import { moveEntry, type MoveOutcome } from './move.ts'
+import { relocateCanvasAttachments, trashCanvasAttachments } from './pur-attachment-sync.ts'
 import type { LinkResolver } from './resolver.ts'
 
 /** What the entry operations need from the index. */
@@ -51,6 +53,9 @@ export async function renameEntry(ctx: OpsContext, path: string, name: string): 
  */
 export async function removeEntry(ctx: OpsContext, path: string): Promise<string> {
   const trashed = await ctx.files.moveToTrash(path)
+  // A deleted canvas takes its attachment folder to .trash too; other entries
+  // have no attachment folder of their own.
+  await trashCanvasAttachments(ctx.files, path)
   await ctx.refresh()
   return trashed
 }
@@ -70,8 +75,47 @@ export async function moveEntryTo(ctx: OpsContext, from: string, to: string): Pr
     backlinks: ctx.backlinks,
     resolver: ctx.resolver,
   }, from, to)
+  // A canvas carries its `附件/<画布名>/` folder along and its document
+  // references follow the new name; a folder move that contains canvases
+  // handles every canvas file below it.
+  for (const canvas of await movedCanvasPaths(ctx.files, from, outcome.moved)) {
+    await relocateCanvasAttachments(ctx.files, canvas.from, canvas.to)
+  }
   await ctx.refresh()
   return outcome
+}
+
+/**
+ * Canvas documents a move carried along: the moved file itself when it is a
+ * canvas, or every canvas below a moved folder.
+ * @param files - vault file access over the new paths.
+ * @param from - path before the move.
+ * @param moved - path the moved entry actually landed at.
+ * @returns old and new pairs for each moved canvas document.
+ */
+async function movedCanvasPaths(
+  files: VaultFiles,
+  from: string,
+  moved: string,
+): Promise<readonly { readonly from: string; readonly to: string }[]> {
+  const pairs: Array<{ readonly from: string; readonly to: string }> = []
+  const walk = async (oldPath: string, newPath: string): Promise<void> => {
+    if (/\.PurStudio$/i.test(newPath)) {
+      pairs.push({ from: oldPath, to: newPath })
+      return
+    }
+    const entries = await readdir(files.absolute(newPath), { withFileTypes: true }).catch(() => undefined)
+    if (entries === undefined) return
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        await walk(`${oldPath}/${entry.name}`, `${newPath}/${entry.name}`)
+      } else if (/\.PurStudio$/i.test(entry.name)) {
+        pairs.push({ from: `${oldPath}/${entry.name}`, to: `${newPath}/${entry.name}` })
+      }
+    }
+  }
+  await walk(from, moved)
+  return pairs
 }
 
 /**

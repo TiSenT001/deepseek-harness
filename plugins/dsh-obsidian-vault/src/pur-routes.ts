@@ -14,7 +14,7 @@ import { resolvePurImage } from './vault/pur-image.ts'
 import { importNativePur, importZipPur, isZipPur, pictureSize } from './vault/pur-import.ts'
 import { fetchRemoteImage, isPublicRemoteUrl } from './vault/remote-image.ts'
 import { readPurImage } from './vault/pur-store.ts'
-import { storeVaultBytes, storeVaultDataUrl } from './vault/pur-attachments.ts'
+import { attachmentFolderFor, storeVaultBytes, storeVaultDataUrl } from './vault/pur-attachments.ts'
 import { findEmbeddingNotes } from './vault/pur-embedders.ts'
 import { externalizeCanvas } from './vault/pur-externalize.ts'
 import { exportPurefToVault } from './vault/pur-export.ts'
@@ -98,10 +98,11 @@ export async function servePurRoute(
       }
       const root = registry.active()?.path ?? registry.vault.status().root
       const files = new VaultFiles(root)
+      const folder = attachmentFolderFor(path)
       let result: Awaited<ReturnType<typeof externalizeCanvas>>
       try {
         result = await externalizeCanvas({
-          store: (name, bytes) => storeVaultBytes(files, name, bytes),
+          store: (name, bytes) => storeVaultBytes(files, name, bytes, folder),
           readLegacyAsset: id => readPurImage(PUR_ASSETS_FOLDER, id),
         }, {
           readText: candidate => files.readText(candidate).catch(() => undefined),
@@ -139,7 +140,8 @@ export async function servePurRoute(
         return true
       }
       const root = registry.active()?.path ?? registry.vault.status().root
-      const ref = await storeVaultBytes(new VaultFiles(root), image.name, image.bytes)
+      const folder = attachmentFolderFor(canvasTargetOf(body))
+      const ref = await storeVaultBytes(new VaultFiles(root), image.name, image.bytes, folder)
       if (ref === undefined) {
         send(response, 400, { error: 'could not store the image' })
         return true
@@ -160,7 +162,8 @@ export async function servePurRoute(
         return true
       }
       const root = registry.active()?.path ?? registry.vault.status().root
-      const ref = await storeVaultDataUrl(new VaultFiles(root), name, dataUrl)
+      const folder = attachmentFolderFor(canvasTargetOf(body))
+      const ref = await storeVaultDataUrl(new VaultFiles(root), name, dataUrl, folder)
       if (ref === undefined) {
         send(response, 400, { error: 'unsupported data URL' })
         return true
@@ -217,8 +220,9 @@ export async function servePurRoute(
       const bytes = Buffer.from(data, 'base64')
       const root = registry.active()?.path ?? registry.vault.status().root
       const files = new VaultFiles(root)
+      const folder = attachmentFolderFor(canvasTargetOf(body))
       const store = async (entryName: string, entryBytes: Uint8Array): Promise<string | undefined> => {
-        return storeVaultBytes(files, entryName, entryBytes)
+        return storeVaultBytes(files, entryName, entryBytes, folder)
       }
       if (!isZipPur(bytes)) {
         // The native container stores each picture as a length-prefixed PNG or
@@ -390,4 +394,18 @@ function locateVaultFile(vault: VaultIndex, fileName: string): string | undefine
     return undefined
   }
   return walk(vault.tree() as never)
+}
+
+/**
+ * Canvas target of a request body: the `canvas` field wins, then a `path`
+ * naming a `.PurStudio` document. Empty when the caller supplied neither, so
+ * the attachment lands at the `附件/` root.
+ * @param body - parsed request body.
+ * @returns a canvas name or `.PurStudio` path, or an empty string.
+ */
+function canvasTargetOf(body: Record<string, unknown>): string {
+  const canvas = typeof body['canvas'] === 'string' ? body['canvas'].trim() : ''
+  if (canvas.length > 0) return canvas
+  const path = typeof body['path'] === 'string' ? body['path'].trim() : ''
+  return /\.PurStudio$/i.test(path) ? path : ''
 }

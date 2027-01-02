@@ -1,9 +1,10 @@
 /**
  * Move the pictures a canvas keeps inline or in the plugin's legacy asset
- * folder into the vault's root `附件/` folder. Old documents store every picture
- * as a base64 `dataURL`, and intermediate ones reference
- * `.data/images/` through `pur-asset:<id>`; both kinds become real vault paths
- * so the document keeps only layout and Obsidian can open every image.
+ * folder into the vault's `附件/` folder (the canvas' own sub-folder when the
+ * migrator stores there). Old documents store every picture as a base64
+ * `dataURL`, and intermediate ones reference `.data/images/` through
+ * `pur-asset:<id>`; both kinds become real vault paths so the document keeps
+ * only layout and Obsidian can open every image.
  * @module dsh-obsidian-vault/vault/pur-externalize
  */
 import { parseStudioDocument, serializeStudioDocument } from '../pur-kernel/index.ts'

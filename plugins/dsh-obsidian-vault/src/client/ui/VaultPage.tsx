@@ -558,6 +558,7 @@ export function VaultPage({ pickDirectory, hasPicker, surface = 'main', conversa
 
   const vaultActions = useVaultActions({
     t,
+    ...(status === undefined ? {} : { vaultRoot: status.root }),
     openPath,
     createTarget,
     mapTabs,
